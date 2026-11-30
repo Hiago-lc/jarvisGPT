@@ -22,4 +22,6 @@ tzdata>=2024.1
 mcp>=1.2,<3
 imageio-ffmpeg
 faster-whisper
+# narração dos vídeos (vozes neurais em português, sem chave)
+edge-tts
 rembg[cpu]

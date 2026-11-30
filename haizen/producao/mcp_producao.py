@@ -200,11 +200,15 @@ def kit_de_design() -> str:
 
 @mcp.tool()
 def legendar(video: str, saida: str, palavras_por_vez: int = 3, cor_destaque: str = "#FFD400",
-             fonte: str = "Montserrat ExtraBold") -> str:
+             fonte: str = "Montserrat ExtraBold", palavras: str = "", atraso: float = 0) -> str:
     """Legenda queimada a partir da fala do vídeo (Whisper local, palavra a palavra, a falada em destaque).
-    Grava também o .srt. Use a cor de destaque da marca."""
-    return _ferr("legendar", str(_dentro(video, gravar=False)), str(_dentro(saida)), "--por-linha",
-                 str(palavras_por_vez), "--cor", cor_destaque, "--fonte", fonte, timeout=1800)
+    Grava também o .srt. Use a cor de destaque da marca. Se a voz é uma narração feita com `narrar`,
+    passe palavras="fontes/narracao.json" e o mesmo atraso do `mixar`: os tempos ficam exatos."""
+    args = ["legendar", str(_dentro(video, gravar=False)), str(_dentro(saida)), "--por-linha",
+            str(palavras_por_vez), "--cor", cor_destaque, "--fonte", fonte]
+    if palavras:
+        args += ["--palavras", str(_dentro(palavras, gravar=False)), "--atraso", str(atraso)]
+    return _ferr(*args, timeout=1800)
 
 
 @mcp.tool()
@@ -218,6 +222,52 @@ def video(saida: str, entradas: list[str], largura: int = 1080, altura: int = 19
         args.append("--zoom")
     if musica:
         args += ["--musica", str(_dentro(musica, gravar=False))]
+    return _ferr(*args, timeout=1800)
+
+
+@mcp.tool()
+def narrar(texto: str, saida: str = "fontes/narracao.mp3", voz: str = "masculina", velocidade: str = "+0%",
+           tom: str = "+0Hz") -> str:
+    """Narração com voz neural em português a partir do roteiro (o texto ou um .txt da pasta).
+    voz: "masculina" (pt-BR-AntonioNeural), "feminina" (pt-BR-FranciscaNeural) ou um nome de `vozes()`.
+    velocidade "+10%" acelera, "-10%" desacelera. Marcações entre [ ] ou ( ) não são lidas.
+    Grava também o .json com o tempo de cada palavra (use em `legendar(..., palavras=...)`) e o .srt.
+    Precisa de internet."""
+    t = texto if len(texto) > 260 or not texto.lower().endswith((".txt", ".md")) else str(_dentro(texto, gravar=False))
+    return _ferr("narrar", t, str(_dentro(saida)), "--voz", voz, "--velocidade", velocidade, "--tom", tom,
+                 timeout=600)
+
+
+@mcp.tool()
+def vozes(idioma: str = "pt-BR") -> str:
+    """As vozes disponíveis para a narração (nome e gênero)."""
+    return _ferr("vozes", "--idioma", idioma, timeout=120)
+
+
+@mcp.tool()
+def trilhas(clima: str = "") -> str:
+    """As músicas livres de direitos da biblioteca da agência (pasta "JARVIS - trilhas" no Drive), com o
+    clima (subpasta: animada, corporativa, emocional...) e a duração. Filtre por clima ou nome."""
+    return _ferr("trilhas", "--clima", clima, timeout=300)
+
+
+@mcp.tool()
+def mixar(video: str, saida: str, narracao: str = "", musica: str = "", volume_musica: float = 0.18,
+          atraso: float = 0.3, manter_audio: bool = False, estender: bool = False) -> str:
+    """Põe narração e/ou música de fundo num vídeo pronto. A música entra em loop até o fim, abaixa
+    sozinha quando a voz fala (ducking), entra e sai suave, e o áudio final fica a -14 LUFS (volume das
+    redes). volume_musica 0.12–0.25 debaixo de voz. atraso: segundos até a voz começar.
+    manter_audio mantém o som original do vídeo; estender congela o último quadro se a voz for mais longa."""
+    args = ["mixar", str(_dentro(video, gravar=False)), str(_dentro(saida)), "--volume-musica", str(volume_musica),
+            "--atraso", str(atraso)]
+    if narracao:
+        args += ["--narracao", str(_dentro(narracao, gravar=False))]
+    if musica:
+        args += ["--musica", str(_dentro(musica, gravar=False))]
+    if manter_audio:
+        args.append("--manter-audio")
+    if estender:
+        args.append("--estender")
     return _ferr(*args, timeout=1800)
 
 

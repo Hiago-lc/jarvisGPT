@@ -230,11 +230,28 @@ def env_mcp(arquivo: Path, **extra: str) -> dict:
     return env
 
 
+def pasta_trilhas() -> Path | None:
+    """A biblioteca de músicas da agência: "JARVIS - trilhas" ao lado da pasta CLIENTES (criada vazia)."""
+    if os.environ.get("HAIZEN_TRILHAS"):
+        return Path(os.environ["HAIZEN_TRILHAS"])
+    try:
+        from haizen.central import claude_cerebro
+        raiz = claude_cerebro.raiz_clientes()
+        if raiz and Path(raiz).parent.is_dir():
+            t = Path(raiz).parent / "JARVIS - trilhas"
+            t.mkdir(exist_ok=True)
+            return t
+    except Exception:  # noqa: BLE001
+        pass
+    return None
+
+
 def _config_mcp_producao(pasta: Path) -> Path:
     d = pasta / ".claude"
     d.mkdir(parents=True, exist_ok=True)
     cfg = {"mcpServers": {"producao": {"command": _python_console(), "args": [str(MCP_PRODUCAO)],
-                                       "env": env_mcp(MCP_PRODUCAO, HAIZEN_TRABALHO_PASTA=str(pasta))}}}
+                                       "env": env_mcp(MCP_PRODUCAO, HAIZEN_TRABALHO_PASTA=str(pasta),
+                                                      **({"HAIZEN_TRILHAS": str(t)} if (t := pasta_trilhas()) else {}))}}}
     arq = d / "mcp-producao.json"
     arq.write_text(json.dumps(cfg, ensure_ascii=False, indent=1), encoding="utf-8")
     return arq
@@ -600,6 +617,11 @@ def instrucoes_da_pasta(pasta: Path, marca: Path | None, projeto: Path | None, a
         "`window.timeline = gsap.timeline()`, Lottie).",
         "- `legendar(video, saida, palavras_por_vez, cor_destaque)`: legenda queimada palavra a palavra a partir da fala.",
         "- `video(saida, entradas, largura, altura, zoom, musica, max_clipe)`: junta imagens e clipes num vídeo.",
+        "- `narrar(texto, saida, voz, velocidade)`: narração com voz neural em português (\"masculina\" ou "
+        "\"feminina\"; `vozes()` lista outras). Grava o .mp3, o .json com o tempo de cada palavra e o .srt.",
+        "- `trilhas(clima)`: músicas livres de direitos da biblioteca da agência, por clima e duração.",
+        "- `mixar(video, saida, narracao, musica, volume_musica, atraso, estender)`: narração + música de fundo "
+        "no vídeo pronto, com a música abaixando quando a voz fala e o volume final das redes (-14 LUFS).",
         "- `quadros(video, segundos)`: extrai quadros para você abrir e conferir.",
         "- Direção de arte: `referencias(tema, video)` (capturas da Biblioteca de Anúncios da Meta, Behance, Dribbble, "
         "Pinterest), `ver_site(url)`, `baixar_imagens(urls)`, `prancha(imagens)` (moodboard/comparação), "
@@ -616,7 +638,19 @@ def instrucoes_da_pasta(pasta: Path, marca: Path | None, projeto: Path | None, a
         "quase toda foto): o HTML é rascunho e fica em `fontes/`, nunca na raiz. Tamanhos: os das peças antigas do cliente; sem "
         "referência, feed 1080x1350, stories/reels 1080x1920, quadrado 1080x1080.",
         "- Nomes claros na raiz: `01 - Feed 1080x1350 - Oferta camisas.png`.",
-        "- Vídeos: use os clipes e fotos do cliente; textos animados em HTML com `animar`; música só se houver na pasta do cliente.",
+        "- Vídeos: use os clipes e fotos do cliente; textos animados em HTML com `animar`.",
+        "- Vídeo com narração (o pedido fala em narração, locução, voz ou vídeo explicativo): escreva o roteiro "
+        "falado em `fontes/roteiro.txt` (frases curtas, linguagem da marca, gancho nos 3 primeiros segundos, "
+        "~2,5 palavras por segundo: 30 s ≈ 75 palavras), gere a voz com `narrar` ANTES de montar e use a duração "
+        "dela para a duração das cenas. Monte o vídeo SEM som, depois `mixar` com a narração e a música, e por "
+        "último `legendar(..., palavras=\"fontes/narracao.json\", atraso=<o mesmo do mixar>)`. Se o pedido "
+        "trouxer o texto da narração, use exatamente esse texto. A voz feminina ou masculina segue o pedido "
+        "ou o guia da marca; sem indicação, a masculina.",
+        "- Música de fundo: em todo vídeo, salvo se o pedido disser sem música. Primeiro uma música da pasta do "
+        "cliente; senão escolha em `trilhas(clima)` pelo clima da peça (animada, corporativa, emocional...). "
+        "Debaixo de voz, volume_musica 0.12–0.2; sem voz, a música é o som (volume_musica 1). Nunca use música "
+        "de fora dessas duas fontes (direitos autorais). Se não houver nenhuma, entregue sem música e diga em "
+        "Pendências. Diga na entrega qual música usou.",
         "- Sites e landing pages: código completo nesta pasta (index.html + assets), responsivo; um PNG da página com `render "
         "--pagina-inteira` para a revisão.",
         "- Documentos só quando o documento É a entrega (proposta, plano para o cliente, manual de marca): HTML bem diagramado "

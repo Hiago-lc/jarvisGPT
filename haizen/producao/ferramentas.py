@@ -10,6 +10,10 @@ Uso (o agente chama pelo terminal, de dentro da pasta do trabalho):
     python ferramentas.py animar anima.html video.mp4 --largura 1080 --altura 1920 --segundos 8 [--musica m.mp3]
     python ferramentas.py video saida.mp4 --entradas a.png b.mp4 c.jpg --largura 1080 --altura 1920
                                 [--dur-imagem 3] [--max-clipe 5] [--musica m.mp3]
+    python ferramentas.py narrar roteiro.txt narracao.mp3 [--voz pt-BR-AntonioNeural] [--velocidade +5%]
+    python ferramentas.py mixar video.mp4 final.mp4 [--narracao narracao.mp3] [--musica trilha.mp3]
+                                [--volume-musica 0.18] [--estender]
+    python ferramentas.py trilhas [--clima animada]
 
 Tudo roda neste PC: o navegador escondido (Playwright) desenha o HTML no tamanho
 exato e o ffmpeg monta os vídeos. Nada é enviado para fora.
@@ -122,6 +126,13 @@ def verificar(_a) -> None:
         except Exception:  # noqa: BLE001
             achado = ""
     linhas.append(f"ffmpeg: {achado or 'FALTA (rode instalar-producao.bat)'}")
+    try:
+        import edge_tts  # noqa: F401
+        linhas.append("narração (edge-tts): ok")
+    except Exception:  # noqa: BLE001
+        linhas.append("narração (edge-tts): instala sozinho no primeiro uso")
+    t = pasta_trilhas()
+    linhas.append(f"trilhas: {t} ({len(_lista_trilhas(t))} músicas)" if t else "trilhas: pasta não encontrada")
     print("\n".join(linhas))
 
 
@@ -320,7 +331,13 @@ def legendar(a) -> None:
     """Legenda queimada no vídeo, palavra a palavra, a partir da fala (Whisper local).
     Grava também o .srt ao lado da saída."""
     video, saida = Path(a.video), Path(a.saida)
-    palavras = palavras_do_audio(video)
+    if getattr(a, "palavras", ""):
+        # Narração gerada aqui: os tempos exatos vêm do .json da voz (sem Whisper, sem erro de escuta).
+        palavras = json.loads(Path(a.palavras).read_text(encoding="utf-8"))
+        atraso = float(getattr(a, "atraso", 0) or 0)
+        palavras = [{**w, "ini": w["ini"] + atraso, "fim": w["fim"] + atraso} for w in palavras]
+    else:
+        palavras = palavras_do_audio(video)
     if not palavras:
         sys.exit("ERRO: não encontrei fala no vídeo para legendar")
     largura, altura = _dimensoes(video)
@@ -408,6 +425,224 @@ def video(a) -> None:
     print(f"OK {saida} ({a.largura}x{a.altura}, {len(partes)} partes)")
 
 
+# ── narração (voz neural) ─────────────────────────────────────────────────────
+VOZES_PADRAO = {"masculina": "pt-BR-AntonioNeural", "feminina": "pt-BR-FranciscaNeural"}
+
+
+def _edge_tts():
+    """O edge-tts (vozes neurais da Microsoft, sem chave). Instala na primeira vez."""
+    try:
+        import edge_tts
+        return edge_tts
+    except ImportError:
+        subprocess.run([sys.executable, "-m", "pip", "install", "-q", "edge-tts"], check=False,
+                       stdin=subprocess.DEVNULL, capture_output=True)
+        try:
+            import edge_tts
+            return edge_tts
+        except ImportError:
+            sys.exit("ERRO: não consegui instalar a voz (pip install edge-tts)")
+
+
+def _texto_roteiro(entrada: str) -> str:
+    p = Path(entrada)
+    if len(entrada) < 260 and p.suffix.lower() in {".txt", ".md"} and p.is_file():
+        texto = p.read_text(encoding="utf-8")
+    else:
+        texto = entrada
+    # Marcações de roteiro ([CENA 1], (pausa), # títulos) não são lidas em voz alta.
+    import re
+    linhas = []
+    for linha in texto.splitlines():
+        if linha.lstrip().startswith("#"):
+            continue
+        linha = re.sub(r"\[[^\]]*\]|\([^)]*\)", " ", linha).strip()
+        if linha:
+            linhas.append(linha)
+    return "\n".join(linhas).strip()
+
+
+def _tempo_100ns(v) -> float:
+    return float(v) / 10_000_000
+
+
+def narrar(a) -> None:
+    """Roteiro (texto ou .txt) → MP3 com voz neural em português, mais as palavras com o tempo de cada
+    uma (.json, para legendar sem o Whisper) e um .srt."""
+    import asyncio
+    edge = _edge_tts()
+    texto = _texto_roteiro(a.texto)
+    if not texto:
+        sys.exit("ERRO: o roteiro está vazio")
+    voz = VOZES_PADRAO.get(a.voz.lower(), a.voz)
+    saida = Path(a.saida).with_suffix(".mp3")
+    palavras: list[dict] = []
+
+    async def gerar() -> None:
+        kw = {"rate": a.velocidade, "pitch": a.tom}
+        try:
+            com = edge.Communicate(texto, voz, boundary="WordBoundary", **kw)
+        except TypeError:                     # edge-tts antigo: já manda palavra a palavra
+            com = edge.Communicate(texto, voz, **kw)
+        with open(saida, "wb") as f:
+            async for c in com.stream():
+                if c["type"] == "audio":
+                    f.write(c["data"])
+                elif c["type"] == "WordBoundary":
+                    ini = _tempo_100ns(c["offset"])
+                    palavras.append({"texto": c["text"], "ini": round(ini, 3),
+                                     "fim": round(ini + _tempo_100ns(c["duration"]), 3)})
+
+    try:
+        asyncio.run(gerar())
+    except Exception as e:  # noqa: BLE001
+        saida.unlink(missing_ok=True)
+        sys.exit(f"ERRO: a voz não respondeu ({e}). Precisa de internet; tente de novo em instantes.")
+    if not saida.is_file() or saida.stat().st_size < 1000:
+        sys.exit(f"ERRO: a narração saiu vazia (voz {voz} existe? veja: ferramentas.py vozes)")
+    saida.with_suffix(".json").write_text(json.dumps(palavras, ensure_ascii=False), encoding="utf-8")
+    if palavras:
+        _, srt = montar_legendas(palavras, 4, 1080, 1920, "#FFFFFF", "Arial", 300)
+        saida.with_suffix(".srt").write_text(srt, encoding="utf-8")
+    dur = _duracao(saida) or 0
+    print(f"OK {saida} ({dur:.1f}s, voz {voz}, {len(palavras)} palavras; tempos em {saida.with_suffix('.json').name})")
+
+
+def vozes(a) -> None:
+    import asyncio
+    edge = _edge_tts()
+    lista = asyncio.run(edge.list_voices())
+    for v in lista:
+        if v.get("Locale", "").lower().startswith(a.idioma.lower()):
+            print(f"{v['ShortName']}  ({v.get('Gender', '')})")
+
+
+# ── trilhas (biblioteca de músicas da agência) ────────────────────────────────
+def pasta_trilhas() -> Path | None:
+    """A biblioteca de músicas: HAIZEN_TRILHAS, ou "JARVIS - trilhas" ao lado da pasta CLIENTES no Drive."""
+    candidatos = [os.environ.get("HAIZEN_TRILHAS", "")]
+    if os.environ.get("HAIZEN_RAIZ_DRIVE"):
+        candidatos.append(str(Path(os.environ["HAIZEN_RAIZ_DRIVE"]) / "JARVIS - trilhas"))
+    candidatos.append("G:/Meu Drive/JARVIS - trilhas")
+    for c in candidatos:
+        if c and Path(c).is_dir():
+            return Path(c)
+    return None
+
+
+def _lista_trilhas(raiz: Path | None) -> list[Path]:
+    if not raiz:
+        return []
+    return sorted(f for f in raiz.rglob("*") if f.is_file() and f.suffix.lower() in AUDIOS)
+
+
+def trilhas(a) -> None:
+    """As músicas da biblioteca, com o clima (subpasta) e a duração. Músicas livres de direitos."""
+    raiz = pasta_trilhas()
+    if not raiz:
+        sys.exit("ERRO: não achei a pasta de trilhas (crie 'JARVIS - trilhas' no Drive, ao lado de CLIENTES)")
+    achadas = []
+    for f in _lista_trilhas(raiz):
+        clima = f.parent.relative_to(raiz).as_posix() if f.parent != raiz else "geral"
+        if a.clima and a.clima.lower() not in (clima + " " + f.stem).lower():
+            continue
+        dur = _duracao(f)
+        achadas.append(f"{clima} | {f.stem} | {dur:.0f}s | {f}" if dur else f"{clima} | {f.stem} | ? | {f}")
+    if not achadas:
+        print(f"Nenhuma música{' com ' + repr(a.clima) if a.clima else ''} em {raiz}.")
+        return
+    print("clima | nome | duração | arquivo")
+    print("\n".join(achadas[:80]))
+
+
+# ── mixagem: narração + música com ducking, no volume certo das redes ─────────
+def _tem_audio(arquivo: Path) -> bool:
+    r = subprocess.run([ffmpeg(), "-nostdin", "-i", str(arquivo)], capture_output=True, text=True, errors="replace",
+                       stdin=subprocess.DEVNULL)
+    return "Audio:" in (r.stderr or "")
+
+
+def filtro_mixagem(*, dur: float, narracao: bool, musica: bool, original: bool, volume_musica: float,
+                   atraso: float, i_narr: int, i_mus: int) -> tuple[str, str]:
+    """(filter_complex, rótulo da saída). A música abaixa sozinha quando a voz fala (ducking)."""
+    partes, mix = [], []
+    fade_fim = max(0.0, dur - 2.0)
+    if narracao:
+        ms = int(max(0.0, atraso) * 1000)
+        partes.append(f"[{i_narr}:a]aresample=48000,aformat=channel_layouts=stereo,adelay={ms}|{ms},"
+                      f"apad,atrim=0:{dur:.3f}[voz]")
+    if musica:
+        partes.append(f"[{i_mus}:a]aresample=48000,aformat=channel_layouts=stereo,atrim=0:{dur:.3f},"
+                      f"volume={volume_musica:.3f},afade=t=in:st=0:d=1,afade=t=out:st={fade_fim:.3f}:d=2[mus]")
+    if narracao and musica:
+        partes.append("[voz]asplit=2[voz1][vozc]")
+        partes.append("[mus][vozc]sidechaincompress=threshold=0.02:ratio=6:attack=15:release=350:makeup=1[musd]")
+        mix += ["[voz1]", "[musd]"]
+    elif narracao:
+        mix.append("[voz]")
+    elif musica:
+        mix.append("[mus]")
+    if original:
+        partes.append(f"[0:a]aresample=48000,aformat=channel_layouts=stereo,apad,atrim=0:{dur:.3f}[orig]")
+        mix.append("[orig]")
+    if len(mix) > 1:
+        partes.append("".join(mix) + f"amix=inputs={len(mix)}:duration=first:normalize=0[mx]")
+        fonte = "[mx]"
+    else:
+        fonte = mix[0]
+    # -14 LUFS: o volume que Instagram, TikTok e YouTube esperam (nem baixo nem estourado).
+    partes.append(f"{fonte}loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000[aout]")
+    return ";".join(partes), "[aout]"
+
+
+def mixar(a) -> None:
+    """Põe narração e/ou música num vídeo pronto: a música entra em loop, abaixa quando a voz fala,
+    entra e sai suave, e o áudio final fica no volume das redes sociais."""
+    video, saida = Path(a.video), Path(a.saida)
+    narr = Path(a.narracao) if a.narracao else None
+    mus = Path(a.musica) if a.musica else None
+    for f in (video, narr, mus):
+        if f and not f.is_file():
+            sys.exit(f"ERRO: não achei {f}")
+    if not narr and not mus:
+        sys.exit("ERRO: informe --narracao e/ou --musica")
+    dur_video = _duracao(video) or 0
+    dur_narr = (_duracao(narr) or 0) + max(0.0, a.atraso) if narr else 0
+    dur = dur_video
+    estender = 0.0
+    if narr and dur_narr + 0.4 > dur_video:
+        if a.estender:
+            estender = dur_narr + 0.6 - dur_video
+            dur = dur_video + estender
+        else:
+            print(f"AVISO: a narração ({dur_narr:.1f}s) passa do vídeo ({dur_video:.1f}s) e vai ser cortada. "
+                  "Alongue as cenas ou use --estender (congela o último quadro).")
+    original = a.manter_audio and _tem_audio(video)
+    ff = ffmpeg()
+    cmd = [ff, "-nostdin", "-y", "-loglevel", "error", "-i", str(video)]
+    i = 1
+    i_narr = i_mus = -1
+    if narr:
+        cmd += ["-i", str(narr)]; i_narr = i; i += 1
+    if mus:
+        cmd += ["-stream_loop", "-1", "-i", str(mus)]; i_mus = i; i += 1
+    filtro, rot = filtro_mixagem(dur=dur, narracao=bool(narr), musica=bool(mus), original=original,
+                                 volume_musica=a.volume_musica, atraso=a.atraso, i_narr=i_narr, i_mus=i_mus)
+    if estender:
+        filtro = f"[0:v]tpad=stop_mode=clone:stop_duration={estender:.3f}[vout];" + filtro
+        cmd += ["-filter_complex", filtro, "-map", "[vout]", "-map", rot, "-c:v", "libx264", "-preset", "veryfast",
+                "-crf", "20", "-pix_fmt", "yuv420p"]
+    else:
+        cmd += ["-filter_complex", filtro, "-map", "0:v:0", "-map", rot, "-c:v", "copy"]
+    cmd += ["-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-t", f"{dur:.3f}", "-movflags", "+faststart", str(saida)]
+    r = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace")
+    if r.returncode != 0:
+        sys.exit(f"ERRO: a mixagem falhou ({(r.stderr or '')[-400:]})")
+    print(f"OK {saida} ({dur:.1f}s; " + ", ".join(x for x in (
+        "narração" if narr else "", (f"música a {int(a.volume_musica * 100)}%" + (" abaixando na voz" if narr else "")) if mus else "",
+        "som original" if original else "") if x) + "; -14 LUFS)")
+
+
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser(prog="ferramentas", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -425,12 +660,26 @@ def main(argv=None) -> None:
     s = sub.add_parser("legendar"); s.add_argument("video"); s.add_argument("saida")
     s.add_argument("--por-linha", type=int, default=3); s.add_argument("--cor", default="#FFD400")
     s.add_argument("--fonte", default="Montserrat ExtraBold"); s.add_argument("--margem", type=int, default=None)
+    s.add_argument("--palavras", default="", help=".json da narração (tempos exatos, sem Whisper)")
+    s.add_argument("--atraso", type=float, default=0, help="segundos em que a narração começa")
     s.set_defaults(f=legendar)
     s = sub.add_parser("video"); s.add_argument("saida"); s.add_argument("--entradas", nargs="+", required=True)
     s.add_argument("--largura", type=int, default=1080); s.add_argument("--altura", type=int, default=1920)
     s.add_argument("--dur-imagem", type=float, default=3); s.add_argument("--max-clipe", type=float, default=5)
     s.add_argument("--zoom", action="store_true", help="aproximação lenta nas imagens")
     s.add_argument("--musica", default=""); s.set_defaults(f=video)
+    s = sub.add_parser("narrar"); s.add_argument("texto", help="o roteiro ou um .txt"); s.add_argument("saida")
+    s.add_argument("--voz", default="masculina", help="masculina, feminina ou o nome (ferramentas.py vozes)")
+    s.add_argument("--velocidade", default="+0%"); s.add_argument("--tom", default="+0Hz"); s.set_defaults(f=narrar)
+    s = sub.add_parser("vozes"); s.add_argument("--idioma", default="pt-BR"); s.set_defaults(f=vozes)
+    s = sub.add_parser("trilhas"); s.add_argument("--clima", default=""); s.set_defaults(f=trilhas)
+    s = sub.add_parser("mixar"); s.add_argument("video"); s.add_argument("saida")
+    s.add_argument("--narracao", default=""); s.add_argument("--musica", default="")
+    s.add_argument("--volume-musica", type=float, default=0.18)
+    s.add_argument("--atraso", type=float, default=0.3, help="segundos até a voz começar")
+    s.add_argument("--manter-audio", action="store_true", help="mantém o som original do vídeo")
+    s.add_argument("--estender", action="store_true", help="congela o último quadro se a voz for mais longa")
+    s.set_defaults(f=mixar)
     a = ap.parse_args(argv)
     a.f(a)
 
