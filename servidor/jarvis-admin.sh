@@ -65,6 +65,16 @@ EOF
     sudo -u jarvis git -C "$APP" pull --ff-only
     sudo -u jarvis "$APP/.venv/bin/pip" install -q -r "$APP/servidor/requirements-servidor.txt"
     install -m 755 "$APP/servidor/jarvis-admin.sh" /usr/local/bin/jarvis
+    mudou=""
+    for u in jarvis.service rclone-drive.service; do
+      if ! cmp -s "$APP/servidor/$u" "/etc/systemd/system/$u"; then
+        install -m 644 "$APP/servidor/$u" "/etc/systemd/system/$u"; mudou="$mudou $u"
+      fi
+    done
+    if [ -n "$mudou" ]; then
+      systemctl daemon-reload
+      case "$mudou" in *rclone-drive*) systemctl stop jarvis.service; systemctl restart rclone-drive.service; sleep 3;; esac
+    fi
     systemctl restart jarvis.service; echo "Atualizado e reiniciado."
     ;;
   *)

@@ -528,29 +528,56 @@ O dono da HAIZEN aprovou tudo da versão anterior, MENOS o que está no ajuste. 
 - No relatório, diga exatamente o que mudou e em quais arquivos."""
 
 
+# Pastas de código de terceiros (dependências, builds): milhares de arquivos que o agente não edita.
+# Copiar isso pelo Drive montado no servidor leva muito tempo e o Drive recusa (Input/output error).
+_NAO_COPIAR = {"node_modules", "vendor", ".git", ".svn", "__pycache__", ".venv", "venv", "dist", "build",
+               ".next", ".nuxt", ".cache", "bower_components"}
+MAX_ARQUIVOS_COPIA = 1500
+
+
 def _copiar_versao_anterior(origem: Path, destino: Path, limite: int = 60_000_000) -> list[Path]:
     """Copia a versão anterior para a pasta da nova, para o agente editar em vez de recriar.
-    Arquivos muito grandes (vídeos brutos baixados) não são copiados: o agente lê da pasta anterior."""
+    Não copia (o agente lê direto da pasta anterior): arquivos muito grandes (vídeos brutos), pastas de
+    dependências (node_modules, vendor...) e o que passar de MAX_ARQUIVOS_COPIA arquivos.
+    Uma falha num arquivo não derruba o trabalho."""
+    import os
     import shutil
-    grandes: list[Path] = []
+    fora: list[Path] = []
     if not origem.is_dir():
-        return grandes
-    for f in origem.rglob("*"):
-        rel = f.relative_to(origem)
-        if not f.is_file() or rel.name in (".trabalho", "CLAUDE.md") or rel.parts[0].startswith(".claude"):
-            continue
-        alvo = destino / ("fontes/RELATORIO-versao-anterior.md" if rel.as_posix() == "RELATORIO.md" else rel)
-        if alvo.exists():
-            continue
-        if f.stat().st_size > limite:
-            grandes.append(f)
-            continue
-        alvo.parent.mkdir(parents=True, exist_ok=True)
-        try:
-            shutil.copy2(f, alvo)
-        except OSError as e:
-            print(f"[HAIZEN] não copiei {f.name} da versão anterior: {e}")
-    return grandes
+        return fora
+    copiados = 0
+    for raiz, pastas, arquivos in os.walk(origem, onerror=lambda e: print(f"[HAIZEN] não li {e.filename}: {e}")):
+        raiz_p = Path(raiz)
+        rel_raiz = raiz_p.relative_to(origem)
+        for d in sorted(pastas):
+            if d in _NAO_COPIAR or (not rel_raiz.parts and d.startswith(".claude")):
+                fora.append(raiz_p / d)
+        pastas[:] = sorted(d for d in pastas if d not in _NAO_COPIAR
+                           and not (not rel_raiz.parts and d.startswith(".claude")))
+        for nome in sorted(arquivos):
+            f = raiz_p / nome
+            rel = f.relative_to(origem)
+            if rel.name in (".trabalho", "CLAUDE.md"):
+                continue
+            alvo = destino / ("fontes/RELATORIO-versao-anterior.md" if rel.as_posix() == "RELATORIO.md" else rel)
+            try:
+                if alvo.exists():
+                    continue
+                if f.stat().st_size > limite:
+                    fora.append(f)
+                    continue
+                if copiados >= MAX_ARQUIVOS_COPIA:
+                    if raiz_p not in fora:
+                        fora.append(raiz_p)
+                    continue
+                alvo.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(f, alvo)
+                copiados += 1
+            except OSError as e:
+                print(f"[HAIZEN] não copiei {rel.as_posix()} da versão anterior: {e}")
+                if raiz_p not in fora:
+                    fora.append(raiz_p)
+    return fora
 
 
 def prompt_de_revisao(t: dict, anterior: dict, grandes: list[Path]) -> str:
@@ -560,7 +587,8 @@ def prompt_de_revisao(t: dict, anterior: dict, grandes: list[Path]) -> str:
         f"AJUSTE PEDIDO (a ÚNICA mudança a fazer):\n{t['ajuste'].strip()}\n\n"
         f"A versão anterior está copiada nesta pasta (original em `{Path(anterior['pasta']).as_posix()}`; "
         "o relatório dela está em fontes/RELATORIO-versao-anterior.md).\n"
-        + (("Arquivos grandes que NÃO foram copiados (use direto da pasta anterior, se precisar):\n"
+        + (("Arquivos e pastas que NÃO foram copiados (grandes, dependências ou em excesso): use direto da "
+            "pasta anterior, sem copiar de novo; só copie para cá o arquivo que for editar:\n"
             + "\n".join(f"- {g.as_posix()}" for g in grandes[:30]) + "\n") if grandes else "")
         + "\nPedido original, só para contexto (já foi atendido; NÃO refaça):\n" + original[:3000])
 
