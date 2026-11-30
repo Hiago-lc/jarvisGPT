@@ -273,7 +273,7 @@ class _Handler(BaseHTTPRequestHandler):
             return True
         if url.path in ("/icone.svg", "/manifest.webmanifest", "/icone-192.png", "/icone-512.png"):
             return False
-        if acesso.sessao(token):
+        if acesso.sessao(token) or acesso.interno(self.headers.get(acesso.CABECALHO_INTERNO)):
             return False
         if url.path.startswith("/api/"):
             self._json({"erro": "faça login de novo", "login": "/entrar"}, HTTPStatus.UNAUTHORIZED)
@@ -1113,10 +1113,11 @@ def _pedir_para_sair() -> bool:
     """Pede à cópia que está na porta para fechar. True se ela aceitou."""
     import http.client
     try:
+        from haizen.central import acesso
         c = http.client.HTTPConnection("127.0.0.1", PORTA, timeout=3)
         c.request("POST", "/api/sistema/sair", body=b"{}",
                   headers={"X-Central": "1", "Host": f"127.0.0.1:{PORTA}",
-                           "Content-Type": "application/json"})
+                           "Content-Type": "application/json", **acesso.cabecalho_interno()})
         return c.getresponse().status == 200
     except OSError:
         return False

@@ -33,6 +33,12 @@ def indicadores(plataforma: str, conta_id: str, ini: str, fim: str, formato: str
         try:
             ctx = b.new_context(viewport={"width": 1240, "height": 1400}, device_scale_factor=2 if formato == "jpg" else 1, bypass_csp=True,
                                 locale="pt-BR")
+            # A chave interna vai só nos pedidos à própria central, nunca a outros sites (fontes etc.).
+            from haizen.central import acesso
+            extra = acesso.cabecalho_interno()
+            if extra:
+                ctx.route(f"http://127.0.0.1:{porta}/**",
+                          lambda rota: rota.continue_(headers={**rota.request.headers, **extra}))
             ctx.add_init_script(f"try {{ localStorage.setItem('central.periodo.anuncios', {json.dumps(periodo)}); }} catch (e) {{}}")
             page = ctx.new_page()
             page.goto(url, wait_until="load")

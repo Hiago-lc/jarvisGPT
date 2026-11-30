@@ -44,8 +44,10 @@ def _api(metodo: str, caminho: str, corpo=None, **query):
     q = {k: v for k, v in query.items() if v not in (None, "")}
     url = BASE + caminho + (("?" + urllib.parse.urlencode(q)) if q else "")
     dados = json.dumps(corpo).encode() if corpo is not None else None
+    from haizen.central import acesso
     req = urllib.request.Request(url, data=dados, method=metodo,
-                                 headers={"X-Central": "1", "Content-Type": "application/json"})
+                                 headers={"X-Central": "1", "Content-Type": "application/json",
+                                          **acesso.cabecalho_interno()})
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))   # 127.0.0.1 sem proxy
     try:
         with opener.open(req, timeout=180) as r:

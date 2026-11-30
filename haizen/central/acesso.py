@@ -84,6 +84,54 @@ def _gravar(d: dict) -> None:
     tmp.replace(p)
 
 
+# ── chave interna (as peças do próprio Jarvis no mesmo servidor) ────────────
+# O chat do Jarvis (servidores MCP), a exportação de indicadores e o lançador chamam a central
+# por 127.0.0.1 sem o cookie do navegador. Eles provam que são do Jarvis com esta chave, que
+# fica num arquivo só do usuário do serviço e nunca sai do servidor.
+CABECALHO_INTERNO = "X-Central-Chave"
+_CHAVE: str | None = None
+
+
+def chave_interna() -> str:
+    global _CHAVE
+    if _CHAVE:
+        return _CHAVE
+    from core.data_paths import data_dir
+    p = Path(data_dir()) / "central_interna.chave"
+    with _TRAVA:
+        try:
+            atual = p.read_text(encoding="utf-8").strip()
+        except OSError:
+            atual = ""
+        if len(atual) < 32:
+            atual = secrets.token_urlsafe(32)
+            tmp = p.with_suffix(".tmp")
+            tmp.write_text(atual, encoding="utf-8")
+            try:
+                os.chmod(tmp, 0o600)
+            except OSError:
+                pass
+            tmp.replace(p)
+        _CHAVE = atual
+    return _CHAVE
+
+
+def cabecalho_interno() -> dict:
+    try:
+        return {CABECALHO_INTERNO: chave_interna()}
+    except OSError:
+        return {}
+
+
+def interno(valor: str | None) -> bool:
+    if not valor:
+        return False
+    try:
+        return secrets.compare_digest(valor.encode(), chave_interna().encode())
+    except OSError:
+        return False
+
+
 def criar_sessao(email: str) -> str:
     token = secrets.token_urlsafe(32)
     with _TRAVA:

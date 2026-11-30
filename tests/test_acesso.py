@@ -40,6 +40,34 @@ class AcessoTests(unittest.TestCase):
             with self.assertRaises(PermissionError):
                 acesso.concluir(state, "code")
 
+    def test_chave_interna_abre_a_api_sem_cookie(self):
+        import json
+        import threading
+        import urllib.error
+        import urllib.request
+        from http.server import ThreadingHTTPServer
+        from haizen.central import servidor
+        acesso._CHAVE = None
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), servidor._Handler)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        base = f"http://127.0.0.1:{srv.server_address[1]}/api/sistema/versao"
+        abrir = urllib.request.build_opener(urllib.request.ProxyHandler({})).open
+        try:
+            with self.assertRaises(urllib.error.HTTPError) as e:
+                abrir(urllib.request.Request(base, headers={"X-Central": "1"}), timeout=10)
+            self.assertEqual(e.exception.code, 401)
+            with self.assertRaises(urllib.error.HTTPError) as e:
+                abrir(urllib.request.Request(base, headers={"X-Central": "1", acesso.CABECALHO_INTERNO: "errada"}),
+                      timeout=10)
+            self.assertEqual(e.exception.code, 401)
+            with abrir(urllib.request.Request(base, headers={"X-Central": "1", **acesso.cabecalho_interno()}),
+                       timeout=10) as r:
+                self.assertEqual(r.status, 200)
+                json.loads(r.read())
+        finally:
+            srv.shutdown()
+            acesso._CHAVE = None
+
     def test_cookie_seguro(self):
         c = acesso.cookie("abc")
         for parte in ("HttpOnly", "Secure", "SameSite=Lax"):

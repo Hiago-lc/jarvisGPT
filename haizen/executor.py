@@ -216,12 +216,25 @@ MCP_PRODUCAO = Path(__file__).resolve().parent / "producao" / "mcp_producao.py"
 RECEITAS = Path(__file__).resolve().parent / "producao" / "receitas"
 
 
+# Variáveis que os servidores MCP precisam herdar: no servidor (Linux) elas dizem onde ficam os
+# dados, a chave dos segredos e o Drive. Passadas explicitamente porque o Claude Code pode abrir
+# o MCP só com as variáveis listadas na configuração.
+_ENV_MCP = ("JARVIS_DATA_DIR", "HAIZEN_CHAVE_ARQUIVO", "HAIZEN_RAIZ_DRIVE", "HAIZEN_URL_PUBLICA",
+            "HAIZEN_CENTRAL_PORTA", "HOME", "PATH", "LANG", "TZ", "LOCALAPPDATA", "APPDATA", "USERPROFILE")
+
+
+def env_mcp(arquivo: Path, **extra: str) -> dict:
+    env = {k: os.environ[k] for k in _ENV_MCP if os.environ.get(k)}
+    env.update({"PYTHONIOENCODING": "utf-8", "PYTHONPATH": str(Path(arquivo).resolve().parents[2])})
+    env.update(extra)
+    return env
+
+
 def _config_mcp_producao(pasta: Path) -> Path:
     d = pasta / ".claude"
     d.mkdir(parents=True, exist_ok=True)
     cfg = {"mcpServers": {"producao": {"command": _python_console(), "args": [str(MCP_PRODUCAO)],
-                                       "env": {"HAIZEN_TRABALHO_PASTA": str(pasta), "PYTHONIOENCODING": "utf-8",
-                                               "PYTHONPATH": str(MCP_PRODUCAO.parents[2])}}}}
+                                       "env": env_mcp(MCP_PRODUCAO, HAIZEN_TRABALHO_PASTA=str(pasta))}}}
     arq = d / "mcp-producao.json"
     arq.write_text(json.dumps(cfg, ensure_ascii=False, indent=1), encoding="utf-8")
     return arq

@@ -187,15 +187,12 @@ def nova_conversa() -> None:
 
 
 def _config_mcp() -> Path:
-    env = {"PYTHONIOENCODING": "utf-8", "PYTHONPATH": str(MCP.parents[2])}
-    if os.environ.get("HAIZEN_CENTRAL_PORTA"):
-        env["HAIZEN_CENTRAL_PORTA"] = os.environ["HAIZEN_CENTRAL_PORTA"]
+    env = executor.env_mcp(MCP)
     from haizen import trafego
     cfg = {"mcpServers": {"jarvis": {"command": executor._python_console(), "args": [str(MCP)], "env": env},
                           # Meta Ads (só leitura liberada ao Jarvis) pelo token que não vence.
                           trafego.SERVIDOR: {"command": executor._python_console(), "args": [str(trafego.MCP_META)],
-                                             "env": {"PYTHONIOENCODING": "utf-8",
-                                                     "PYTHONPATH": str(trafego.MCP_META.parents[2])}}}}
+                                             "env": executor.env_mcp(trafego.MCP_META)}}}
     arq = pasta() / "mcp.json"
     arq.write_text(json.dumps(cfg, ensure_ascii=False, indent=1), encoding="utf-8")
     return arq

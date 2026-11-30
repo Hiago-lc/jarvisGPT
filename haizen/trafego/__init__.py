@@ -121,7 +121,7 @@ def _pasta() -> Path:
 
 def _config_mcp() -> Path:
     cfg = {"mcpServers": {SERVIDOR: {"command": executor._python_console(), "args": [str(MCP_META)],
-                                     "env": {"PYTHONIOENCODING": "utf-8", "PYTHONPATH": str(MCP_META.parents[2])}}}}
+                                     "env": executor.env_mcp(MCP_META)}}}
     arq = _pasta() / "mcp-meta.json"
     arq.write_text(json.dumps(cfg, ensure_ascii=False, indent=1), encoding="utf-8")
     return arq

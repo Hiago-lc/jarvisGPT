@@ -165,7 +165,9 @@ def abrir_janela(url: str) -> None:
 def _ja_aberto() -> bool:
     import urllib.request
     try:
-        req = urllib.request.Request(f"http://127.0.0.1:{PORTA}/api/sistema/versao", headers={"X-Central": "1"})
+        from haizen.central import acesso
+        req = urllib.request.Request(f"http://127.0.0.1:{PORTA}/api/sistema/versao",
+                                     headers={"X-Central": "1", **acesso.cabecalho_interno()})
         with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=3) as r:
             return r.status == 200
     except Exception:  # noqa: BLE001
