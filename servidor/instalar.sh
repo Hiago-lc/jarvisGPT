@@ -133,6 +133,7 @@ passo "Serviços"
 install -m 644 "$APP/servidor/jarvis.service" /etc/systemd/system/jarvis.service
 install -m 644 "$APP/servidor/rclone-drive.service" /etc/systemd/system/rclone-drive.service
 install -m 755 "$APP/servidor/jarvis-admin.sh" /usr/local/bin/jarvis
+/usr/local/bin/jarvis fontes || true
 systemctl daemon-reload
 systemctl enable jarvis.service rclone-drive.service >/dev/null 2>&1
 

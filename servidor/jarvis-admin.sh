@@ -6,7 +6,42 @@ ENVF=/etc/jarvis/jarvis.env
 comando="${1:-ajuda}"
 comoJarvis() { sudo -u jarvis -H bash -c 'cd /var/lib/jarvis; set -a; . /etc/jarvis/jarvis.env; set +a; exec "$@"' _ "$@"; }
 
+# Fontes que os vídeos e artes usam e que o Ubuntu não traz (no Windows elas já existiam).
+# Sem elas o navegador troca a letra, o texto muda de tamanho e quebra o layout.
+VERSAO_FONTES=2
+instalarFontes() {
+  [ "$(cat /usr/local/share/fonts/haizen/.versao 2>/dev/null)" = "$VERSAO_FONTES" ] && return 0
+  echo "Instalando fontes (1 a 3 minutos)..."
+  echo "ttf-mscorefonts-installer msttcorefonts/accept-mscorefonts-eula select true" | debconf-set-selections
+  for pacote in fonts-montserrat fonts-roboto fonts-open-sans fonts-lato fonts-inter fonts-dejavu \
+                fonts-firacode fonts-noto-core ttf-mscorefonts-installer; do
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "$pacote" >/dev/null 2>&1 || echo "  (sem $pacote)"
+  done
+  local dir=/usr/local/share/fonts/haizen base=https://github.com/google/fonts/raw/main/ofl
+  mkdir -p "$dir"
+  for f in poppins/Poppins-{Thin,Light,Regular,Medium,SemiBold,Bold,ExtraBold,Black}.ttf \
+           poppins/Poppins-{Italic,BoldItalic}.ttf \
+           bebasneue/BebasNeue-Regular.ttf anton/Anton-Regular.ttf \
+           'oswald/Oswald[wght].ttf' 'raleway/Raleway[wght].ttf' 'nunito/Nunito[wght].ttf' \
+           'playfairdisplay/PlayfairDisplay[wght].ttf' 'dmsans/DMSans[opsz,wght].ttf' \
+           'worksans/WorkSans[wght].ttf' 'manrope/Manrope[wght].ttf' 'outfit/Outfit[wght].ttf' \
+           'sora/Sora[wght].ttf' 'urbanist/Urbanist[wght].ttf' 'kanit/Kanit-Bold.ttf' \
+           'kanit/Kanit-Regular.ttf' 'archivo/Archivo[wdth,wght].ttf' 'barlow/Barlow-Regular.ttf' \
+           'barlow/Barlow-Bold.ttf' 'barlow/Barlow-ExtraBold.ttf' 'rubik/Rubik[wght].ttf' \
+           'plusjakartasans/PlusJakartaSans[wght].ttf' 'lexend/Lexend[wght].ttf' \
+           'spacegrotesk/SpaceGrotesk[wght].ttf' 'dancingscript/DancingScript[wght].ttf' \
+           'greatvibes/GreatVibes-Regular.ttf' 'lora/Lora[wght].ttf' 'merriweather/Merriweather[opsz,wdth,wght].ttf'; do
+    nome=$(basename "$f")
+    [ -s "$dir/$nome" ] || curl -fsSL "$base/$(printf '%s' "$f" | sed 's/\[/%5B/g; s/\]/%5D/g; s/,/%2C/g')" -o "$dir/$nome" \
+      || { rm -f "$dir/$nome"; echo "  (sem $nome)"; }
+  done
+  fc-cache -f >/dev/null 2>&1 || true
+  echo "$VERSAO_FONTES" > "$dir/.versao"
+  echo "Fontes prontas."
+}
+
 case "$comando" in
+  fontes) instalarFontes ;;
   drive)
     cat <<'EOF'
 Conectar o Google Drive (uma vez):
@@ -65,6 +100,7 @@ EOF
     sudo -u jarvis git -C "$APP" pull --ff-only
     sudo -u jarvis "$APP/.venv/bin/pip" install -q -r "$APP/servidor/requirements-servidor.txt"
     install -m 755 "$APP/servidor/jarvis-admin.sh" /usr/local/bin/jarvis
+    instalarFontes
     mudou=""
     for u in jarvis.service rclone-drive.service; do
       if ! cmp -s "$APP/servidor/$u" "/etc/systemd/system/$u"; then
@@ -78,6 +114,6 @@ EOF
     systemctl restart jarvis.service; echo "Atualizado e reiniciado."
     ;;
   *)
-    echo "Uso: sudo jarvis drive | pastas | claude | importar [arquivo] | iniciar | reiniciar | parar | status | logs | atualizar"
+    echo "Uso: sudo jarvis drive | pastas | fontes | claude | importar [arquivo] | iniciar | reiniciar | parar | status | logs | atualizar"
     ;;
 esac

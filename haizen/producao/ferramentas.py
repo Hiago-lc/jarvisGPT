@@ -245,7 +245,16 @@ def render(a) -> None:
 # Controla o relógio de tudo o que anima na página: CSS/Web Animations, GSAP
 # (window.timeline, ou a linha do tempo global), Lottie e uma função window.quadro(ms).
 _TEMPO_JS = """(t) => {
-  document.getAnimations().forEach(x => { try { x.pause(); x.currentTime = t; } catch (e) {} });
+  // Cada animação CSS anda no tempo dela: as que já existiam no início contam de 0; as que surgem
+  // depois (classe posta por script) contam do quadro em que apareceram. Sem isso, um objeto que
+  // entra aos 3 s pulava direto para o fim da animação ou "piscava".
+  const nasc = window.__nascAnim || (window.__nascAnim = new WeakMap());
+  const primeiro = window.__tAnterior === undefined;
+  document.getAnimations().forEach(x => { try {
+    if (!nasc.has(x)) nasc.set(x, primeiro ? 0 : t);
+    x.pause(); x.currentTime = Math.max(0, t - nasc.get(x));
+  } catch (e) {} });
+  window.__tAnterior = t;
   const s = t / 1000;
   const tl = window.timeline || window.tl;
   if (tl && tl.seek) { tl.pause(); tl.seek(s, false); }
@@ -369,12 +378,24 @@ def animar(a) -> None:
     from playwright.sync_api import sync_playwright
     html, saida = Path(a.html), Path(a.saida)
     total = int(a.segundos * a.fps)
+    passo = 1000 / a.fps
     with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
         b = _navegador(p)
         page = b.new_page()
+        # Relógio virtual: setTimeout, requestAnimationFrame e Date da página só andam quando o quadro
+        # anda. Assim a animação sai igual num PC rápido ou num servidor mais lento (antes, num
+        # computador lento os objetos movidos por script surgiam fora de hora).
+        relogio = True
+        try:
+            page.clock.install(time=0)
+            page.clock.pause_at(1000)
+        except Exception:  # noqa: BLE001  (Playwright antigo)
+            relogio = False
         _abrir(page, html, a.largura, a.altura)
         for i in range(total):
-            t = i * 1000 / a.fps
+            t = i * passo
+            if relogio and i:
+                page.clock.run_for(round(t) - round(t - passo))
             page.evaluate(_TEMPO_JS, t)
             page.screenshot(path=f"{tmp}/q{i:05d}.png", clip={"x": 0, "y": 0, "width": a.largura, "height": a.altura})
         b.close()
