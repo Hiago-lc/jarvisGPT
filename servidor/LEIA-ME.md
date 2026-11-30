@@ -70,3 +70,17 @@ Também dá para atualizar pela própria central: **Sistema → Atualizar Jarvis
 - Configuração e chave dos segredos: `/etc/jarvis` (só o usuário `jarvis` lê)
 - Drive: `/srv/drive` (CLIENTES, JARVIS - backups, JARVIS - migracao)
 - O backup diário do banco continua indo para `Meu Drive/JARVIS - backups`.
+
+## Narração com ElevenLabs (opcional)
+
+Os vídeos com narração usam as vozes da sua conta ElevenLabs quando a chave está configurada
+(sem ela, uma voz simples). Em `sudo nano /etc/jarvis/jarvis.env`, acrescente:
+
+```
+ELEVENLABS_API_KEY=sua-chave
+ELEVENLABS_VOZ_MASCULINA=nome ou id da voz masculina preferida
+ELEVENLABS_VOZ_FEMININA=nome ou id da voz feminina preferida
+```
+
+Depois `sudo jarvis reiniciar`. A chave só vai para a ferramenta de narração: nunca para a pasta do
+cliente nem para o agente. Cada narração gasta créditos da conta (~1 crédito por caractere).

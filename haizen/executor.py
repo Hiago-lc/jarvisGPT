@@ -169,7 +169,8 @@ def claude_disponivel() -> str | None:
 
 def _ambiente_assinatura() -> dict:
     env = dict(os.environ)
-    for k in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"):
+    # Chaves de serviços não vão para o agente (só para o servidor MCP, pela configuração privada).
+    for k in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ELEVENLABS_API_KEY"):
         env.pop(k, None)
     return env
 
@@ -220,11 +221,16 @@ RECEITAS = Path(__file__).resolve().parent / "producao" / "receitas"
 # dados, a chave dos segredos e o Drive. Passadas explicitamente porque o Claude Code pode abrir
 # o MCP só com as variáveis listadas na configuração.
 _ENV_MCP = ("JARVIS_DATA_DIR", "HAIZEN_CHAVE_ARQUIVO", "HAIZEN_RAIZ_DRIVE", "HAIZEN_URL_PUBLICA",
-            "HAIZEN_CENTRAL_PORTA", "HOME", "PATH", "LANG", "TZ", "LOCALAPPDATA", "APPDATA", "USERPROFILE")
+            "HAIZEN_CENTRAL_PORTA", "ELEVENLABS_API_KEY", "ELEVENLABS_VOZ", "ELEVENLABS_VOZ_MASCULINA",
+            "ELEVENLABS_VOZ_FEMININA", "ELEVENLABS_MODELO", "HOME", "PATH", "LANG", "TZ", "LOCALAPPDATA", "APPDATA", "USERPROFILE")
 
 
-def env_mcp(arquivo: Path, **extra: str) -> dict:
-    env = {k: os.environ[k] for k in _ENV_MCP if os.environ.get(k)}
+_CHAVES_MCP = ("ELEVENLABS_API_KEY",)
+
+
+def env_mcp(arquivo: Path, chaves: bool = False, **extra: str) -> dict:
+    """Variáveis do servidor MCP. chaves=True inclui as chaves de serviços (só para a produção)."""
+    env = {k: os.environ[k] for k in _ENV_MCP if os.environ.get(k) and (chaves or k not in _CHAVES_MCP)}
     env.update({"PYTHONIOENCODING": "utf-8", "PYTHONPATH": str(Path(arquivo).resolve().parents[2])})
     env.update(extra)
     return env
@@ -247,13 +253,23 @@ def pasta_trilhas() -> Path | None:
 
 
 def _config_mcp_producao(pasta: Path) -> Path:
-    d = pasta / ".claude"
+    # Fica nos dados do Jarvis, não na pasta do cliente: leva chaves (ElevenLabs) que não podem ir ao Drive.
+    import hashlib
+    from core.data_paths import data_dir
+    d = Path(data_dir()) / "mcp"
     d.mkdir(parents=True, exist_ok=True)
+    velho = pasta / ".claude" / "mcp-producao.json"
+    if velho.is_file():
+        velho.unlink(missing_ok=True)
     cfg = {"mcpServers": {"producao": {"command": _python_console(), "args": [str(MCP_PRODUCAO)],
-                                       "env": env_mcp(MCP_PRODUCAO, HAIZEN_TRABALHO_PASTA=str(pasta),
+                                       "env": env_mcp(MCP_PRODUCAO, chaves=True, HAIZEN_TRABALHO_PASTA=str(pasta),
                                                       **({"HAIZEN_TRILHAS": str(t)} if (t := pasta_trilhas()) else {}))}}}
-    arq = d / "mcp-producao.json"
+    arq = d / f"producao-{hashlib.sha1(str(pasta).encode()).hexdigest()[:12]}.json"
     arq.write_text(json.dumps(cfg, ensure_ascii=False, indent=1), encoding="utf-8")
+    try:
+        os.chmod(arq, 0o600)
+    except OSError:
+        pass
     return arq
 
 
@@ -645,8 +661,10 @@ def instrucoes_da_pasta(pasta: Path, marca: Path | None, projeto: Path | None, a
         "`window.timeline = gsap.timeline()`, Lottie).",
         "- `legendar(video, saida, palavras_por_vez, cor_destaque)`: legenda queimada palavra a palavra a partir da fala.",
         "- `video(saida, entradas, largura, altura, zoom, musica, max_clipe)`: junta imagens e clipes num vídeo.",
-        "- `narrar(texto, saida, voz, velocidade)`: narração com voz neural em português (\"masculina\" ou "
-        "\"feminina\"; `vozes()` lista outras). Grava o .mp3, o .json com o tempo de cada palavra e o .srt.",
+        "- `narrar(texto, saida, voz, velocidade, estabilidade, estilo)`: narração natural em português "
+        "(vozes da ElevenLabs da agência; \"masculina\", \"feminina\" ou o nome de `vozes()`). Grava o .mp3, "
+        "o .json com o tempo de cada palavra e o .srt. Escreva o roteiro para ser FALADO: frases curtas, "
+        "vírgulas e reticências onde a pausa deve cair, números por extenso quando soarem melhor.",
         "- `trilhas(clima)`: músicas livres de direitos da biblioteca da agência, por clima e duração.",
         "- `mixar(video, saida, narracao, musica, volume_musica, atraso, estender)`: narração + música de fundo "
         "no vídeo pronto, com a música abaixando quando a voz fala e o volume final das redes (-14 LUFS).",

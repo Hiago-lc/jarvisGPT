@@ -227,20 +227,26 @@ def video(saida: str, entradas: list[str], largura: int = 1080, altura: int = 19
 
 @mcp.tool()
 def narrar(texto: str, saida: str = "fontes/narracao.mp3", voz: str = "masculina", velocidade: str = "+0%",
-           tom: str = "+0Hz") -> str:
-    """Narração com voz neural em português a partir do roteiro (o texto ou um .txt da pasta).
-    voz: "masculina" (pt-BR-AntonioNeural), "feminina" (pt-BR-FranciscaNeural) ou um nome de `vozes()`.
-    velocidade "+10%" acelera, "-10%" desacelera. Marcações entre [ ] ou ( ) não são lidas.
-    Grava também o .json com o tempo de cada palavra (use em `legendar(..., palavras=...)`) e o .srt.
-    Precisa de internet."""
+           estabilidade: float = 0.45, estilo: float = 0.25, modelo: str = "") -> str:
+    """Narração natural em português a partir do roteiro (o texto ou um .txt da pasta), com as vozes da
+    ElevenLabs da agência (se a chave estiver configurada; senão uma voz simples).
+    voz: "masculina", "feminina" ou o nome de uma voz de `vozes()` (o pedido ou o guia da marca podem
+    dizer qual). velocidade "+10%" acelera, "-10%" desacelera. estabilidade menor (0.3) = mais expressiva,
+    maior (0.6) = mais uniforme; estilo 0–1 = mais interpretação (0.2–0.4 para comercial).
+    Pontuação comanda as pausas e a entonação: use vírgulas, reticências e frases curtas.
+    Marcações entre [ ] ou ( ) não são lidas. Grava o .json com o tempo de cada palavra (use em
+    `legendar(..., palavras=...)`) e o .srt. Gasta créditos da ElevenLabs: gere de novo só se precisar."""
     t = texto if len(texto) > 260 or not texto.lower().endswith((".txt", ".md")) else str(_dentro(texto, gravar=False))
-    return _ferr("narrar", t, str(_dentro(saida)), "--voz", voz, "--velocidade", velocidade, "--tom", tom,
-                 timeout=600)
+    args = ["narrar", t, str(_dentro(saida)), "--voz", voz, "--velocidade", velocidade,
+            "--estabilidade", str(estabilidade), "--estilo", str(estilo)]
+    if modelo:
+        args += ["--modelo", modelo]
+    return _ferr(*args, timeout=900)
 
 
 @mcp.tool()
 def vozes(idioma: str = "pt-BR") -> str:
-    """As vozes disponíveis para a narração (nome e gênero)."""
+    """As vozes disponíveis para a narração (as da conta ElevenLabs da agência, com gênero e sotaque)."""
     return _ferr("vozes", "--idioma", idioma, timeout=120)
 
 

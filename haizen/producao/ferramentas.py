@@ -126,9 +126,11 @@ def verificar(_a) -> None:
         except Exception:  # noqa: BLE001
             achado = ""
     linhas.append(f"ffmpeg: {achado or 'FALTA (rode instalar-producao.bat)'}")
+    if _eleven_chave():
+        linhas.append("narração: ElevenLabs (chave configurada)")
     try:
         import edge_tts  # noqa: F401
-        linhas.append("narração (edge-tts): ok")
+        linhas.append("narração simples (edge-tts): ok")
     except Exception:  # noqa: BLE001
         linhas.append("narração (edge-tts): instala sozinho no primeiro uso")
     t = pasta_trilhas()
@@ -487,16 +489,111 @@ def _tempo_100ns(v) -> float:
     return float(v) / 10_000_000
 
 
-def narrar(a) -> None:
-    """Roteiro (texto ou .txt) → MP3 com voz neural em português, mais as palavras com o tempo de cada
-    uma (.json, para legendar sem o Whisper) e um .srt."""
+# ── ElevenLabs (vozes naturais, com a conta da agência) ──────────────────────
+ELEVEN_API = "https://api.elevenlabs.io/v1"
+
+
+def _eleven_chave() -> str:
+    return os.environ.get("ELEVENLABS_API_KEY", "").strip()
+
+
+def _eleven(caminho: str, corpo: dict | None = None, timeout: int = 180):
+    import urllib.error
+    import urllib.request
+    req = urllib.request.Request(f"{ELEVEN_API}{caminho}", method="POST" if corpo is not None else "GET",
+                                 data=json.dumps(corpo).encode() if corpo is not None else None,
+                                 headers={"xi-api-key": _eleven_chave(), "Content-Type": "application/json",
+                                          "Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        detalhe = e.read().decode("utf-8", "replace")[:300]
+        if e.code == 401:
+            sys.exit(f"ERRO: a ElevenLabs recusou a chave (ELEVENLABS_API_KEY). {detalhe}")
+        if e.code in (402, 429) or "quota" in detalhe.lower():
+            sys.exit(f"ERRO: sem créditos ou limite da ElevenLabs agora ({e.code}). {detalhe}")
+        sys.exit(f"ERRO: ElevenLabs respondeu {e.code}: {detalhe}")
+    except OSError as e:
+        sys.exit(f"ERRO: a ElevenLabs não respondeu ({e}). Tente de novo em instantes.")
+
+
+def _eleven_vozes() -> list[dict]:
+    return _eleven("/voices").get("voices", [])
+
+
+def _eleven_voz(pedido: str) -> tuple[str, str]:
+    """(voice_id, nome). Aceita o id, o nome da voz na sua biblioteca, ou "masculina"/"feminina"
+    (ELEVENLABS_VOZ_MASCULINA / _FEMININA, senão ELEVENLABS_VOZ, senão a 1ª voz da biblioteca com esse gênero)."""
+    pedido = (pedido or "").strip()
+    genero = {"masculina": "male", "feminina": "female"}.get(pedido.lower())
+    if genero:
+        env = os.environ.get(f"ELEVENLABS_VOZ_{pedido.upper()}") or os.environ.get("ELEVENLABS_VOZ", "")
+        if env:
+            pedido, genero = env.strip(), None
+    lista = _eleven_vozes()
+    for v in lista:
+        if pedido and (v.get("voice_id") == pedido or v.get("name", "").lower() == pedido.lower()):
+            return v["voice_id"], v.get("name", pedido)
+    if genero:
+        proprias = [v for v in lista if v.get("category") != "premade"] + [v for v in lista if v.get("category") == "premade"]
+        for v in proprias:
+            if (v.get("labels") or {}).get("gender", "").lower() == genero:
+                return v["voice_id"], v.get("name", "")
+    if len(pedido) >= 18 and pedido.isalnum():       # id de uma voz que não está na lista
+        return pedido, pedido
+    nomes = ", ".join(v.get("name", "") for v in lista[:15])
+    sys.exit(f"ERRO: não achei a voz '{pedido}' na ElevenLabs. Vozes da conta: {nomes}")
+
+
+def _velocidade_eleven(v: str) -> float:
+    try:
+        pct = float(str(v).strip().rstrip("%") or 0)
+    except ValueError:
+        pct = 0.0
+    return max(0.7, min(1.2, 1 + pct / 100))
+
+
+def palavras_dos_caracteres(al: dict) -> list[dict]:
+    """O alinhamento por caractere da ElevenLabs → palavras com início e fim."""
+    chars = al.get("characters") or []
+    ini = al.get("character_start_times_seconds") or []
+    fim = al.get("character_end_times_seconds") or []
+    palavras, atual, t0, t1 = [], "", 0.0, 0.0
+    for c, a, b in zip(chars, ini, fim):
+        if c.isspace():
+            if atual.strip():
+                palavras.append({"texto": atual, "ini": round(t0, 3), "fim": round(t1, 3)})
+            atual = ""
+            continue
+        if not atual:
+            t0 = a
+        atual += c
+        t1 = b
+    if atual.strip():
+        palavras.append({"texto": atual, "ini": round(t0, 3), "fim": round(t1, 3)})
+    return palavras
+
+
+def _narrar_eleven(texto: str, a, saida: Path) -> tuple[str, list[dict]]:
+    import base64
+    voz_id, nome = _eleven_voz(a.voz)
+    modelo = a.modelo or os.environ.get("ELEVENLABS_MODELO", "") or "eleven_multilingual_v2"
+    ajustes = {"stability": a.estabilidade, "similarity_boost": 0.8, "style": a.estilo,
+               "use_speaker_boost": True, "speed": _velocidade_eleven(a.velocidade)}
+    r = _eleven(f"/text-to-speech/{voz_id}/with-timestamps?output_format=mp3_44100_192",
+                {"text": texto, "model_id": modelo, "voice_settings": ajustes}, timeout=600)
+    audio = base64.b64decode(r.get("audio_base64") or "")
+    if len(audio) < 1000:
+        sys.exit("ERRO: a ElevenLabs devolveu um áudio vazio")
+    saida.write_bytes(audio)
+    return f"{nome} (ElevenLabs, {modelo})", palavras_dos_caracteres(r.get("alignment") or {})
+
+
+def _narrar_edge(texto: str, a, saida: Path) -> tuple[str, list[dict]]:
     import asyncio
     edge = _edge_tts()
-    texto = _texto_roteiro(a.texto)
-    if not texto:
-        sys.exit("ERRO: o roteiro está vazio")
     voz = VOZES_PADRAO.get(a.voz.lower(), a.voz)
-    saida = Path(a.saida).with_suffix(".mp3")
     palavras: list[dict] = []
 
     async def gerar() -> None:
@@ -521,6 +618,21 @@ def narrar(a) -> None:
         sys.exit(f"ERRO: a voz não respondeu ({e}). Precisa de internet; tente de novo em instantes.")
     if not saida.is_file() or saida.stat().st_size < 1000:
         sys.exit(f"ERRO: a narração saiu vazia (voz {voz} existe? veja: ferramentas.py vozes)")
+    return f"{voz} (voz simples)", palavras
+
+
+def narrar(a) -> None:
+    """Roteiro (texto ou .txt) → MP3 narrado, mais as palavras com o tempo de cada uma (.json, para
+    legendar sem o Whisper) e um .srt. Com ELEVENLABS_API_KEY usa as vozes da ElevenLabs (naturais);
+    sem ela, a voz simples (edge-tts)."""
+    texto = _texto_roteiro(a.texto)
+    if not texto:
+        sys.exit("ERRO: o roteiro está vazio")
+    saida = Path(a.saida).with_suffix(".mp3")
+    motor = a.motor if a.motor != "auto" else ("elevenlabs" if _eleven_chave() else "simples")
+    if motor == "elevenlabs" and not _eleven_chave():
+        sys.exit("ERRO: falta ELEVENLABS_API_KEY no servidor (sudo nano /etc/jarvis/jarvis.env)")
+    voz, palavras = (_narrar_eleven if motor == "elevenlabs" else _narrar_edge)(texto, a, saida)
     saida.with_suffix(".json").write_text(json.dumps(palavras, ensure_ascii=False), encoding="utf-8")
     if palavras:
         _, srt = montar_legendas(palavras, 4, 1080, 1920, "#FFFFFF", "Arial", 300)
@@ -530,6 +642,12 @@ def narrar(a) -> None:
 
 
 def vozes(a) -> None:
+    if _eleven_chave() and a.motor != "simples":
+        print("Vozes da ElevenLabs (nome | gênero | sotaque | id):")
+        for v in _eleven_vozes():
+            lb = v.get("labels") or {}
+            print(f"{v.get('name', '')} | {lb.get('gender', '')} | {lb.get('accent', '')} | {v.get('voice_id', '')}")
+        return
     import asyncio
     edge = _edge_tts()
     lista = asyncio.run(edge.list_voices())
@@ -691,8 +809,14 @@ def main(argv=None) -> None:
     s.add_argument("--musica", default=""); s.set_defaults(f=video)
     s = sub.add_parser("narrar"); s.add_argument("texto", help="o roteiro ou um .txt"); s.add_argument("saida")
     s.add_argument("--voz", default="masculina", help="masculina, feminina ou o nome (ferramentas.py vozes)")
-    s.add_argument("--velocidade", default="+0%"); s.add_argument("--tom", default="+0Hz"); s.set_defaults(f=narrar)
-    s = sub.add_parser("vozes"); s.add_argument("--idioma", default="pt-BR"); s.set_defaults(f=vozes)
+    s.add_argument("--velocidade", default="+0%"); s.add_argument("--tom", default="+0Hz")
+    s.add_argument("--motor", default="auto", choices=["auto", "elevenlabs", "simples"])
+    s.add_argument("--modelo", default="", help="ElevenLabs: eleven_multilingual_v2 (padrão), eleven_v3...")
+    s.add_argument("--estabilidade", type=float, default=0.45, help="ElevenLabs: menor = mais expressiva")
+    s.add_argument("--estilo", type=float, default=0.25, help="ElevenLabs: 0 a 1, mais interpretação")
+    s.set_defaults(f=narrar)
+    s = sub.add_parser("vozes"); s.add_argument("--idioma", default="pt-BR")
+    s.add_argument("--motor", default="auto"); s.set_defaults(f=vozes)
     s = sub.add_parser("trilhas"); s.add_argument("--clima", default=""); s.set_defaults(f=trilhas)
     s = sub.add_parser("mixar"); s.add_argument("video"); s.add_argument("saida")
     s.add_argument("--narracao", default=""); s.add_argument("--musica", default="")

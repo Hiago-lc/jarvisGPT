@@ -1,4 +1,5 @@
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -61,7 +62,8 @@ class NarrarTests(unittest.TestCase):
             falso = types.SimpleNamespace(Communicate=Communicate)
             with patch.dict(sys.modules, {"edge_tts": falso}):
                 f.narrar(Namespace(texto="[CENA] Olá mundo", saida=str(Path(d) / "narracao.mp3"),
-                                   voz="feminina", velocidade="+5%", tom="+0Hz"))
+                                   voz="feminina", velocidade="+5%", tom="+0Hz", motor="simples",
+                                   modelo="", estabilidade=0.45, estilo=0.25))
             self.assertEqual(pedidos["texto"], "Olá mundo")
             self.assertEqual(pedidos["voz"], "pt-BR-FranciscaNeural")
             self.assertEqual(pedidos["boundary"], "WordBoundary")
@@ -129,3 +131,74 @@ class TrilhasTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ElevenLabsTests(unittest.TestCase):
+    def test_palavras_dos_caracteres(self):
+        al = {"characters": list("Olá, mundo!"),
+              "character_start_times_seconds": [i * 0.1 for i in range(11)],
+              "character_end_times_seconds": [i * 0.1 + 0.1 for i in range(11)]}
+        p = f.palavras_dos_caracteres(al)
+        self.assertEqual([w["texto"] for w in p], ["Olá,", "mundo!"])
+        self.assertEqual(p[0]["ini"], 0.0)
+        self.assertAlmostEqual(p[1]["ini"], 0.5)
+        self.assertAlmostEqual(p[1]["fim"], 1.1)
+
+    def test_velocidade(self):
+        self.assertAlmostEqual(f._velocidade_eleven("+10%"), 1.1)
+        self.assertEqual(f._velocidade_eleven("-50%"), 0.7)
+        self.assertEqual(f._velocidade_eleven("+0%"), 1.0)
+
+    def test_escolhe_voz_por_genero_preferindo_as_proprias(self):
+        lista = [{"voice_id": "a" * 20, "name": "Adam", "category": "premade", "labels": {"gender": "male"}},
+                 {"voice_id": "b" * 20, "name": "Locutor HAIZEN", "category": "cloned", "labels": {"gender": "male"}},
+                 {"voice_id": "c" * 20, "name": "Ana", "category": "professional", "labels": {"gender": "female"}}]
+        with patch.object(f, "_eleven_vozes", return_value=lista), patch.dict("os.environ", {}, clear=False):
+            for k in ("ELEVENLABS_VOZ", "ELEVENLABS_VOZ_MASCULINA", "ELEVENLABS_VOZ_FEMININA"):
+                os.environ.pop(k, None)
+            self.assertEqual(f._eleven_voz("masculina")[1], "Locutor HAIZEN")
+            self.assertEqual(f._eleven_voz("ana")[0], "c" * 20)
+            with patch.dict("os.environ", {"ELEVENLABS_VOZ_FEMININA": "Ana"}):
+                self.assertEqual(f._eleven_voz("feminina")[1], "Ana")
+            with self.assertRaises(SystemExit):
+                f._eleven_voz("Inexistente")
+
+    @unittest.skipUnless(TEM_FFMPEG, "sem ffmpeg")
+    def test_narrar_com_elevenlabs(self):
+        import base64
+        with tempfile.TemporaryDirectory() as d:
+            amostra = Path(d) / "a.mp3"
+            _som(amostra, 1.5)
+            resp = {"audio_base64": base64.b64encode(amostra.read_bytes()).decode(),
+                    "alignment": {"characters": list("Oi gente"),
+                                  "character_start_times_seconds": [i * 0.1 for i in range(8)],
+                                  "character_end_times_seconds": [i * 0.1 + 0.1 for i in range(8)]}}
+            pedidos = []
+
+            def falso(caminho, corpo=None, timeout=180):
+                pedidos.append((caminho, corpo))
+                return resp
+            a = Namespace(texto="Oi gente", saida=str(Path(d) / "n.mp3"), voz="x" * 20, velocidade="+0%",
+                          tom="+0Hz", motor="auto", modelo="", estabilidade=0.45, estilo=0.25)
+            with patch.dict("os.environ", {"ELEVENLABS_API_KEY": "teste"}), \
+                    patch.object(f, "_eleven", side_effect=falso), patch.object(f, "_eleven_vozes", return_value=[]):
+                f.narrar(a)
+            caminho, corpo = pedidos[-1]
+            self.assertIn("/with-timestamps", caminho)
+            self.assertEqual(corpo["model_id"], "eleven_multilingual_v2")
+            palavras = json.loads((Path(d) / "n.json").read_text(encoding="utf-8"))
+            self.assertEqual([w["texto"] for w in palavras], ["Oi", "gente"])
+
+
+class SegredoForaDoDriveTests(unittest.TestCase):
+    def test_chave_nao_vai_para_pasta_do_cliente_nem_para_o_agente(self):
+        from haizen import executor
+        with tempfile.TemporaryDirectory() as dados, tempfile.TemporaryDirectory() as pasta, \
+                patch.dict("os.environ", {"ELEVENLABS_API_KEY": "segredo123", "JARVIS_DATA_DIR": dados}):
+            arq = executor._config_mcp_producao(Path(pasta))
+            self.assertNotIn(pasta, str(arq))
+            self.assertIn("segredo123", arq.read_text(encoding="utf-8"))
+            self.assertFalse(any("segredo123" in p.read_text(errors="ignore")
+                                 for p in Path(pasta).rglob("*") if p.is_file()))
+            self.assertNotIn("ELEVENLABS_API_KEY", executor._ambiente_assinatura())
+            self.assertNotIn("ELEVENLABS_API_KEY", executor.env_mcp(executor.MCP_PRODUCAO))
