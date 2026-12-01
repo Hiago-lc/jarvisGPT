@@ -559,12 +559,19 @@ def _eleven_voz(pedido: str) -> tuple[str, str]:
         if env:
             pedido, genero = env.strip(), None
     lista = _eleven_vozes()
+    alvo = pedido.lower()
     for v in lista:
-        if pedido and (v.get("voice_id") == pedido or v.get("name", "").lower() == pedido.lower()):
-            return v["voice_id"], v.get("name", pedido)
+        nome = v.get("name", "")
+        if pedido and (v.get("voice_id") == pedido or nome.lower() == alvo or nome.split(" - ")[0].strip().lower() == alvo):
+            return v["voice_id"], nome
     if genero:
-        proprias = [v for v in lista if v.get("category") != "premade"] + [v for v in lista if v.get("category") == "premade"]
-        for v in proprias:
+        # Vozes brasileiras primeiro (sotaque certo), depois as próprias da conta, depois as prontas.
+        def ordem(v: dict) -> tuple:
+            lb = v.get("labels") or {}
+            sotaque = lb.get("accent", "").lower()
+            br = "brazil" in sotaque or "portug" in sotaque or lb.get("language", "").lower().startswith("pt")
+            return (not br, v.get("category") == "premade")
+        for v in sorted(lista, key=ordem):
             if (v.get("labels") or {}).get("gender", "").lower() == genero:
                 return v["voice_id"], v.get("name", "")
     if len(pedido) >= 18 and pedido.isalnum():       # id de uma voz que não está na lista

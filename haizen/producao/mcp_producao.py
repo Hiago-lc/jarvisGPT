@@ -138,6 +138,16 @@ def ver_site(url: str, saida: str = "", largura: int = 1440, altura: int = 2200)
 
 
 @mcp.tool()
+def baixar_video(url: str, pasta: str = "fontes/videos", perfil: str = "") -> str:
+    """Baixa o vídeo (ou as fotos) de um link do pedido: Instagram (reel, post, carrossel), YouTube,
+    TikTok e outros. Instagram vai pela API da Meta da agência: acha posts das contas ligadas e, com
+    perfil="@usuario", de outras contas profissionais. Use SEMPRE que o pedido trouxer links de vídeo,
+    antes de montar; depois confira com `folha_de_contato`."""
+    from haizen.producao import midia_web
+    return midia_web.baixar_video(url, _dentro(pasta), perfil)
+
+
+@mcp.tool()
 def baixar_imagens(urls: list[str], pasta: str = "fontes/referencias") -> str:
     """Baixa em alta as imagens de referência escolhidas (links do .json da pesquisa ou do ver_site)."""
     return _vis("baixar", str(_dentro(pasta)), *urls[:15], timeout=300)

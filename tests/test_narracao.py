@@ -190,6 +190,19 @@ class ElevenLabsTests(unittest.TestCase):
             self.assertEqual([w["texto"] for w in palavras], ["Oi", "gente"])
 
 
+class VozBrasileiraTests(unittest.TestCase):
+    def test_prefere_sotaque_brasileiro_e_aceita_nome_curto(self):
+        lista = [{"voice_id": "a" * 20, "name": "Jax Meridian", "category": "professional",
+                  "labels": {"gender": "male", "accent": "american"}},
+                 {"voice_id": "b" * 20, "name": "Gabriel - Shorts & Reels", "category": "professional",
+                  "labels": {"gender": "male", "accent": "brazilian"}}]
+        with patch.object(f, "_eleven_vozes", return_value=lista):
+            for k in ("ELEVENLABS_VOZ", "ELEVENLABS_VOZ_MASCULINA"):
+                os.environ.pop(k, None)
+            self.assertEqual(f._eleven_voz("masculina")[0], "b" * 20)
+            self.assertEqual(f._eleven_voz("gabriel")[0], "b" * 20)
+
+
 class SegredoForaDoDriveTests(unittest.TestCase):
     def test_chave_nao_vai_para_pasta_do_cliente_nem_para_o_agente(self):
         from haizen import executor

@@ -661,6 +661,8 @@ def instrucoes_da_pasta(pasta: Path, marca: Path | None, projeto: Path | None, a
         "`window.timeline = gsap.timeline()`, Lottie).",
         "- `legendar(video, saida, palavras_por_vez, cor_destaque)`: legenda queimada palavra a palavra a partir da fala.",
         "- `video(saida, entradas, largura, altura, zoom, musica, max_clipe)`: junta imagens e clipes num vídeo.",
+        "- `baixar_video(url, pasta, perfil)`: baixa vídeos e fotos de links (Instagram pela API da Meta, "
+        "YouTube, TikTok...).",
         "- `narrar(texto, saida, voz, velocidade, estabilidade, estilo)`: narração natural em português "
         "(vozes da ElevenLabs da agência; \"masculina\", \"feminina\" ou o nome de `vozes()`). Grava o .mp3, "
         "o .json com o tempo de cada palavra e o .srt. Escreva o roteiro para ser FALADO: frases curtas, "
@@ -685,6 +687,10 @@ def instrucoes_da_pasta(pasta: Path, marca: Path | None, projeto: Path | None, a
         "referência, feed 1080x1350, stories/reels 1080x1920, quadrado 1080x1080.",
         "- Nomes claros na raiz: `01 - Feed 1080x1350 - Oferta camisas.png`.",
         "- Vídeos: use os clipes e fotos do cliente; textos animados em HTML com `animar`.",
+        "- Links de vídeo ou post no pedido (Instagram, YouTube, TikTok...) são MATERIAL para usar: baixe cada "
+        "um com `baixar_video` antes de montar (se o pedido disser o @ do perfil, passe em perfil). Use os "
+        "trechos no vídeo, salvo se o pedido disser que são só referência de estilo. Se algum não baixar, "
+        "siga com o resto e liste em Pendências o link e o motivo.",
         "- Vídeo com narração (o pedido fala em narração, locução, voz ou vídeo explicativo): escreva o roteiro "
         "falado em `fontes/roteiro.txt` (frases curtas, linguagem da marca, gancho nos 3 primeiros segundos, "
         "~2,5 palavras por segundo: 30 s ≈ 75 palavras), gere a voz com `narrar` ANTES de montar e use a duração "
