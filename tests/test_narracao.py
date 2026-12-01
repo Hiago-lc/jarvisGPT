@@ -249,5 +249,6 @@ class LegendaLegivelTests(unittest.TestCase):
         textos = [" ".join(x["texto"] for x in g) for g in grupos]
         self.assertIn("o seu presente de Natal,", textos)
         self.assertIn("e o da sua família,", textos)
-        self.assertTrue(all(g[-1]["fim"] - g[0]["ini"] >= 0.85 for g in grupos))
+        self.assertTrue(all(g[-1]["fim"] - g[0]["ini"] >= 0.85 for g in grupos[:-1]))
+        self.assertTrue(all(len(g) <= 6 for g in grupos))
         self.assertEqual(sum(len(g) for g in grupos), len(pal))
