@@ -159,6 +159,33 @@ class RevisaoGeralTests(unittest.TestCase):
         cc._arquivo_sessao().write_text(json.dumps({"id": "B", "inicio": time.time() - 2 * 86400}), encoding="utf-8")
         self.assertEqual(cc.sessao(), "")
 
+    def test_cancelar_tira_da_fila_e_tentar_de_novo_volta(self):
+        from haizen import servicos, store
+        t = store.criar_trabalho("criativos", "peça", "claude")
+        servicos.cancelar(t["id"])
+        c = store.trabalho(t["id"])
+        self.assertEqual(c["status"], "erro")
+        self.assertIn("Cancelado", c["erro"])
+        self.assertIsNone(store.pegar_proximo())
+        servicos.tentar_de_novo(t["id"])
+        self.assertEqual(store.trabalho(t["id"])["status"], "na_fila")
+
+    def test_cancelado_no_meio_marca_e_segue_a_fila(self):
+        from haizen import executor, store, worker
+        a = store.criar_trabalho("criativos", "peça A", "claude")
+        b = store.criar_trabalho("criativos", "peça B", "claude")
+        feitos = []
+
+        def executar(t):
+            if t["id"] == a["id"]:
+                raise executor.Cancelado("cancelado por você")
+            feitos.append(t["id"])
+            raise RuntimeError("falhou")
+        with patch("haizen.executor.executar", side_effect=executar):
+            worker._rodar()
+        self.assertIn("Cancelado", store.trabalho(a["id"])["erro"])
+        self.assertEqual(feitos, [b["id"]])
+
     def test_trabalho_apagado_no_meio_nao_derruba_a_fila(self):
         from haizen import store, worker
         a = store.criar_trabalho("criativos", "peça A", "claude")

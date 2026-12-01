@@ -128,10 +128,10 @@ const confirmar = (texto) => new Promise((ok) => {
 });
 
 // Pergunta de sim/não com o texto do botão certo, sem fechar o diálogo de quem pediu.
-const confirmarAcao = (texto, botao = "Confirmar") => new Promise((ok) => {
+const confirmarAcao = (texto, botao = "Confirmar", nao = "Cancelar") => new Promise((ok) => {
   const d = document.createElement("dialog");
   d.className = "confirmar";
-  d.innerHTML = `<p>${esc(texto)}</p><div class="dialogo-acoes"><button class="botao" value="nao">Cancelar</button><button class="botao primario" value="sim">${esc(botao)}</button></div>`;
+  d.innerHTML = `<p>${esc(texto)}</p><div class="dialogo-acoes"><button class="botao" value="nao">${esc(nao)}</button><button class="botao primario" value="sim">${esc(botao)}</button></div>`;
   document.body.appendChild(d);
   d.addEventListener("click", (e) => { const v = e.target.closest("button")?.value; if (v) { d.close(); ok(v === "sim"); } });
   d.addEventListener("close", () => { d.remove(); ok(false); });
@@ -966,7 +966,15 @@ async function abrirTrabalho(id, recarregar) {
   const t = await api("GET", `trabalhos/${id}`);
   let sel = null;
   const pode = t.status === "aguardando_aprovacao";
-  const excluir = t.status === "executando" ? [] : [{ texto: "Excluir", classe: "perigo esquerda", acao: async () => {
+  const cancelavel = ["executando", "na_fila", "esperando", "aguardando_resposta"].includes(t.status);
+  const cancelar = cancelavel ? [{ texto: t.status === "executando" ? "Cancelar (parar agora)" : "Cancelar", classe: "perigo esquerda", acao: async () => {
+    if (!(await confirmarAcao(t.status === "executando"
+      ? `Parar o trabalho ${t.id} agora? O agente é interrompido; o que já foi feito fica na pasta e "Tentar de novo" continua de onde parou.`
+      : `Tirar o trabalho ${t.id} da fila? Dá para colocar de volta com "Tentar de novo".`,
+      t.status === "executando" ? "Parar agora" : "Tirar da fila", "Voltar"))) return false;
+    await api("POST", `trabalhos/${t.id}/cancelar`, {}); avisar(t.status === "executando" ? "Parando o agente…" : "Trabalho cancelado"); recarregar();
+  } }] : [];
+  const excluir = t.status === "executando" ? cancelar : [...cancelar, { texto: "Excluir", classe: "perigo esquerda", acao: async () => {
     if (!(await confirmarExclusao(`Excluir o trabalho ${t.id}${t.arquivo ? " e o arquivo da entrega" : ""}? Não dá para desfazer.`))) return false;
     await api("DELETE", `trabalhos/${t.id}`); avisar("Trabalho excluído"); recarregar();
   } }];
@@ -1006,7 +1014,8 @@ async function abrirTrabalho(id, recarregar) {
 }
 
 ROTAS.agentes = async (param) => {
-  const [lista, ags] = await Promise.all([api("GET", "trabalhos?limite=60"), api("GET", "agentes")]);
+  const [lista, ags, fila] = await Promise.all([api("GET", "trabalhos?limite=60"), api("GET", "agentes"),
+    api("GET", "trabalhos/fila").catch(() => ({}))]);
   const linhas = lista.map((t) => `<tr data-trab="${t.id}" style="cursor:pointer">
     <td>${t.id}</td><td>${esc(t.agente)}</td><td>${esc(t.cliente_nome || "—")}</td>
     <td class="pedido-curto" title="${esc(t.pedido)}">${esc(t.pedido.length > 60 ? `${t.pedido.slice(0, 60)}…` : t.pedido)}</td>
@@ -1014,7 +1023,10 @@ ROTAS.agentes = async (param) => {
     <td>${new Date(t.criado_em * 1000).toLocaleDateString("pt-BR")}</td>
     <td>${t.executor === "claude" ? "Claude Code" : "Modelo local"}</td></tr>`).join("");
   main.innerHTML = `
-    <div class="topo"><div><h1>Agentes</h1><p class="sub">Peça um trabalho, acompanhe a fila e aprove as entregas.</p></div></div>
+    <div class="topo"><div><h1>Agentes</h1><p class="sub">Peça um trabalho, acompanhe a fila e aprove as entregas.</p></div>
+      <div class="acoes-topo">${fila.pausada
+        ? `<span class="sub">Fila pausada${fila.na_fila ? `: ${fila.na_fila} esperando` : ""}${fila.rodando ? ` (o nº ${fila.rodando} ainda termina)` : ""}</span><button class="botao primario" id="fila-retomar">Retomar fila</button>`
+        : `<button class="botao" id="fila-pausar" title="Para de começar trabalhos novos. O que está rodando termina (ou cancele ele).">Pausar fila</button>`}</div></div>
     <div class="colunas" style="grid-template-columns:minmax(0,1fr) minmax(0,1.6fr)">
       <section class="bloco"><h2>Pedir um trabalho</h2>
         <form id="delegar" class="campos">
@@ -1029,6 +1041,11 @@ ROTAS.agentes = async (param) => {
           : '<p class="vazio">Nenhum trabalho ainda. Peça o primeiro ao lado ou pela voz ao Jarvis.</p>'}</section>
     </div>`;
   const recarregar = () => ROTAS.agentes();
+  $("#fila-pausar")?.addEventListener("click", async () => {
+    await api("POST", "trabalhos/fila/pausar", {});
+    avisar(fila.rodando ? `Fila pausada. O trabalho ${fila.rodando} ainda está rodando: abra ele para cancelar.` : "Fila pausada"); recarregar();
+  });
+  $("#fila-retomar")?.addEventListener("click", async () => { await api("POST", "trabalhos/fila/retomar", {}); avisar("Fila retomada"); recarregar(); });
   $("#delegar").addEventListener("submit", async (e) => {
     e.preventDefault();
     try {

@@ -432,6 +432,12 @@ class _Handler(BaseHTTPRequestHandler):
         if not partes and metodo == "GET":
             return [_trabalho(t) for t in store.listar_trabalhos(q.get("status") or None,
                                                                  int(q.get("limite") or 50))]
+        if partes == ["fila"] and metodo == "GET":
+            return worker.estado()
+        if partes == ["fila", "pausar"] and metodo == "POST":
+            return worker.pausar()
+        if partes == ["fila", "retomar"] and metodo == "POST":
+            return worker.retomar()
         if not partes and metodo == "POST":
             c = self._corpo()
             r = servicos.delegar(c.get("agente", ""), c.get("pedido", ""), c.get("cliente", ""),
@@ -486,6 +492,8 @@ class _Handler(BaseHTTPRequestHandler):
                 t = servicos.responder(tid, str(self._corpo().get("resposta") or ""))
                 worker.iniciar()
                 return _trabalho(t)
+            if len(partes) == 2 and partes[1] == "cancelar" and metodo == "POST":
+                return _trabalho(servicos.cancelar(tid))
             if len(partes) == 2 and partes[1] == "tentar" and metodo == "POST":
                 t = servicos.tentar_de_novo(tid)
                 worker.iniciar()

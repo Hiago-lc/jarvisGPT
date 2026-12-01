@@ -300,6 +300,22 @@ def responder(tid: int, resposta: str) -> dict:
     return store.atualizar(tid, status="na_fila", resposta=resposta)
 
 
+def cancelar(tid: int) -> dict:
+    """Cancela um trabalho na fila (sai da fila) ou em execução (o agente é parado na hora).
+    Fica 'com erro' marcado como cancelado: o que já foi feito continua na pasta e 'Tentar de novo' volta."""
+    from . import worker
+    t = store.trabalho(tid)
+    if t is None:
+        raise KeyError(f"não existe o trabalho {tid}")
+    if t["status"] == "executando":
+        if not executor.cancelar(tid):        # marcado executando mas não está rodando (sobrou de antes)
+            return store.atualizar(tid, status="erro", erro=worker.CANCELADO_MARCA)
+        return store.trabalho(tid) or t
+    if t["status"] in ("na_fila", "esperando", "aguardando_resposta"):
+        return store.atualizar(tid, status="erro", erro=worker.CANCELADO_MARCA)
+    raise ValueError(f"o trabalho {tid} está {_NOMES_STATUS[t['status']]}: não há o que cancelar")
+
+
 def tentar_de_novo(tid: int) -> dict:
     """Um trabalho que deu erro volta para a fila, com o mesmo pedido."""
     t = store.trabalho(tid)

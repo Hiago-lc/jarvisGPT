@@ -33,6 +33,10 @@ def _rodar() -> None:
     global _thread
     try:
         while True:
+            if pausado_manual():                  # fila pausada por você: termina aqui, sem pegar o próximo
+                with _lock:
+                    _thread = None
+                return
             t = store.pegar_proximo()
             if t is None:
                 # Última olhada com a trava: um trabalho criado agora mesmo ou
@@ -64,6 +68,16 @@ def _rodar() -> None:
                     _notificar("Pronto para aprovar", t.get("titulo") or t["agente"], "aprovacao", t)
             except Exception as e:
                 from . import uso
+                if isinstance(e, executor.Cancelado):
+                    if store.trabalho(t["id"]) is not None:
+                        store.atualizar(t["id"], status="erro", erro=CANCELADO_MARCA + " O que já foi feito "
+                                        "ficou na pasta; 'Tentar de novo' continua de onde parou.")
+                    _avisar(f"Trabalho {t['id']} cancelado.")
+                    if pausado_manual():
+                        with _lock:
+                            _thread = None
+                        return
+                    continue
                 if store.trabalho(t["id"]) is None:
                     # Apagado enquanto rodava: nada a marcar. Segue a fila (antes o worker morria aqui).
                     print(f"[HAIZEN] Trabalho {t['id']} foi apagado durante a execução; seguindo a fila.")
@@ -104,6 +118,41 @@ def _rodar() -> None:
 
 
 LIMITE_MARCA = "Limite do Claude:"
+CANCELADO_MARCA = "Cancelado por você."
+
+
+# ── pausa manual da fila (fica gravada: vale também depois de reiniciar) ─────
+def _arq_pausa():
+    from pathlib import Path
+    from core.data_paths import data_dir
+    return Path(data_dir()) / "fila_pausada"
+
+
+def pausado_manual() -> bool:
+    try:
+        return _arq_pausa().exists()
+    except OSError:
+        return False
+
+
+def pausar() -> dict:
+    """A fila para de pegar trabalhos novos. O que está rodando continua (cancele se quiser parar)."""
+    _arq_pausa().write_text("1", encoding="utf-8")
+    return estado()
+
+
+def retomar() -> dict:
+    try:
+        _arq_pausa().unlink()
+    except FileNotFoundError:
+        pass
+    iniciar()
+    return estado()
+
+
+def estado() -> dict:
+    return {"pausada": pausado_manual(), "rodando": executor.em_execucao(), "limite_ate": pausado_ate(),
+            "na_fila": len(store.listar_trabalhos("na_fila", 500))}
 _retomada: dict = {"timer": None, "em": 0.0}
 
 
@@ -147,7 +196,7 @@ def iniciar(avisar: Callable[[str], None] | None = None) -> bool:
     global _thread, _avisar
     if avisar:
         _avisar = avisar
-    if pausado_ate():                     # limite do Claude: a retomada agendada liga a fila
+    if pausado_ate() or pausado_manual():  # limite do Claude ou pausa sua: a retomada liga a fila
         return False
     with _lock:
         if _thread is not None and _thread.is_alive():

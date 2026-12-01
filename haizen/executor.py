@@ -16,6 +16,7 @@ import os
 import re
 import shutil
 import subprocess
+import threading
 import sys
 import time
 import uuid
@@ -186,6 +187,38 @@ class TempoEsgotado(RuntimeError):
     """O Claude Code passou do tempo da rodada. O trabalho pode continuar da mesma conversa."""
 
 
+class Cancelado(RuntimeError):
+    """O dono cancelou o trabalho enquanto ele rodava."""
+
+
+# O trabalho em execução e os processos dele (o Claude Code e o que ele abriu), para cancelar.
+_EM_EXECUCAO: dict = {"tid": None, "procs": set()}
+_CANCELADOS: set = set()
+_TRAVA_EXEC = threading.Lock()
+
+
+def em_execucao() -> int | None:
+    return _EM_EXECUCAO["tid"]
+
+
+def cancelar(tid: int) -> bool:
+    """Para o trabalho que está rodando agora (mata o Claude Code e os filhos). True se estava rodando."""
+    with _TRAVA_EXEC:
+        if _EM_EXECUCAO["tid"] != tid:
+            return False
+        _CANCELADOS.add(tid)
+        procs = list(_EM_EXECUCAO["procs"])
+    for proc in procs:
+        _matar_arvore(proc)
+    return True
+
+
+def _checar_cancelado() -> None:
+    tid = _EM_EXECUCAO["tid"]
+    if tid is not None and tid in _CANCELADOS:
+        raise Cancelado("cancelado por você")
+
+
 def _matar_arvore(proc: subprocess.Popen) -> None:
     """Mata o Claude Code e o que ele abriu (ffmpeg, node, python): no Windows, matar só o
     processo pai deixa os filhos segurando a saída e o Jarvis fica esperando para sempre."""
@@ -193,7 +226,11 @@ def _matar_arvore(proc: subprocess.Popen) -> None:
         if os.name == "nt":
             subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True, timeout=30)
         else:
-            proc.kill()
+            import signal
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)     # o grupo inteiro (o processo nasceu líder do grupo)
+            except (ProcessLookupError, PermissionError, OSError):
+                proc.kill()
     except Exception:  # noqa: BLE001
         try:
             proc.kill()
@@ -276,17 +313,27 @@ def _config_mcp_producao(pasta: Path) -> Path:
 def _processo(cmd: list[str], *, input: str, cwd: str, env: dict, timeout: int) -> subprocess.CompletedProcess:
     """Como subprocess.run, mas no tempo esgotado mata a árvore inteira (ffmpeg, node, python que o
     Claude Code abriu); senão os filhos seguram a saída e o Jarvis espera para sempre."""
+    _checar_cancelado()
+    extra = {} if os.name == "nt" else {"start_new_session": True}
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-                            encoding="utf-8", errors="replace", cwd=cwd, env=env)
+                            encoding="utf-8", errors="replace", cwd=cwd, env=env, **extra)
+    with _TRAVA_EXEC:
+        _EM_EXECUCAO["procs"].add(proc)
     try:
-        out, err = proc.communicate(input, timeout=timeout)
-    except subprocess.TimeoutExpired:
-        _matar_arvore(proc)
         try:
-            proc.communicate(timeout=60)
-        except Exception:  # noqa: BLE001
-            pass
-        raise
+            out, err = proc.communicate(input, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            _matar_arvore(proc)
+            try:
+                proc.communicate(timeout=60)
+            except Exception:  # noqa: BLE001
+                pass
+            _checar_cancelado()
+            raise
+    finally:
+        with _TRAVA_EXEC:
+            _EM_EXECUCAO["procs"].discard(proc)
+    _checar_cancelado()
     return subprocess.CompletedProcess(cmd, proc.returncode, out, err)
 
 
@@ -979,6 +1026,18 @@ def executar_local(prompt: str) -> str:
 
 def executar(t: dict) -> Path:
     """Executa um trabalho já marcado como 'executando' e grava a entrega."""
+    with _TRAVA_EXEC:
+        _EM_EXECUCAO["tid"] = t["id"]
+        _CANCELADOS.discard(t["id"])
+    try:
+        return _executar(t)
+    finally:
+        with _TRAVA_EXEC:
+            _EM_EXECUCAO["tid"] = None
+            _EM_EXECUCAO["procs"].clear()
+
+
+def _executar(t: dict) -> Path:
     agente = agentes.carregar(t["agente"])
     cliente = store.cliente_por_id(t["cliente_id"])
     local = t["executor"] != "claude" or claude_sem_login()
