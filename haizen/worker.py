@@ -64,6 +64,10 @@ def _rodar() -> None:
                     _notificar("Pronto para aprovar", t.get("titulo") or t["agente"], "aprovacao", t)
             except Exception as e:
                 from . import uso
+                if store.trabalho(t["id"]) is None:
+                    # Apagado enquanto rodava: nada a marcar. Segue a fila (antes o worker morria aqui).
+                    print(f"[HAIZEN] Trabalho {t['id']} foi apagado durante a execução; seguindo a fila.")
+                    continue
                 if uso.e_limite(str(e)):
                     # Limite do Claude: os próximos falhariam igual. Para a fila e
                     # volta sozinho quando o limite liberar.

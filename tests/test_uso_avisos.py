@@ -159,6 +159,25 @@ class RevisaoGeralTests(unittest.TestCase):
         cc._arquivo_sessao().write_text(json.dumps({"id": "B", "inicio": time.time() - 2 * 86400}), encoding="utf-8")
         self.assertEqual(cc.sessao(), "")
 
+    def test_trabalho_apagado_no_meio_nao_derruba_a_fila(self):
+        from haizen import store, worker
+        a = store.criar_trabalho("criativos", "peça A", "claude")
+        b = store.criar_trabalho("criativos", "peça B", "claude")
+        if a is None:
+            self.skipTest("sem criar_trabalho")
+        feitos = []
+
+        def executar(t):
+            if t["id"] == a["id"]:
+                store.apagar_trabalho(a["id"])
+                raise KeyError(f"não existe o trabalho {a['id']}")
+            feitos.append(t["id"])
+            raise RuntimeError("falhou de verdade")
+        with patch("haizen.executor.executar", side_effect=executar):
+            worker._rodar()                      # não pode levantar
+        self.assertEqual(feitos, [b["id"]])
+        self.assertEqual(store.trabalho(b["id"])["status"], "erro")
+
     def test_limite_para_a_fila_e_ela_volta_sozinha(self):
         from haizen import store, worker
         t = store.criar_trabalho("criativos", "peça", "claude")
