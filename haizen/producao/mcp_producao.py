@@ -212,7 +212,7 @@ def kit_de_design() -> str:
 
 
 @mcp.tool()
-def legendar(video: str, saida: str, palavras_por_vez: int = 3, cor_destaque: str = "#FFD400",
+def legendar(video: str, saida: str, palavras_por_vez: int = 4, cor_destaque: str = "#FFD400",
              fonte: str = "Montserrat ExtraBold", palavras: str = "", atraso: float = 0) -> str:
     """Legenda queimada a partir da fala do vídeo (Whisper local, palavra a palavra, a falada em destaque).
     Grava também o .srt. Use a cor de destaque da marca. Se a voz é uma narração feita com `narrar`,

@@ -696,11 +696,23 @@ def instrucoes_da_pasta(pasta: Path, marca: Path | None, projeto: Path | None, a
         "siga com o resto e liste em Pendências o link e o motivo.",
         "- Vídeo com narração (o pedido fala em narração, locução, voz ou vídeo explicativo): escreva o roteiro "
         "falado em `fontes/roteiro.txt` (frases curtas, linguagem da marca, gancho nos 3 primeiros segundos, "
-        "~2,5 palavras por segundo: 30 s ≈ 75 palavras), gere a voz com `narrar` ANTES de montar e use a duração "
-        "dela para a duração das cenas. Monte o vídeo SEM som, depois `mixar` com a narração e a música, e por "
-        "último `legendar(..., palavras=\"fontes/narracao.json\", atraso=<o mesmo do mixar>)`. Se o pedido "
-        "trouxer o texto da narração, use exatamente esse texto. A voz feminina ou masculina segue o pedido "
-        "ou o guia da marca; sem indicação, a masculina.",
+        "~2,5 palavras por segundo: 30 s ≈ 75 palavras), gere a voz com `narrar` ANTES de montar e use os "
+        "tempos dela (o .json) só para saber onde cada FRASE começa e termina. Monte o vídeo SEM som e "
+        "depois `mixar` com a narração e a música. Se o pedido trouxer o texto da narração, use exatamente "
+        "esse texto. A voz feminina ou masculina segue o pedido ou o guia da marca; sem indicação, a masculina.",
+        "- Texto na tela de vídeo narrado: o padrão são TÍTULOS ANIMADOS desenhados no HTML (a ideia-chave de "
+        "cada cena, grande, com hierarquia e a palavra forte em destaque, entrando com movimento suave), não "
+        "legenda palavra a palavra. Use `legendar` só se o pedido pedir legenda; aí com 4 a 6 palavras por "
+        "vez, cortando na pontuação, e sem títulos competindo no mesmo lugar.",
+        "- Transições: suaves e de 0,4 a 0,8 s (fade, deslize, zoom leve, máscara). Nada de cortes em flash, "
+        "blocos de cor tapando a tela ou efeitos glitch, salvo se o pedido pedir.",
+        "- Ritmo das cenas: cada cena dura no mínimo 2,5 s (o gancho pode ter cortes de 1,5 s). Troque de cena "
+        "no FIM de uma frase da narração, nunca no meio; a legenda é independente das cenas e nunca dita os "
+        "cortes. Uma ideia por cena: a imagem combina com o que a voz está dizendo naquele trecho. Monte a "
+        "lista de cenas com início e fim (a partir dos tempos da narração) ANTES de animar e confira com "
+        "`folha_de_contato` se nenhuma cena ficou curta demais ou trocou sem motivo.",
+        "- Narração enviada pelo usuário (áudio na pasta ou anexado): use ESSE áudio, sem gerar outra voz; a "
+        "legenda sai dele com `legendar` (Whisper).",
         "- Música de fundo: em todo vídeo, salvo se o pedido disser sem música. Primeiro uma música da pasta do "
         "cliente; senão escolha em `trilhas(clima)` pelo clima da peça (animada, corporativa, emocional...). "
         "Debaixo de voz, volume_musica 0.12–0.2; sem voz, a música é o som (volume_musica 1). Nunca use música "

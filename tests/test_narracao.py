@@ -239,3 +239,15 @@ class QuedaParaVozSimplesTests(unittest.TestCase):
             self.assertIn("AVISO: a ElevenLabs falhou", buf.getvalue())
             self.assertIn("sem créditos", buf.getvalue())
             self.assertTrue((Path(d) / "n.mp3").is_file())
+
+
+class LegendaLegivelTests(unittest.TestCase):
+    def test_blocos_param_na_frase_e_duram_o_bastante(self):
+        ws = "Já decidiu qual será o seu presente de Natal, e o da sua família, este ano?".split()
+        pal = [{"texto": w, "ini": i * 0.3, "fim": i * 0.3 + 0.28} for i, w in enumerate(ws)]
+        grupos = f.agrupar_legenda(pal, 4)
+        textos = [" ".join(x["texto"] for x in g) for g in grupos]
+        self.assertIn("o seu presente de Natal,", textos)
+        self.assertIn("e o da sua família,", textos)
+        self.assertTrue(all(g[-1]["fim"] - g[0]["ini"] >= 0.85 for g in grupos))
+        self.assertEqual(sum(len(g) for g in grupos), len(pal))

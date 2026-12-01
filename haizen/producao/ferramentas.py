@@ -91,9 +91,35 @@ def _navegador(p):
     sys.exit("ERRO: nenhum navegador disponível. Rode: python -m playwright install chromium")
 
 
-def _abrir(page, html: Path, largura: int, altura: int):
+def _abrir(page, html: Path, largura: int, altura: int, animacao: bool = False):
     page.set_viewport_size({"width": largura, "height": altura})
+    if animacao:
+        page.add_init_script(_PREPARO_JS)
     page.goto(html.resolve().as_uri(), wait_until="load")
+    if animacao:
+        # Clipes de vídeo carregados antes de começar (o relógio da página está parado: espera aqui fora).
+        page.evaluate("() => document.querySelectorAll('video').forEach(v => { v.muted = true; v.preload = 'auto'; v.load && v.readyState < 1 && v.load(); })")
+        _esperar_pagina(page, "() => [...document.querySelectorAll('video')].every(v => v.readyState >= 2 || v.error)", 20)
+
+
+def _esperar_pagina(page, condicao: str, segundos: float) -> bool:
+    """Espera uma condição da página no tempo real (os timers da página estão no relógio virtual)."""
+    import time
+    fim = time.time() + segundos
+    while time.time() < fim:
+        try:
+            if page.evaluate(condicao):
+                return True
+        except Exception:  # noqa: BLE001
+            return False
+        time.sleep(0.01)
+    return False
+
+
+def _posicionar(page, t: float, com_video: bool = True) -> None:
+    """Põe a página no instante t (ms) e espera os clipes de vídeo chegarem ao quadro."""
+    if page.evaluate(f"t => ({_TEMPO_JS})(t, {'true' if com_video else 'false'})", t):
+        _esperar_pagina(page, "() => !window.__seeks", 5)
     page.evaluate("async () => { if (document.fonts) await document.fonts.ready; }")
     # Imagens grandes do Drive podem demorar: espera todas carregarem.
     page.evaluate("""async () => { await Promise.all([...document.images].map(i => i.complete ? 0 :
@@ -246,7 +272,27 @@ def render(a) -> None:
 
 # Controla o relógio de tudo o que anima na página: CSS/Web Animations, GSAP
 # (window.timeline, ou a linha do tempo global), Lottie e uma função window.quadro(ms).
-_TEMPO_JS = """(t) => {
+# Antes da página carregar: sorteios sempre iguais (Math.random com semente fixa: os navegadores que
+# gravam trechos em paralelo montam as mesmas cenas) e os <video> nunca tocam sozinhos: o play() e o
+# currentTime do script só marcam de onde e quando o clipe começa; quem posiciona o quadro é _TEMPO_JS.
+_PREPARO_JS = """(() => {
+  let semente = 20251201;
+  Math.random = () => { semente = (semente * 1664525 + 1013904223) >>> 0; return semente / 4294967296; };
+  window.__tVirtual = 0;
+  const M = HTMLMediaElement.prototype;
+  const ct = Object.getOwnPropertyDescriptor(M, 'currentTime');
+  window.__ctOriginal = ct;
+  M.play = function () { if (this.__tocando !== true) { this.__tocando = true; this.__inicio = window.__tVirtual;
+      this.__base = this.__base || 0; } return Promise.resolve(); };
+  M.pause = function () { if (this.__tocando) { this.__base = (this.__base || 0) +
+      (window.__tVirtual - this.__inicio) / 1000 * (this.playbackRate || 1); } this.__tocando = false; };
+  Object.defineProperty(M, 'currentTime', { configurable: true,
+    get() { return ct.get.call(this); },
+    set(v) { this.__base = Number(v) || 0; this.__inicio = window.__tVirtual; ct.set.call(this, v); } });
+})();"""
+
+_TEMPO_JS = """(t, comVideo = true) => {
+  window.__tVirtual = t;
   // Cada animação CSS anda no tempo dela: as que já existiam no início contam de 0; as que surgem
   // depois (classe posta por script) contam do quadro em que apareceram. Sem isso, um objeto que
   // entra aos 3 s pulava direto para o fim da animação ou "piscava".
@@ -267,6 +313,30 @@ _TEMPO_JS = """(t) => {
   }
   if (window.lottie && window.lottie.goToAndStop) { try { window.lottie.goToAndStop(t, false); } catch (e) {} }
   if (window.quadro) window.quadro(t);
+  // Clipes de vídeo dentro do HTML: cada um no quadro certo do tempo virtual (antes tocavam no tempo real
+  // e, num servidor lento ou com trechos em paralelo, as cenas pulavam).
+  const ct = window.__ctOriginal;
+  window.__seeks = window.__seeks || 0;
+  const videos = [...document.querySelectorAll('video')];
+  for (const v of videos) {
+    if (v.__tocando === undefined) {                      // autoplay conta como play no 1º quadro em que aparece
+      v.__tocando = v.autoplay || v.hasAttribute('autoplay'); v.__inicio = t; v.__base = 0;
+    }
+  }
+  if (!comVideo) return 0;
+  for (const v of videos) {
+    const dur = v.duration;
+    if (!(dur > 0)) continue;
+    let alvo = (v.__base || 0) + (v.__tocando ? (t - v.__inicio) / 1000 * (v.playbackRate || 1) : 0);
+    alvo = v.loop ? alvo % dur : Math.min(alvo, Math.max(0, dur - 0.04));
+    const atual = ct ? ct.get.call(v) : v.currentTime;
+    if (Math.abs(atual - alvo) < 0.002) continue;
+    window.__seeks++;
+    const fim = () => { v.removeEventListener('seeked', fim); v.removeEventListener('error', fim); window.__seeks--; };
+    v.addEventListener('seeked', fim); v.addEventListener('error', fim);
+    if (ct) ct.set.call(v, alvo); else v.currentTime = alvo;
+  }
+  return window.__seeks;
 }"""
 
 
@@ -306,10 +376,37 @@ def palavras_do_audio(video: Path) -> list[dict]:
                 for sg in segs for w in (sg.words or []) if w.word.strip()]
 
 
+def agrupar_legenda(palavras: list[dict], por_linha: int, minimo: float = 0.9) -> list[list[dict]]:
+    """Blocos de legenda que dão para ler: quebram na pontuação (fim de frase ou vírgula), têm até
+    por_linha palavras e ficam pelo menos `minimo` segundos na tela (blocos curtos demais se juntam ao
+    seguinte, até por_linha + 2 palavras). Antes eram 3 palavras fixas: piscava rápido demais."""
+    grupos: list[list[dict]] = []
+    atual: list[dict] = []
+    def pontua(w: dict) -> bool:
+        return w["texto"].rstrip()[-1:] in ".!?,;:…"
+
+    for i, w in enumerate(palavras):
+        atual.append(w)
+        dur = atual[-1]["fim"] - atual[0]["ini"]
+        prox = palavras[i + 1] if i + 1 < len(palavras) else None
+        # a próxima fecha a frase e ainda cabe: espera por ela em vez de cortar a frase no meio
+        espera = prox is not None and pontua(prox) and not pontua(w) and len(atual) < por_linha + 1
+        if len(atual) >= por_linha + 2 or (pontua(w) and dur >= minimo) or \
+                (len(atual) >= por_linha and dur >= minimo and not espera):
+            grupos.append(atual)
+            atual = []
+    if atual:
+        if grupos and (atual[-1]["fim"] - atual[0]["ini"] < minimo) and len(grupos[-1]) + len(atual) <= por_linha + 2:
+            grupos[-1] += atual
+        else:
+            grupos.append(atual)
+    return grupos
+
+
 def montar_legendas(palavras: list[dict], por_linha: int, largura: int, altura: int, cor: str,
                     fonte: str, margem_baixo: int) -> tuple[str, str]:
     """(ASS com a palavra falada em destaque, SRT simples)."""
-    grupos = [palavras[i:i + por_linha] for i in range(0, len(palavras), por_linha)]
+    grupos = agrupar_legenda(palavras, por_linha)
     tamanho = max(36, int(largura * 0.068))
     ass = [
         "[Script Info]", "ScriptType: v4.00+", f"PlayResX: {largura}", f"PlayResY: {altura}", "WrapStyle: 0", "",
@@ -441,12 +538,12 @@ def _render_trecho(args: tuple) -> int:
             page.clock.pause_at(1000)
         except Exception:  # noqa: BLE001  (Playwright antigo)
             relogio = False
-        _abrir(page, Path(html), largura, altura)
+        _abrir(page, Path(html), largura, altura, animacao=True)
         for i in range(fim):
             t = i * passo
             if relogio and i:
                 page.clock.run_for(round(t) - round(t - passo))
-            page.evaluate(_TEMPO_JS, t)
+            _posicionar(page, t, com_video=i >= ini)   # antes do trecho: só animações (rápido)
             if i >= ini:
                 page.screenshot(path=f"{tmp}/q{i:05d}.jpg", type="jpeg", quality=95,
                                 clip={"x": 0, "y": 0, "width": largura, "height": altura})
@@ -921,7 +1018,7 @@ def main(argv=None) -> None:
     s.add_argument("--segundos", type=float, default=8); s.add_argument("--fps", type=int, default=30)
     s.add_argument("--musica", default=""); s.set_defaults(f=animar)
     s = sub.add_parser("legendar"); s.add_argument("video"); s.add_argument("saida")
-    s.add_argument("--por-linha", type=int, default=3); s.add_argument("--cor", default="#FFD400")
+    s.add_argument("--por-linha", type=int, default=4); s.add_argument("--cor", default="#FFD400")
     s.add_argument("--fonte", default="Montserrat ExtraBold"); s.add_argument("--margem", type=int, default=None)
     s.add_argument("--palavras", default="", help=".json da narração (tempos exatos, sem Whisper)")
     s.add_argument("--atraso", type=float, default=0, help="segundos em que a narração começa")
