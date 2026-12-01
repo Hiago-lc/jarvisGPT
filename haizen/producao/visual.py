@@ -101,6 +101,80 @@ def _capturar(page, url: str, saida: Path, altura: int, rolar: int = 3) -> list[
         .map(i => i.currentSrc || i.src).filter(s => s && s.startsWith('http')).slice(0, 30)""")
 
 
+def _pinterest(tema: str, pasta: Path, n: int = 16) -> dict:
+    """Pinterest pela busca de dados dele (sem login, sem navegador): baixa os pins em boa resolução e
+    monta uma grade numerada para o agente VER. Do servidor, a página de busca costuma cair no muro de
+    login; essa busca não."""
+    import concurrent.futures as cf
+    from PIL import Image, ImageDraw
+    fonte = f"/search/pins/?q={urllib.parse.quote(tema)}&rs=typed"
+    dados = {"options": {"query": tema, "scope": "pins", "rs": "typed", "redux_normalize_feed": True,
+                         "source_url": fonte, "page_size": 40}, "context": {}}
+    url = ("https://br.pinterest.com/resource/BaseSearchResource/get/?" +
+           urllib.parse.urlencode({"source_url": fonte, "data": json.dumps(dados, separators=(",", ":"))}))
+    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/json, text/javascript, */*",
+                                               "X-Requested-With": "XMLHttpRequest", "X-Pinterest-AppState": "active",
+                                               "X-Pinterest-Source-Url": fonte, "Accept-Language": "pt-BR,pt;q=0.9"})
+    with urllib.request.urlopen(req, timeout=40) as r:
+        bruto = json.loads(r.read())
+    resultados = ((bruto.get("resource_response") or {}).get("data") or {}).get("results") or []
+    pins = []
+    for it in resultados:
+        imgs = it.get("images") or {}
+        alta = (imgs.get("736x") or imgs.get("orig") or {}).get("url")
+        if alta and not it.get("is_promoted"):
+            pins.append({"url": alta, "orig": (imgs.get("orig") or {}).get("url") or alta,
+                         "titulo": (it.get("grid_title") or it.get("title") or it.get("description") or "")[:90],
+                         "link": f"https://br.pinterest.com/pin/{it.get('id')}/" if it.get("id") else ""})
+        if len(pins) >= n:
+            break
+    if not pins:
+        raise RuntimeError("o Pinterest não devolveu pins para esse tema")
+    destino = pasta / f"pinterest-{_slug(tema)}"
+    destino.mkdir(parents=True, exist_ok=True)
+
+    def baixa(ix_pin):
+        ix, pin = ix_pin
+        arq = destino / f"pin-{ix:02d}.jpg"
+        r = urllib.request.urlopen(urllib.request.Request(pin["url"], headers={"User-Agent": UA}), timeout=40)
+        arq.write_bytes(r.read())
+        pin["arquivo"] = str(arq)
+        return arq
+
+    with cf.ThreadPoolExecutor(6) as ex:
+        list(ex.map(lambda x: _tenta(baixa, x), enumerate(pins, 1)))
+    pins = [p_ for p_ in pins if p_.get("arquivo")]
+    # grade numerada (4 colunas), para olhar tudo de uma vez
+    col, larg = 4, 340
+    miniaturas = []
+    for i, pin in enumerate(pins, 1):
+        im = Image.open(pin["arquivo"]).convert("RGB")
+        im = im.resize((larg, max(1, round(im.height * larg / im.width))), Image.LANCZOS)
+        ImageDraw.Draw(im).rectangle((0, 0, 38, 30), fill=(0, 0, 0))
+        ImageDraw.Draw(im).text((8, 6), str(i), fill=(255, 255, 255))
+        miniaturas.append(im)
+    alturas = [0] * col
+    pos = []
+    for im in miniaturas:
+        c = alturas.index(min(alturas))
+        pos.append((c * (larg + 8), alturas[c]))
+        alturas[c] += im.height + 8
+    grade = Image.new("RGB", (col * (larg + 8), max(alturas) or 10), (245, 245, 245))
+    for im, xy in zip(miniaturas, pos):
+        grade.paste(im, xy)
+    saida = pasta / f"ref-pinterest-{_slug(tema)}.jpg"
+    grade.save(saida, quality=85)
+    (destino / "pins.json").write_text(json.dumps(pins, ensure_ascii=False, indent=1), encoding="utf-8")
+    return {"arquivo": str(saida), "pins": pins}
+
+
+def _tenta(f, x):
+    try:
+        return f(x)
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def referencias(a) -> None:
     """Abre as melhores fontes de referência para o tema e captura o que aparece."""
     from playwright.sync_api import sync_playwright
@@ -112,6 +186,15 @@ def referencias(a) -> None:
     fontes = FONTES_VIDEO if a.video else FONTES
     escolhidas = [f for f in (a.fontes.split(",") if a.fontes else fontes) if f in fontes]
     resultado = {"tema": tema, "capturas": [], "imagens": {}, "falhas": {}}
+    if "pinterest" in escolhidas:
+        try:
+            pin = _pinterest(tema + (" motion design" if a.video else ""), pasta)
+            resultado["capturas"].append({"fonte": "pinterest", "url": "pinterest (busca)", "arquivo": pin["arquivo"]})
+            resultado["imagens"]["pinterest"] = [p_["orig"] for p_ in pin["pins"]]
+            resultado["pinterest"] = pin["pins"]
+            escolhidas = [f for f in escolhidas if f != "pinterest"]
+        except Exception as e:  # noqa: BLE001
+            resultado["falhas"]["pinterest (busca)"] = str(e)[:200]      # tenta a página abaixo
     with sync_playwright() as p:
         b = _navegador(p)
         ctx = b.new_context(viewport={"width": 1440, "height": 1800}, user_agent=UA, locale="pt-BR")
@@ -121,6 +204,10 @@ def referencias(a) -> None:
             page = ctx.new_page()
             try:
                 imgs = _capturar(page, url, saida, 1800)
+                texto = (page.inner_text("body") or "")[:3000].lower() if page else ""
+                if len(imgs) < 4 or any(x in texto for x in ("verify you are human", "verifique se você é humano",
+                                                              "captcha", "access denied", "unusual traffic")):
+                    raise RuntimeError(f"página bloqueada ou sem resultados ({len(imgs)} imagens): use as outras fontes")
                 resultado["capturas"].append({"fonte": nome, "url": url, "arquivo": str(saida)})
                 resultado["imagens"][nome] = imgs
             except Exception as e:  # noqa: BLE001
@@ -132,6 +219,9 @@ def referencias(a) -> None:
                                                            encoding="utf-8")
     for c in resultado["capturas"]:
         print(f"OK {c['fonte']}: {c['arquivo']}")
+    if resultado.get("pinterest"):
+        print(f"   Pinterest: {len(resultado['pinterest'])} pins em alta na pasta "
+              f"{Path(resultado['pinterest'][0]['arquivo']).parent} (pin-NN.jpg = número na grade)")
     for n, e in resultado["falhas"].items():
         print(f"FALHOU {n}: {e}")
     print(f"Links das imagens (para baixar em alta com 'baixar'): {pasta / ('referencias-' + _slug(tema) + '.json')}")

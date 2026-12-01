@@ -125,9 +125,10 @@ def _vis(*args: str, timeout: int = 900) -> str:
 
 @mcp.tool()
 def referencias(tema: str, video: bool = False, fontes: str = "") -> str:
-    """PESQUISA VISUAL: abre a Biblioteca de Anúncios da Meta, Behance, Dribbble e Pinterest com o tema
-    (ex.: "anuncio clinica estetica", "pacote viagem nordeste reels") e salva capturas em fontes/referencias/.
-    Abra as capturas com Read para VER as referências. `video=True` busca motion design/anúncios em vídeo.
+    """PESQUISA VISUAL: Pinterest (grade numerada + pins em alta em fontes/referencias/pinterest-<tema>/),
+    Biblioteca de Anúncios da Meta, Behance e Dribbble com o tema (ex.: "anuncio clinica estetica",
+    "pacote viagem nordeste reels"); salva em fontes/referencias/. Abra a grade e as capturas com Read para
+    VER as referências; páginas bloqueadas aparecem como FALHOU (siga com as outras). `video=True` busca motion design/anúncios em vídeo.
     `fontes` opcional: "meta_ads,behance,dribbble,pinterest". Gera também um .json com links das imagens."""
     return _vis("referencias", *tema.split(), "--pasta", str(_dentro("fontes/referencias")),
                 *(["--video"] if video else []), *(["--fontes", fontes] if fontes else []), timeout=600)

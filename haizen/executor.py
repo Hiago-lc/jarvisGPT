@@ -508,14 +508,19 @@ _DIRECAO_DE_ARTE = """## Padrão de criação da HAIZEN (peças visuais e vídeo
 Você é diretor de arte sênior de agência premiada. A régua: a peça poderia estar num portfólio do Behance ou num
 anúncio de marca grande. "Correto" não basta; parecer template é reprovação.
 
-### 1. Pesquisa visual (sempre, antes de desenhar)
-- `referencias("<nicho> <formato> <estilo>")` — ex.: "anuncio clinica estetica premium", "carrossel branding minimalista",
-  "reels pacote viagem" com `video=true`. Faça 1 ou 2 buscas com termos diferentes (um do nicho, um de estilo).
-- Abra as capturas com Read. Escolha 3 a 5 referências fortes; se quiser ver uma em alta, `baixar_imagens`.
+### 1. Pesquisa visual (SEMPRE, antes de desenhar; sem ela a entrega é reprovada)
+- Faça no mínimo 2 buscas com `referencias(...)`, com termos diferentes: uma do NICHO + formato (ex.: "anuncio moda
+  masculina calça", "post clinica estetica premium") e uma de ESTILO/linguagem (ex.: "banner produto minimalista
+  editorial", "social media fashion layout tipografico"). Em vídeo, `video=true`. Termos em português e, se vier
+  pouco, em inglês ("fashion ad layout").
+- O Pinterest vem como grade numerada (`ref-pinterest-...jpg`) e os pins em alta (`pinterest-.../pin-NN.jpg`):
+  abra a grade com Read, escolha os melhores pelo número e abra os pins escolhidos para ver o detalhe.
+  A Biblioteca de Anúncios da Meta mostra o que o mercado está rodando no nicho; Behance/Dribbble, acabamento.
 - Veja também as peças aprovadas do cliente e da HAIZEN: `{aprovados}` (régua de qualidade).
-- `prancha(...)` com as escolhidas → `fontes/referencias/prancha.jpg` e, em `fontes/direcao.md` (curto, 6–10 linhas):
-  o conceito da peça e, para cada referência, O QUE pegar dela (grade, tipografia, tratamento de foto, cor, movimento).
-  Inspire-se na linguagem; NUNCA copie layout, texto ou marca de terceiros.
+- `prancha(...)` com 4 a 6 escolhidas → `fontes/referencias/prancha.jpg` e, em `fontes/direcao.md` (curto, 6–10 linhas):
+  o conceito da peça e, para cada referência, O QUE pegar dela (grade, tipografia, tratamento de foto, cor, composição
+  do produto, movimento) e o link/arquivo dela.
+  Inspire-se na linguagem; NUNCA copie layout, texto, foto ou marca de terceiros.
 
 ### 2. Base técnica
 - `kit_de_design()`: use o CSS do kit (escala tipográfica forte, texturas, selos, CTA, zonas seguras) e parta do modelo
@@ -541,16 +546,20 @@ anúncio de marca grande. "Correto" não basta; parecer template é reprovação
   `prancha` lado a lado junto da prancha de referências e escolha a mais forte (ou combine). Depois desdobre a série.
 
 ### 5. Vídeo (motion design)
-- Pesquisa com `referencias(..., video=true)`; roteiro em cenas com tempo (gancho 0–1,5 s; algo muda a cada 1,5–2 s).
+- Pesquisa com `referencias(..., video=true)`; roteiro em cenas com tempo (gancho forte em 0–1,5 s; cenas de 2,5 a 4 s
+  trocando no fim da frase; dentro da cena, movimento contínuo: Ken Burns, texto entrando, destaque).
 - Use `fontes/kit/motion.js` (M.palavras, M.mascara, M.kenburns, M.contador, M.destaque, M.trocar) ou GSAP com
   `window.timeline`; modelo `08-reels-kinetic.html`. Easing de entrada rápida e assentamento suave; nada linear em texto.
-- Foto/clipe real do cliente em tela cheia com Ken Burns; tipografia grande; legenda com `legendar` quando houver fala.
+- Foto/clipe real do cliente em tela cheia com Ken Burns; títulos grandes animados por cena (legenda palavra a palavra
+  só se o pedido pedir).
 - Confira SEMPRE com `folha_de_contato`: ritmo, legibilidade, cortes e zonas seguras.
 
-### 6. Autocrítica antes de entregar
-Abra as finais e compare com a prancha de referências. Nota 1–10 em: impacto em 1 s, hierarquia, tipografia,
-acabamento, fidelidade à marca, "parece anúncio de marca grande?". Qualquer item abaixo de 8: refaça (até 2 rodadas).
-Um diretor de arte vai revisar depois de você com essa mesma régua."""
+### 6. Autocrítica e melhoria antes de entregar
+Faça `prancha` com a sua peça final AO LADO das 3 melhores referências e olhe. Nota 1–10 em: impacto em 1 s,
+hierarquia, tipografia, acabamento (recorte, sombra, nitidez), fidelidade à marca, "parece anúncio de marca grande?".
+Escreva em `fontes/direcao.md` 3 melhorias concretas que as referências fazem melhor que a sua peça (ex.: "o produto
+ocupa mais da área", "título com contraste de peso", "fundo com textura sutil") e APLIQUE as 3. Qualquer nota abaixo
+de 8: refaça (até 2 rodadas). Um diretor de arte vai revisar depois de você com essa mesma régua."""
 
 
 def pasta_aprovados() -> Path | None:
