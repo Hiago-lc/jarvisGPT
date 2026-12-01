@@ -101,12 +101,8 @@ def _capturar(page, url: str, saida: Path, altura: int, rolar: int = 3) -> list[
         .map(i => i.currentSrc || i.src).filter(s => s && s.startsWith('http')).slice(0, 30)""")
 
 
-def _pinterest(tema: str, pasta: Path, n: int = 16) -> dict:
-    """Pinterest pela busca de dados dele (sem login, sem navegador): baixa os pins em boa resolução e
-    monta uma grade numerada para o agente VER. Do servidor, a página de busca costuma cair no muro de
-    login; essa busca não."""
-    import concurrent.futures as cf
-    from PIL import Image, ImageDraw
+def _pins_api(tema: str, n: int) -> list[dict]:
+    """Busca de dados do próprio Pinterest (sem login). De IPs de servidor ele costuma responder 403."""
     fonte = f"/search/pins/?q={urllib.parse.quote(tema)}&rs=typed"
     dados = {"options": {"query": tema, "scope": "pins", "rs": "typed", "redux_normalize_feed": True,
                          "source_url": fonte, "page_size": 40}, "context": {}}
@@ -128,22 +124,81 @@ def _pinterest(tema: str, pasta: Path, n: int = 16) -> dict:
                          "link": f"https://br.pinterest.com/pin/{it.get('id')}/" if it.get("id") else ""})
         if len(pins) >= n:
             break
+    return pins
+
+
+def pins_do_html_de_busca(html: str, n: int) -> list[dict]:
+    """Imagens do Pinterest numa página de resultados de busca de imagens (Bing): cada resultado traz um
+    JSON com murl (a imagem) e purl (a página do pin)."""
+    import html as h
+    pins, vistos = [], set()
+    for bloco in re.findall(r'\bm="(\{[^"]*?\})"', html):
+        try:
+            d = json.loads(h.unescape(bloco))
+        except ValueError:
+            continue
+        img, pag = d.get("murl") or "", d.get("purl") or ""
+        if "pinimg.com" not in img and "pinterest." not in pag:
+            continue
+        alta = re.sub(r"pinimg\.com/(\d+x\d*|originals)/", "pinimg.com/736x/", img)
+        if alta in vistos:
+            continue
+        vistos.add(alta)
+        pins.append({"url": alta, "orig": img, "titulo": (d.get("t") or "")[:90], "link": pag})
+        if len(pins) >= n:
+            break
+    return pins
+
+
+def _pins_por_busca(tema: str, n: int) -> list[dict]:
+    """Pins do Pinterest achados pela busca de imagens do Bing (o Pinterest bloqueia o acesso direto de
+    servidores, mas as imagens em i.pinimg.com abrem normalmente)."""
+    q = urllib.parse.quote(f"site:pinterest.com {tema}")
+    req = urllib.request.Request(f"https://www.bing.com/images/search?q={q}&form=HDRSC2&first=1&count=60",
+                                 headers={"User-Agent": UA, "Accept-Language": "pt-BR,pt;q=0.9,en;q=0.8"})
+    with urllib.request.urlopen(req, timeout=40) as r:
+        return pins_do_html_de_busca(r.read().decode("utf-8", "replace"), n)
+
+
+def _pinterest(tema: str, pasta: Path, n: int = 16) -> dict:
+    """Pinterest: baixa os pins do tema em boa resolução e monta uma grade numerada para o agente VER.
+    Tenta a busca do próprio Pinterest e, se ele bloquear (comum em servidor), acha os pins pela busca
+    de imagens."""
+    import concurrent.futures as cf
+    from PIL import Image, ImageDraw
+    pins, motivos = [], []
+    for nome, f in (("pinterest", _pins_api), ("busca de imagens", _pins_por_busca)):
+        try:
+            pins = f(tema, n)
+        except Exception as e:  # noqa: BLE001
+            motivos.append(f"{nome}: {str(e)[:80]}")
+            pins = []
+        if pins:
+            break
     if not pins:
-        raise RuntimeError("o Pinterest não devolveu pins para esse tema")
+        raise RuntimeError("o Pinterest não devolveu pins para esse tema (" + "; ".join(motivos) + ")")
     destino = pasta / f"pinterest-{_slug(tema)}"
     destino.mkdir(parents=True, exist_ok=True)
 
     def baixa(ix_pin):
         ix, pin = ix_pin
         arq = destino / f"pin-{ix:02d}.jpg"
-        r = urllib.request.urlopen(urllib.request.Request(pin["url"], headers={"User-Agent": UA}), timeout=40)
-        arq.write_bytes(r.read())
-        pin["arquivo"] = str(arq)
-        return arq
+        for u in dict.fromkeys([pin["url"], pin.get("orig") or pin["url"]]):
+            try:
+                r = urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": UA}), timeout=40)
+                arq.write_bytes(r.read())
+                Image.open(arq).verify()
+                pin["arquivo"] = str(arq)
+                return arq
+            except Exception:  # noqa: BLE001
+                arq.unlink(missing_ok=True)
+        return None
 
     with cf.ThreadPoolExecutor(6) as ex:
         list(ex.map(lambda x: _tenta(baixa, x), enumerate(pins, 1)))
     pins = [p_ for p_ in pins if p_.get("arquivo")]
+    if not pins:
+        raise RuntimeError("achei os pins, mas nenhuma imagem baixou (" + "; ".join(motivos) + ")")
     # grade numerada (4 colunas), para olhar tudo de uma vez
     col, larg = 4, 340
     miniaturas = []

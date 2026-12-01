@@ -47,6 +47,27 @@ class PinterestTests(unittest.TestCase):
             self.assertIn("banner+moda+masculina", pedidos[0])
             self.assertEqual(r["pins"][0]["link"], "https://br.pinterest.com/pin/0/")
 
+    def test_bloqueado_cai_para_busca_de_imagens(self):
+        import html as h
+        itens = [{"murl": f"https://i.pinimg.com/originals/a/{i}.jpg", "purl": f"https://br.pinterest.com/pin/{i}/",
+                  "t": f"Look {i}"} for i in range(4)]
+        itens.append({"murl": "https://outro.site/x.jpg", "purl": "https://outro.site/x"})       # não é pin
+        pagina = "".join(f'<a class="iusc" m="{h.escape(json.dumps(d))}" href="#">' for d in itens)
+
+        def abrir(req, timeout=0):
+            url = req.full_url if hasattr(req, "full_url") else req
+            if "BaseSearchResource" in url:
+                import urllib.error
+                raise urllib.error.HTTPError(url, 403, "Forbidden", {}, None)
+            if "bing.com" in url:
+                return Resp(pagina.encode())
+            return Resp(_jpg((10, 120, 200)))
+        with tempfile.TemporaryDirectory() as d, patch.object(v.urllib.request, "urlopen", side_effect=abrir):
+            r = v._pinterest("calca sarja masculina", Path(d), n=10)
+        self.assertEqual(len(r["pins"]), 4)
+        self.assertTrue(r["pins"][0]["url"].startswith("https://i.pinimg.com/736x/"))
+        self.assertEqual(r["pins"][0]["link"], "https://br.pinterest.com/pin/0/")
+
     def test_sem_resultado_avisa(self):
         with tempfile.TemporaryDirectory() as d, patch.object(
                 v.urllib.request, "urlopen",
