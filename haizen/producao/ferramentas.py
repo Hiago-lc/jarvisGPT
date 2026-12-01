@@ -375,12 +375,61 @@ def _dimensoes(video: Path) -> tuple[int, int]:
     return (int(m.group(1)), int(m.group(2))) if m else (1080, 1920)
 
 
+# Conferência automática: elemento parado e cortado pela borda (ou pela caixa onde está), e texto na
+# faixa que a interface do Reels/TikTok cobre. Um elemento só conta se está parado (mesma posição 0,2 s
+# antes): entradas e saídas pela borda são de propósito.
+_CORTES_JS = """([W, H, vertical]) => {
+  const out = [];
+  const visivel = el => { let o = 1; for (let e = el; e && e !== document.documentElement; e = e.parentElement) {
+      const cs = getComputedStyle(e); if (cs.display === 'none' || cs.visibility === 'hidden') return 0;
+      o *= parseFloat(cs.opacity || '1'); } return o; };
+  const fundo = (el, r) => (r.width >= W * 0.9 && r.height >= H * 0.9) ||
+      /(^|\\s)(foto|fundo|bg|veu|grao|textura|guias)/i.test(el.className && el.className.baseVal !== undefined ? el.className.baseVal : el.className || '');
+  const temTexto = el => [...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim());
+  const nome = el => (el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') +
+      (typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\\s+/).slice(0, 2).join('.') : '') +
+      (temTexto(el) ? ' "' + el.textContent.trim().slice(0, 40) + '"' : (el.getAttribute('src') ? ' ' + el.getAttribute('src').split('/').pop().slice(0, 40) : '')));
+  let i = 0;
+  for (const el of document.body.querySelectorAll('*')) {
+    i++;
+    const tag = el.tagName;
+    const midia = ['IMG', 'SVG', 'VIDEO', 'CANVAS'].includes(tag);
+    if (!midia && !temTexto(el)) continue;
+    const r = el.getBoundingClientRect();
+    if (r.width < 4 || r.height < 4 || fundo(el, r) || visivel(el) < 0.15) continue;
+    if (r.right <= 0 || r.bottom <= 0 || r.left >= W || r.top >= H) continue;
+    const fora = Math.max(0, -r.left) + Math.max(0, r.right - W) + Math.max(0, -r.top) + Math.max(0, r.bottom - H);
+    let motivo = fora > 6 ? 'cortado pela borda do vídeo' : '';
+    if (!motivo && !midia) {
+      for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
+        const cs = getComputedStyle(a);
+        if (cs.overflow !== 'visible' || cs.overflowX !== 'visible' || cs.overflowY !== 'visible') {
+          const c = a.getBoundingClientRect();
+          if (r.left < c.left - 3 || r.right > c.right + 3 || r.top < c.top - 3 || r.bottom > c.bottom + 3)
+            motivo = 'cortado pela caixa onde está'; break;
+        }
+      }
+      if (!motivo && el.scrollWidth > el.clientWidth + 3 && getComputedStyle(el).overflowX !== 'visible')
+        motivo = 'texto maior que a própria caixa';
+    }
+    if (!motivo && !midia && vertical && (r.top < H * 0.13 || r.bottom > H * 0.82))
+      motivo = 'texto na faixa coberta pela interface do Reels';
+    if (motivo) out.push({ chave: i + ':' + Math.round(r.left) + ',' + Math.round(r.top) + ',' + Math.round(r.width) + ',' + Math.round(r.height),
+                           el: nome(el), motivo });
+  }
+  return out;
+}"""
+
+
 def _render_trecho(args: tuple) -> int:
     """Um processo grava os quadros [ini, fim) da animação. Ele percorre os quadros anteriores sem
     fotografar (rápido) para o relógio virtual e o início de cada animação ficarem iguais."""
     html, tmp, largura, altura, fps, ini, fim = args
     from playwright.sync_api import sync_playwright
     passo = 1000 / fps
+    amostra = max(1, round(fps / 5))              # confere cortes 5 vezes por segundo
+    antes: dict = {}
+    avisos: dict = {}
     with sync_playwright() as p:
         b = _navegador(p)
         page = b.new_page()
@@ -399,9 +448,21 @@ def _render_trecho(args: tuple) -> int:
                 page.clock.run_for(round(t) - round(t - passo))
             page.evaluate(_TEMPO_JS, t)
             if i >= ini:
-                page.screenshot(path=f"{tmp}/q{i:05d}.jpg", type="jpeg", quality=94,
+                page.screenshot(path=f"{tmp}/q{i:05d}.jpg", type="jpeg", quality=95,
                                 clip={"x": 0, "y": 0, "width": largura, "height": altura})
+                if i % amostra == 0:
+                    try:
+                        agora = page.evaluate(_CORTES_JS, [largura, altura, altura / largura > 1.5])
+                    except Exception:  # noqa: BLE001
+                        agora = []
+                    for c in agora:
+                        if c["chave"] in antes and c["el"] not in avisos:   # parado: não é entrada/saída
+                            avisos[c["el"]] = f"{c['el']}: {c['motivo']} (a partir de {t / 1000:.1f}s)"
+                    antes = {c["chave"]: c for c in agora}
         b.close()
+    if avisos:
+        Path(tmp, f"avisos-{ini:05d}.json").write_text(json.dumps(list(avisos.values()), ensure_ascii=False),
+                                                     encoding="utf-8")
     return fim - ini
 
 
@@ -434,7 +495,15 @@ def animar(a) -> None:
         cmd += ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "veryfast", "-crf", "20",
                 "-movflags", "+faststart", str(saida)]
         subprocess.run(cmd, check=True, stdin=subprocess.DEVNULL)
+        avisos: list[str] = []
+        for arq in sorted(Path(tmp).glob("avisos-*.json")):
+            for x in json.loads(arq.read_text(encoding="utf-8")):
+                if x.split(":")[0] not in {y.split(":")[0] for y in avisos}:
+                    avisos.append(x)
     print(f"OK {saida} ({a.largura}x{a.altura}, {a.segundos}s{f', {n} trechos em paralelo' if n > 1 else ''})")
+    if avisos:
+        print("CONFERIR - elementos parados com problema (corrija no HTML e gere de novo antes de entregar):")
+        print("\n".join(f"- {x}" for x in avisos[:25]))
 
 
 def video(a) -> None:

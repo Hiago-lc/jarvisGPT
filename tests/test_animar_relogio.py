@@ -45,5 +45,53 @@ class AnimarRelogioTests(unittest.TestCase):
             self.assertGreater(_brilho(out, 2.3), 0.9)        # terminou
 
 
+CORTE = """<!doctype html><html><head><style>
+body{margin:0;width:270px;height:480px;background:#222;overflow:hidden;font:bold 30px sans-serif;color:#fff}
+.foto{position:absolute;inset:-10px;background:#456}
+#cortado{position:absolute;left:150px;top:200px;white-space:nowrap}
+#entra{position:absolute;top:300px;left:10px;animation:e 1s linear both}
+@keyframes e{from{transform:translateX(-300px)}to{transform:none}}
+.caixa{position:absolute;top:150px;left:10px;width:100px;height:35px;overflow:hidden}
+#ok{position:absolute;top:340px;left:20px}
+</style></head><body><div class=foto></div><div id=cortado>PROMOÇÃO DE NATAL</div><div id=entra>Entra</div>
+<div class=caixa><span>Texto comprido demais</span></div><div id=ok>Ok</div></body></html>"""
+
+
+@unittest.skipUnless(TEM_NAVEGADOR, "sem navegador/ffmpeg")
+class ConferirCortesTests(unittest.TestCase):
+    def test_aponta_so_os_parados_cortados(self):
+        import contextlib
+        import io
+        with tempfile.TemporaryDirectory() as d:
+            html = Path(d) / "c.html"
+            html.write_text(CORTE, encoding="utf-8")
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                f.animar(Namespace(html=str(html), saida=str(Path(d) / "c.mp4"), segundos=2, fps=10,
+                                   largura=270, altura=480, musica=""))
+            saida = buf.getvalue()
+        self.assertIn("CONFERIR", saida)
+        self.assertIn("PROMOÇÃO DE NATAL", saida)
+        self.assertIn("Texto comprido demais", saida)
+        self.assertNotIn('"Entra"', saida)       # entrada pela borda é de propósito
+        self.assertNotIn('"Ok"', saida)
+        self.assertNotIn("foto", saida)
+
+
+class LimparRecorteTests(unittest.TestCase):
+    def test_tira_veu_e_ilhas(self):
+        from PIL import Image, ImageDraw
+        from haizen.producao.visual import limpar_recorte
+        im = Image.new("RGBA", (200, 200), (0, 0, 0, 0))
+        dr = ImageDraw.Draw(im)
+        dr.ellipse((50, 50, 150, 150), fill=(200, 50, 50, 255))
+        dr.rectangle((0, 0, 199, 199), outline=(255, 255, 255, 12), width=6)
+        dr.rectangle((5, 170, 15, 180), fill=(255, 255, 255, 255))
+        a = limpar_recorte(im).getchannel("A")
+        self.assertEqual(a.getpixel((2, 2)), 0)
+        self.assertEqual(a.getpixel((10, 175)), 0)
+        self.assertEqual(a.getpixel((100, 100)), 255)
+
+
 if __name__ == "__main__":
     unittest.main()

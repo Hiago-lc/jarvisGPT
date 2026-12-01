@@ -104,7 +104,10 @@ def render(html: str, saida: str, largura: int, altura: int, pagina_inteira: boo
 def animar(html: str, saida: str, largura: int = 1080, altura: int = 1920, segundos: float = 8, fps: int = 30,
            musica: str = "") -> str:
     """HTML com animações → MP4, quadro a quadro no tempo exato. Funciona com CSS @keyframes, GSAP (exponha
-    `window.timeline = gsap.timeline()`), Lottie (lottie-web) e uma função `window.quadro(ms)`."""
+    `window.timeline = gsap.timeline()`), Lottie (lottie-web) e uma função `window.quadro(ms)`.
+    Confere sozinho os elementos parados que ficaram cortados (borda do vídeo, caixa com overflow, texto
+    maior que a caixa) e texto na faixa coberta pela interface do Reels: se a saída trouxer CONFERIR,
+    corrija o HTML (tamanho, quebra de linha, posição) e gere de novo. Não entregue com CONFERIR."""
     args = ["animar", str(_dentro(html, gravar=False)), str(_dentro(saida)), "--largura", str(largura),
             "--altura", str(altura), "--segundos", str(segundos), "--fps", str(fps)]
     if musica:

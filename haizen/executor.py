@@ -686,7 +686,10 @@ def instrucoes_da_pasta(pasta: Path, marca: Path | None, projeto: Path | None, a
         "quase toda foto): o HTML é rascunho e fica em `fontes/`, nunca na raiz. Tamanhos: os das peças antigas do cliente; sem "
         "referência, feed 1080x1350, stories/reels 1080x1920, quadrado 1080x1080.",
         "- Nomes claros na raiz: `01 - Feed 1080x1350 - Oferta camisas.png`.",
-        "- Vídeos: use os clipes e fotos do cliente; textos animados em HTML com `animar`.",
+        "- Vídeos: use os clipes e fotos do cliente; textos animados em HTML com `animar`. Se o `animar` "
+        "devolver CONFERIR (elemento cortado, texto maior que a caixa, texto na faixa do Reels), corrija e "
+        "gere de novo: nunca entregue com esses avisos. Sombras: só no produto recortado com `recortar` "
+        "(ele limpa as bordas) e sutis; nada de drop-shadow em foto com fundo ou em texto sobre foto clara.",
         "- Links de vídeo ou post no pedido (Instagram, YouTube, TikTok...) são MATERIAL para usar: baixe cada "
         "um com `baixar_video` antes de montar (se o pedido disser o @ do perfil, passe em perfil). Use os "
         "trechos no vídeo, salvo se o pedido disser que são só referência de estilo. Se algum não baixar, "

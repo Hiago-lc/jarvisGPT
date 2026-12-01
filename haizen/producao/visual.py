@@ -265,6 +265,34 @@ def _rembg():
             sys.exit("ERRO: não consegui instalar o rembg (recorte de fundo). Rode: pip install \"rembg[cpu]\"")
 
 
+def limpar_recorte(im):
+    """Tira o que o recorte deixa para trás e vira sombra estranha no vídeo: pixels quase transparentes
+    (o drop-shadow desenha a sombra deles), ilhas soltas do fundo e a franja clara na borda."""
+    from PIL import Image, ImageFilter
+    import numpy as np
+    arr = np.array(im.convert("RGBA"))
+    alfa = arr[:, :, 3].astype(np.float32)
+    alfa[alfa < 24] = 0                                       # véu quase invisível do fundo
+    solido = alfa > 128
+    try:
+        from scipy import ndimage
+        rot, n = ndimage.label(solido)
+        if n > 1:
+            areas = ndimage.sum(solido, rot, range(1, n + 1))
+            manter = {i + 1 for i, ar in enumerate(areas) if ar >= max(areas) * 0.02}
+            ilhas = ~np.isin(rot, list(manter)) & solido
+            # o que é ilha some, junto com a meia-transparência em volta dela
+            perto = ndimage.binary_dilation(ilhas, iterations=4) & ~ndimage.binary_dilation(
+                np.isin(rot, list(manter)), iterations=4)
+            alfa[ilhas | perto] = 0
+    except ImportError:
+        pass
+    a_img = Image.fromarray(alfa.astype(np.uint8), "L")
+    a_img = a_img.filter(ImageFilter.MinFilter(3)).filter(ImageFilter.GaussianBlur(0.7))   # tira a franja
+    arr[:, :, 3] = np.array(a_img)
+    return Image.fromarray(arr, "RGBA")
+
+
 def recortar(a) -> None:
     """Tira o fundo da foto (produto, pessoa) e devolve PNG transparente, sem bordas sobrando."""
     from PIL import Image
@@ -275,7 +303,8 @@ def recortar(a) -> None:
     except Exception:  # noqa: BLE001
         sessao = new_session("u2net")
     out = remove(im, session=sessao, alpha_matting=a.refinar, post_process_mask=True)
-    caixa = out.getbbox()
+    out = limpar_recorte(out)
+    caixa = out.getchannel("A").point(lambda v: 255 if v > 8 else 0).getbbox()
     if caixa:
         out = out.crop(caixa)
     saida = Path(a.saida).with_suffix(".png")
