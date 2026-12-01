@@ -266,31 +266,68 @@ def _rembg():
 
 
 def limpar_recorte(im):
-    """Tira o que o recorte deixa para trás e vira sombra estranha no vídeo: pixels quase transparentes
-    (o drop-shadow desenha a sombra deles), ilhas soltas do fundo e a franja clara na borda."""
-    from PIL import Image, ImageFilter
+    """Arruma o recorte sem comer o produto:
+    - preenche os furos dentro do objeto (o modelo deixa meio transparente o que tem cor parecida com o
+      fundo, ex.: calça bege em fundo claro; era isso que "sumia parte da calça");
+    - tira só o véu quase invisível do fundo e as ilhas minúsculas soltas, que viravam sombra estranha.
+    Não erode a borda (antes a borda era comida 1 px e o desfoque deixava o produto mole)."""
+    from PIL import Image
     import numpy as np
     arr = np.array(im.convert("RGBA"))
     alfa = arr[:, :, 3].astype(np.float32)
-    alfa[alfa < 24] = 0                                       # véu quase invisível do fundo
-    solido = alfa > 128
     try:
         from scipy import ndimage
-        rot, n = ndimage.label(solido)
-        if n > 1:
-            areas = ndimage.sum(solido, rot, range(1, n + 1))
-            manter = {i + 1 for i, ar in enumerate(areas) if ar >= max(areas) * 0.02}
-            ilhas = ~np.isin(rot, list(manter)) & solido
-            # o que é ilha some, junto com a meia-transparência em volta dela
-            perto = ndimage.binary_dilation(ilhas, iterations=4) & ~ndimage.binary_dilation(
-                np.isin(rot, list(manter)), iterations=4)
-            alfa[ilhas | perto] = 0
     except ImportError:
-        pass
-    a_img = Image.fromarray(alfa.astype(np.uint8), "L")
-    a_img = a_img.filter(ImageFilter.MinFilter(3)).filter(ImageFilter.GaussianBlur(0.7))   # tira a franja
-    arr[:, :, 3] = np.array(a_img)
+        alfa[alfa < 10] = 0
+        arr[:, :, 3] = alfa.astype(np.uint8)
+        return Image.fromarray(arr, "RGBA")
+    presente = alfa > 40
+    rot, n = ndimage.label(presente)
+    if n:
+        areas = ndimage.sum(presente, rot, range(1, n + 1))
+        grande = max(areas)
+        manter = [i + 1 for i, ar in enumerate(areas) if ar >= grande * 0.004]
+        corpo = np.isin(rot, manter)
+        # furos fechados dentro do objeto (até 3% da área dele) ficam opacos
+        cheio = ndimage.binary_fill_holes(corpo)
+        furos, nf = ndimage.label(cheio & ~corpo)
+        if nf:
+            af = ndimage.sum(np.ones_like(alfa), furos, range(1, nf + 1))
+            pequenos = [i + 1 for i, ar in enumerate(af) if ar <= corpo.sum() * 0.03]
+            alfa[np.isin(furos, pequenos)] = 255
+        # dentro do corpo, o que o modelo deixou "meio transparente" e não encosta na borda externa do
+        # objeto (está cercado de produto) volta a ser opaco
+        meio = corpo & (alfa <= 200)
+        borda = cheio & ~ndimage.binary_erosion(cheio, iterations=2)
+        partes, nm = ndimage.label(meio)
+        if nm:
+            na_borda = set(np.unique(partes[borda & meio]).tolist())
+            internas = [i for i in range(1, nm + 1) if i not in na_borda]
+            alfa[np.isin(partes, internas)] = 255
+        # longe do objeto: véu e restos somem
+        longe = ~ndimage.binary_dilation(corpo, iterations=3)
+        alfa[longe] = 0
+    alfa[alfa < 10] = 0
+    arr[:, :, 3] = np.clip(alfa, 0, 255).astype(np.uint8)
     return Image.fromarray(arr, "RGBA")
+
+
+def _conferencia_recorte(original, recorte, saida):
+    """Imagem para o agente olhar: original | recorte no escuro | recorte no magenta.
+    No magenta aparece na hora qualquer pedaço faltando ou fundo sobrando."""
+    from PIL import Image
+    h = 700
+    def ajusta(im):
+        return im.resize((max(1, round(im.width * h / im.height)), h), Image.LANCZOS)
+    o = ajusta(original.convert("RGB"))
+    r = ajusta(recorte)
+    painel = Image.new("RGB", (o.width + r.width * 2 + 40, h + 20), (255, 255, 255))
+    painel.paste(o, (10, 10))
+    for i, cor in enumerate(((24, 24, 24), (255, 0, 200))):
+        fundo = Image.new("RGB", r.size, cor)
+        fundo.paste(r, (0, 0), r)
+        painel.paste(fundo, (o.width + 20 + i * (r.width + 10), 10))
+    painel.save(saida, quality=88)
 
 
 def recortar(a) -> None:
@@ -298,10 +335,13 @@ def recortar(a) -> None:
     from PIL import Image
     new_session, remove = _rembg()
     im = Image.open(a.imagem).convert("RGBA")
-    try:
-        sessao = new_session(a.modelo)
-    except Exception:  # noqa: BLE001
-        sessao = new_session("u2net")
+    sessao = None
+    for modelo in dict.fromkeys([a.modelo, "birefnet-general", "isnet-general-use", "u2net"]):
+        try:
+            sessao = new_session(modelo)
+            break
+        except Exception:  # noqa: BLE001
+            continue
     out = remove(im, session=sessao, alpha_matting=a.refinar, post_process_mask=True)
     out = limpar_recorte(out)
     caixa = out.getchannel("A").point(lambda v: 255 if v > 8 else 0).getbbox()
@@ -309,8 +349,16 @@ def recortar(a) -> None:
         out = out.crop(caixa)
     saida = Path(a.saida).with_suffix(".png")
     saida.parent.mkdir(parents=True, exist_ok=True)
-    out.save(saida)
-    print(f"OK {saida} ({out.width}x{out.height}, fundo transparente)")
+    out.save(saida, optimize=True)
+    conf = saida.with_name(saida.stem + "_conferir.jpg")
+    _conferencia_recorte(im.crop(caixa) if caixa else im, out, conf)
+    aviso = ""
+    if min(out.size) < 700:
+        aviso = (f"\nAVISO: recorte pequeno ({out.width}x{out.height}); numa peça grande vai ficar borrado. "
+                 "Procure uma foto maior do produto.")
+    print(f"OK {saida} ({out.width}x{out.height}, fundo transparente, modelo {modelo})\n"
+          f"CONFIRA {conf}: original | escuro | magenta. Se faltar pedaço do produto ou sobrar fundo, "
+          "refaça com outra foto ou outro modelo antes de usar." + aviso)
 
 
 ESTILOS = {
@@ -378,7 +426,7 @@ def main(argv=None) -> None:
     s = sub.add_parser("contato"); s.add_argument("video"); s.add_argument("saida")
     s.add_argument("--quadros", type=int, default=12); s.set_defaults(f=contato)
     s = sub.add_parser("recortar"); s.add_argument("imagem"); s.add_argument("saida")
-    s.add_argument("--modelo", default="isnet-general-use"); s.add_argument("--refinar", action="store_true")
+    s.add_argument("--modelo", default="birefnet-general"); s.add_argument("--refinar", action="store_true")
     s.set_defaults(f=recortar)
     s = sub.add_parser("tratar"); s.add_argument("imagem"); s.add_argument("saida")
     s.add_argument("--estilo", choices=sorted(ESTILOS), default="vivo"); s.add_argument("--nitidez", type=float, default=0.6)

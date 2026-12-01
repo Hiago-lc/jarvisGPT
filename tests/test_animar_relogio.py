@@ -86,11 +86,25 @@ class LimparRecorteTests(unittest.TestCase):
         dr = ImageDraw.Draw(im)
         dr.ellipse((50, 50, 150, 150), fill=(200, 50, 50, 255))
         dr.rectangle((0, 0, 199, 199), outline=(255, 255, 255, 12), width=6)
-        dr.rectangle((5, 170, 15, 180), fill=(255, 255, 255, 255))
+        dr.rectangle((5, 175, 8, 178), fill=(255, 255, 255, 255))           # restinho solto
+        dr.ellipse((90, 90, 110, 110), fill=(200, 50, 50, 60))               # miolo "meio transparente"
+        dr.rectangle((150, 95, 170, 105), fill=(200, 50, 50, 255))           # alça grudada: fica
         a = limpar_recorte(im).getchannel("A")
         self.assertEqual(a.getpixel((2, 2)), 0)
-        self.assertEqual(a.getpixel((10, 175)), 0)
-        self.assertEqual(a.getpixel((100, 100)), 255)
+        self.assertEqual(a.getpixel((6, 176)), 0)
+        self.assertEqual(a.getpixel((100, 100)), 255)                         # o produto não fura
+        self.assertEqual(a.getpixel((165, 100)), 255)
+        self.assertEqual(a.getpixel((60, 100)), 255)                          # borda não é comida
+
+    def test_furo_grande_de_verdade_fica(self):
+        from PIL import Image, ImageDraw
+        from haizen.producao.visual import limpar_recorte
+        im = Image.new("RGBA", (200, 200), (0, 0, 0, 0))
+        dr = ImageDraw.Draw(im)
+        dr.ellipse((10, 10, 190, 190), fill=(0, 0, 0, 255))
+        dr.ellipse((60, 60, 140, 140), fill=(0, 0, 0, 0))                    # alça de bolsa: buraco real
+        a = limpar_recorte(im).getchannel("A")
+        self.assertEqual(a.getpixel((100, 100)), 0)
 
 
 if __name__ == "__main__":

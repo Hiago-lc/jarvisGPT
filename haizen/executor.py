@@ -737,6 +737,12 @@ def instrucoes_da_pasta(pasta: Path, marca: Path | None, projeto: Path | None, a
         "devolver CONFERIR (elemento cortado, texto maior que a caixa, texto na faixa do Reels), corrija e "
         "gere de novo: nunca entregue com esses avisos. Sombras: só no produto recortado com `recortar` "
         "(ele limpa as bordas) e sutis; nada de drop-shadow em foto com fundo ou em texto sobre foto clara.",
+        "- Produto recortado (peças e vídeos): depois de `recortar`, ABRA o `_conferir.jpg` que ele gera e "
+        "compare com o original. Se faltar qualquer pedaço do produto (perna, alça, borda clara) ou sobrar "
+        "fundo, refaça (modelo=\"isnet-general-use\" ou refinar=True, ou outra foto) antes de compor; "
+        "nunca entregue produto cortado. Use a foto de maior resolução disponível e não amplie o recorte além "
+        "do tamanho dele (fica borrado): se o `recortar` avisar que é pequeno, procure foto maior ou diga em "
+        "Pendências. A sombra no chão é uma elipse suave logo abaixo do produto, nunca uma mancha ao lado.",
         "- Links de vídeo ou post no pedido (Instagram, YouTube, TikTok...) são MATERIAL para usar: baixe cada "
         "um com `baixar_video` antes de montar (se o pedido disser o @ do perfil, passe em perfil). Use os "
         "trechos no vídeo, salvo se o pedido disser que são só referência de estilo. Se algum não baixar, "

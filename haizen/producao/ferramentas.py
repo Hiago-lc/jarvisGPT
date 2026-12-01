@@ -248,9 +248,13 @@ def render(a) -> None:
     if not html.is_file():
         sys.exit(f"ERRO: não achei {html}")
     saida.parent.mkdir(parents=True, exist_ok=True)
+    raster = saida.suffix.lower() != ".pdf"
+    # Supersampling: desenha em 2x e reduz com filtro bom. Texto, bordas e fotos saem mais nítidos que
+    # a captura direta (no servidor, sem placa de vídeo, a captura em 1x serrilha e amolece).
+    supersample = raster and a.escala == 1 and not a.pagina_inteira
     with sync_playwright() as p:
         b = _navegador(p)
-        ctx = b.new_context(device_scale_factor=a.escala)
+        ctx = b.new_context(device_scale_factor=2 if supersample else a.escala)
         page = ctx.new_page()
         _abrir(page, html, a.largura, a.altura)
         # A imagem final é o estado de chegada: animações de entrada terminadas.
@@ -262,10 +266,19 @@ def render(a) -> None:
                      print_background=True, margin={"top": "0", "bottom": "0", "left": "0", "right": "0"})
         else:
             tipo = "jpeg" if saida.suffix.lower() in (".jpg", ".jpeg") else "png"
-            extra = {"quality": 92} if tipo == "jpeg" else {}
-            page.screenshot(path=str(saida), type=tipo, full_page=a.pagina_inteira,
-                            clip=None if a.pagina_inteira else {"x": 0, "y": 0, "width": a.largura, "height": a.altura},
-                            **extra)
+            clip = None if a.pagina_inteira else {"x": 0, "y": 0, "width": a.largura, "height": a.altura}
+            if supersample:
+                import io
+                from PIL import Image
+                im = Image.open(io.BytesIO(page.screenshot(type="png", clip=clip)))
+                im = im.convert("RGB").resize((a.largura, a.altura), Image.LANCZOS)
+                if tipo == "jpeg":
+                    im.save(saida, quality=95, subsampling=0, optimize=True)
+                else:
+                    im.save(saida, optimize=True)
+            else:
+                extra = {"quality": 95} if tipo == "jpeg" else {}
+                page.screenshot(path=str(saida), type=tipo, full_page=a.pagina_inteira, clip=clip, **extra)
         b.close()
     print(f"OK {saida} ({a.largura}x{a.altura}{' x' + str(a.escala) if a.escala != 1 else ''})")
 

@@ -175,10 +175,15 @@ def folha_de_contato(video: str, saida: str = "", quadros: int = 12) -> str:
 
 
 @mcp.tool()
-def recortar(imagem: str, saida: str) -> str:
+def recortar(imagem: str, saida: str, modelo: str = "birefnet-general", refinar: bool = False) -> str:
     """Tira o fundo da foto (produto, pessoa) e salva PNG transparente, pronto para compor com sombra.
-    Na primeira vez instala o recorte automático (alguns minutos)."""
-    return _vis("recortar", str(_dentro(imagem, gravar=False)), str(_dentro(saida)), timeout=2400)
+    Gera também <saida>_conferir.jpg (original | escuro | magenta): ABRA e confira antes de usar; se
+    faltar pedaço do produto (comum em peça clara sobre fundo claro) ou sobrar fundo, tente
+    modelo="isnet-general-use" ou refinar=True, ou outra foto. Na 1ª vez baixa o modelo (minutos)."""
+    args = ["recortar", str(_dentro(imagem, gravar=False)), str(_dentro(saida)), "--modelo", modelo]
+    if refinar:
+        args.append("--refinar")
+    return _vis(*args, timeout=2400)
 
 
 @mcp.tool()
