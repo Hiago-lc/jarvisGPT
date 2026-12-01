@@ -396,7 +396,7 @@ def agrupar_legenda(palavras: list[dict], por_linha: int, minimo: float = 0.9) -
             grupos.append(atual)
             atual = []
     if atual:
-        if grupos and (atual[-1]["fim"] - atual[0]["ini"] < minimo) and len(grupos[-1]) + len(atual) <= por_linha + 2:
+        if grupos and (atual[-1]["fim"] - atual[0]["ini"] < minimo) and len(atual) <= 2:
             grupos[-1] += atual
         else:
             grupos.append(atual)
