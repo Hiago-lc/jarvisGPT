@@ -375,39 +375,66 @@ def _dimensoes(video: Path) -> tuple[int, int]:
     return (int(m.group(1)), int(m.group(2))) if m else (1080, 1920)
 
 
-def animar(a) -> None:
-    """HTML com animações CSS -> MP4, quadro a quadro (sem perder quadros)."""
+def _render_trecho(args: tuple) -> int:
+    """Um processo grava os quadros [ini, fim) da animação. Ele percorre os quadros anteriores sem
+    fotografar (rápido) para o relógio virtual e o início de cada animação ficarem iguais."""
+    html, tmp, largura, altura, fps, ini, fim = args
     from playwright.sync_api import sync_playwright
-    html, saida = Path(a.html), Path(a.saida)
-    total = int(a.segundos * a.fps)
-    passo = 1000 / a.fps
-    with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
+    passo = 1000 / fps
+    with sync_playwright() as p:
         b = _navegador(p)
         page = b.new_page()
         # Relógio virtual: setTimeout, requestAnimationFrame e Date da página só andam quando o quadro
-        # anda. Assim a animação sai igual num PC rápido ou num servidor mais lento (antes, num
-        # computador lento os objetos movidos por script surgiam fora de hora).
+        # anda. Assim a animação sai igual num PC rápido ou num servidor mais lento.
         relogio = True
         try:
             page.clock.install(time=0)
             page.clock.pause_at(1000)
         except Exception:  # noqa: BLE001  (Playwright antigo)
             relogio = False
-        _abrir(page, html, a.largura, a.altura)
-        for i in range(total):
+        _abrir(page, Path(html), largura, altura)
+        for i in range(fim):
             t = i * passo
             if relogio and i:
                 page.clock.run_for(round(t) - round(t - passo))
             page.evaluate(_TEMPO_JS, t)
-            page.screenshot(path=f"{tmp}/q{i:05d}.png", clip={"x": 0, "y": 0, "width": a.largura, "height": a.altura})
+            if i >= ini:
+                page.screenshot(path=f"{tmp}/q{i:05d}.jpg", type="jpeg", quality=94,
+                                clip={"x": 0, "y": 0, "width": largura, "height": altura})
         b.close()
-        cmd = [ffmpeg(), "-y", "-loglevel", "error", "-framerate", str(a.fps), "-i", f"{tmp}/q%05d.png"]
+    return fim - ini
+
+
+def _processos_render(total: int) -> int:
+    if os.environ.get("HAIZEN_RENDER_PROCESSOS"):
+        return max(1, min(int(os.environ["HAIZEN_RENDER_PROCESSOS"]), max(1, total // 10)))
+    if total < 90:
+        return 1
+    return max(1, min(4, (os.cpu_count() or 2) - 1, total // 45))
+
+
+def animar(a) -> None:
+    """HTML com animações CSS -> MP4, quadro a quadro (sem perder quadros). Em vídeos mais longos,
+    vários navegadores gravam trechos em paralelo."""
+    html, saida = Path(a.html), Path(a.saida)
+    total = int(a.segundos * a.fps)
+    n = _processos_render(total)
+    with tempfile.TemporaryDirectory() as tmp:
+        cortes = [round(total * k / n) for k in range(n + 1)]
+        trechos = [(str(html.resolve()), tmp, a.largura, a.altura, a.fps, cortes[k], cortes[k + 1]) for k in range(n)]
+        if n == 1:
+            _render_trecho(trechos[0])
+        else:
+            import multiprocessing as mp
+            with mp.get_context("spawn").Pool(n) as pool:
+                pool.map(_render_trecho, trechos)
+        cmd = [ffmpeg(), "-y", "-loglevel", "error", "-framerate", str(a.fps), "-i", f"{tmp}/q%05d.jpg"]
         if a.musica:
             cmd += ["-i", a.musica, "-af", f"afade=t=out:st={max(0, a.segundos - 1.5)}:d=1.5", "-shortest"]
         cmd += ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "veryfast", "-crf", "20",
                 "-movflags", "+faststart", str(saida)]
         subprocess.run(cmd, check=True, stdin=subprocess.DEVNULL)
-    print(f"OK {saida} ({a.largura}x{a.altura}, {a.segundos}s)")
+    print(f"OK {saida} ({a.largura}x{a.altura}, {a.segundos}s{f', {n} trechos em paralelo' if n > 1 else ''})")
 
 
 def video(a) -> None:
