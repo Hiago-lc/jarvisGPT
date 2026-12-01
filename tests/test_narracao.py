@@ -215,3 +215,27 @@ class SegredoForaDoDriveTests(unittest.TestCase):
                                  for p in Path(pasta).rglob("*") if p.is_file()))
             self.assertNotIn("ELEVENLABS_API_KEY", executor._ambiente_assinatura())
             self.assertNotIn("ELEVENLABS_API_KEY", executor.env_mcp(executor.MCP_PRODUCAO))
+
+
+class QuedaParaVozSimplesTests(unittest.TestCase):
+    @unittest.skipUnless(TEM_FFMPEG, "sem ffmpeg")
+    def test_falha_da_elevenlabs_nao_deixa_o_video_sem_voz(self):
+        import contextlib
+        import io
+        with tempfile.TemporaryDirectory() as d:
+            amostra = Path(d) / "a.mp3"
+            _som(amostra, 1)
+
+            def edge(texto, a, saida):
+                saida.write_bytes(amostra.read_bytes())
+                return "pt-BR-AntonioNeural (voz simples)", [{"texto": "Oi", "ini": 0.0, "fim": 0.3}]
+            a = Namespace(texto="Oi", saida=str(Path(d) / "n.mp3"), voz="Gabriel", velocidade="+0%", tom="+0Hz",
+                          motor="auto", modelo="", estabilidade=0.45, estilo=0.25)
+            buf = io.StringIO()
+            with patch.dict("os.environ", {"ELEVENLABS_API_KEY": "x"}), \
+                    patch.object(f, "_narrar_eleven", side_effect=SystemExit("ERRO: sem créditos")), \
+                    patch.object(f, "_narrar_edge", side_effect=edge), contextlib.redirect_stdout(buf):
+                f.narrar(a)
+            self.assertIn("AVISO: a ElevenLabs falhou", buf.getvalue())
+            self.assertIn("sem créditos", buf.getvalue())
+            self.assertTrue((Path(d) / "n.mp3").is_file())

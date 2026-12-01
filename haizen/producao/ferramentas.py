@@ -604,14 +604,20 @@ def _eleven(caminho: str, corpo: dict | None = None, timeout: int = 180):
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return json.loads(r.read())
     except urllib.error.HTTPError as e:
-        detalhe = e.read().decode("utf-8", "replace")[:300]
+        detalhe = e.read().decode("utf-8", "replace")[:400]
+        if "unusual_activity" in detalhe or "detected_unusual" in detalhe:
+            sys.exit("ERRO: a ElevenLabs bloqueou o uso pela API desta conta (plano grátis não pode ser usado "
+                     f"de servidores). Assine um plano pago. {detalhe}")
+        if "missing_permissions" in detalhe or "permission" in detalhe.lower():
+            sys.exit("ERRO: a chave da ElevenLabs não tem permissão de Text to Speech. Edite a chave em "
+                     f"API Keys e libere Text to Speech. {detalhe}")
         if e.code == 401:
             sys.exit(f"ERRO: a ElevenLabs recusou a chave (ELEVENLABS_API_KEY). {detalhe}")
         if e.code in (402, 429) or "quota" in detalhe.lower():
             sys.exit(f"ERRO: sem créditos ou limite da ElevenLabs agora ({e.code}). {detalhe}")
         sys.exit(f"ERRO: ElevenLabs respondeu {e.code}: {detalhe}")
-    except OSError as e:
-        sys.exit(f"ERRO: a ElevenLabs não respondeu ({e}). Tente de novo em instantes.")
+    except (OSError, ValueError) as e:
+        sys.exit(f"ERRO: a ElevenLabs não respondeu ({type(e).__name__}: {e}). Tente de novo em instantes.")
 
 
 def _eleven_vozes() -> list[dict]:
@@ -684,7 +690,7 @@ def _narrar_eleven(texto: str, a, saida: Path) -> tuple[str, list[dict]]:
     modelo = a.modelo or os.environ.get("ELEVENLABS_MODELO", "") or "eleven_multilingual_v2"
     ajustes = {"stability": a.estabilidade, "similarity_boost": 0.8, "style": a.estilo,
                "use_speaker_boost": True, "speed": _velocidade_eleven(a.velocidade)}
-    r = _eleven(f"/text-to-speech/{voz_id}/with-timestamps?output_format=mp3_44100_192",
+    r = _eleven(f"/text-to-speech/{voz_id}/with-timestamps?output_format=mp3_44100_128",
                 {"text": texto, "model_id": modelo, "voice_settings": ajustes}, timeout=600)
     audio = base64.b64decode(r.get("audio_base64") or "")
     if len(audio) < 1000:
@@ -735,13 +741,28 @@ def narrar(a) -> None:
     motor = a.motor if a.motor != "auto" else ("elevenlabs" if _eleven_chave() else "simples")
     if motor == "elevenlabs" and not _eleven_chave():
         sys.exit("ERRO: falta ELEVENLABS_API_KEY no servidor (sudo nano /etc/jarvis/jarvis.env)")
-    voz, palavras = (_narrar_eleven if motor == "elevenlabs" else _narrar_edge)(texto, a, saida)
+    aviso = ""
+    if motor == "elevenlabs":
+        try:
+            voz, palavras = _narrar_eleven(texto, a, saida)
+        except SystemExit as e:
+            if a.motor == "elevenlabs":            # pediram ElevenLabs explicitamente: falha de verdade
+                raise
+            # No automático, o vídeo não pode ficar sem voz: usa a simples e diz por quê.
+            aviso = f"AVISO: a ElevenLabs falhou e usei a voz simples. Motivo: {e.code}"
+            saida.unlink(missing_ok=True)
+            a.voz = a.voz if a.voz.lower() in VOZES_PADRAO else "masculina"
+            voz, palavras = _narrar_edge(texto, a, saida)
+    else:
+        voz, palavras = _narrar_edge(texto, a, saida)
     saida.with_suffix(".json").write_text(json.dumps(palavras, ensure_ascii=False), encoding="utf-8")
     if palavras:
         _, srt = montar_legendas(palavras, 4, 1080, 1920, "#FFFFFF", "Arial", 300)
         saida.with_suffix(".srt").write_text(srt, encoding="utf-8")
     dur = _duracao(saida) or 0
     print(f"OK {saida} ({dur:.1f}s, voz {voz}, {len(palavras)} palavras; tempos em {saida.with_suffix('.json').name})")
+    if aviso:
+        print(aviso)
 
 
 def vozes(a) -> None:
