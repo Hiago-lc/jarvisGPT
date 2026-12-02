@@ -28,9 +28,9 @@ TIMEOUT = int(os.environ.get("HAIZEN_TRAFEGO_TIMEOUT", "900"))
 # Ferramentas próprias (mcp_meta.py), com os mesmos nomes do conector oficial da Meta.
 LEITURA = ("ads_get_ad_accounts", "ads_get_ad_entities", "ads_insights_performance_trend", "ads_get_creatives",
            "ads_get_ad_preview", "ads_get_ad_account_pages", "ads_get_ad_account_custom_audiences",
-           "ads_get_activity_log", "ads_graph_get")
+           "ads_get_activity_log", "ads_graph_get", "ads_check_files")
 ESCRITA = ("ads_update_entity", "ads_activate_entity", "ads_create_campaign", "ads_create_ad_set",
-           "ads_create_creative", "ads_create_ad")
+           "ads_create_creative", "ads_create_ad", "ads_upload_media")
 # Ferramentas de alteração por tipo de ação aprovada (nada além disso). Pela API a mudança vale
 # na hora (não há rascunho).
 ESCRITA_POR_TIPO = {
@@ -38,8 +38,10 @@ ESCRITA_POR_TIPO = {
     "reativar": ("ads_activate_entity",),
     "orcamento": ("ads_update_entity",),
     "publico": ("ads_update_entity",),
-    # Estrutura nova inclui os anúncios (com criativos que já existem na conta).
-    "estrutura": ("ads_create_campaign", "ads_create_ad_set", "ads_create_ad", "ads_update_entity"),
+    # Estrutura nova inclui os anúncios: com criativos que já existem na conta ou com as peças aprovadas
+    # (o Jarvis envia antes; se faltar alguma, o gestor envia com ads_upload_media).
+    "estrutura": ("ads_create_campaign", "ads_create_ad_set", "ads_create_creative", "ads_create_ad",
+                  "ads_update_entity", "ads_upload_media"),
     "subir_criativo": ("ads_create_creative", "ads_create_ad"),
 }
 _ESCREVE = re.compile(r"create|update|delete|activate|boost|upload|publish|archive|remove|set_|edit|pause", re.I)
@@ -657,6 +659,17 @@ def instrucao_aplicar(a: dict) -> str:
                  "não puder ser usado (arquivado, reprovado, não existe), NÃO escolha outro por conta própria, a não ser "
                  "que a resposta do dono abaixo diga qual usar ou dê o critério: crie com os válidos e, no detalhe, "
                  "liste o que faltou e até 3 candidatos com custo por resultado, ROAS e relevância para o dono escolher.")
+        pecas = _detalhes(a).get("pecas") or []
+        if pecas:
+            linhas = []
+            for x in pecas:
+                m = (f"image_hash {x['image_hash']}" if x.get("image_hash") else f"video_id {x['video_id']}"
+                     if x.get("video_id") else f"image_url {x['image_url']}" if x.get("image_url") else
+                     "(não enviada: envie com ads_upload_media)")
+                linhas.append(f"- `{Path(str(x.get('arquivo'))).name}` → {m}")
+            o_que += ("\nPeças novas aprovadas (o Jarvis já enviou para a conta; crie o criativo com "
+                      "ads_create_creative usando o hash/id e depois o anúncio):\n" + "\n".join(linhas) +
+                      "\nPara conferir arquivos use ads_check_files; nunca troque por outro criativo.")
     elif a["tipo"] == "subir_criativo":
         o_que = _instrucao_subir(a)
     else:
@@ -683,8 +696,19 @@ def aplicar(aid: int) -> dict:
         escrita = list(ESCRITA_POR_TIPO.get(a["tipo"], ()))
         if a["tipo"] in CRIAM and a.get("ativar"):
             escrita.append("ads_activate_entity")
-        extra, pastas = [], []
+        extra, pastas = ["Read"], []
         det = _detalhes(a)
+        if a["tipo"] == "estrutura" and not det.get("pecas"):
+            # Estrutura com peças citadas só no texto (caminhos dos arquivos aprovados): vira lista de peças
+            # para o Jarvis enviar antes, como no subir criativo.
+            achados = arquivos_citados(json.dumps(det, ensure_ascii=False) + "\n" + (a.get("para") or "") + "\n"
+                                       + (a.get("motivo") or ""))
+            if achados:
+                det["pecas"] = [{"arquivo": str(f)} for f in achados]
+                with store.conexao() as con:
+                    con.execute("UPDATE trafego_acoes SET detalhes=? WHERE id=?",
+                                (json.dumps(det, ensure_ascii=False)[:12000], aid))
+                a = acao(aid)
         if det.get("pecas") and a["tipo"] in ("subir_criativo", "estrutura"):
             # O Jarvis envia os arquivos antes e passa hash/id prontos para ads_create_creative.
             from haizen.trafego import envio
@@ -699,10 +723,9 @@ def aplicar(aid: int) -> dict:
                     con.execute("UPDATE trafego_acoes SET detalhes=?, resultado=? WHERE id=?",
                                 (json.dumps(det, ensure_ascii=False)[:12000], anterior[:2000], aid))
             a = acao(aid)
-        if a["tipo"] == "subir_criativo":
-            arquivos = [Path(x) for x in (_detalhes(a).get("arquivos") or [])]
-            pastas = list(dict.fromkeys(f.parent for f in arquivos))
-            extra = ["Read"]
+        arquivos = [Path(str(x.get("arquivo"))) for x in (_detalhes(a).get("pecas") or []) if x.get("arquivo")]
+        arquivos += [Path(x) for x in (_detalhes(a).get("arquivos") or [])]
+        pastas = list(dict.fromkeys(f.parent for f in arquivos if f.parent.is_dir()))
         prompt = (instrucao_aplicar(a) + "\nFerramentas de alteração LIBERADAS nesta aplicação: " + ", ".join(escrita)
                   + ". Se uma tentativa anterior parou por falta de permissão, isso já foi corrigido: prossiga com o "
                     "que foi aprovado.")
@@ -725,6 +748,42 @@ def aplicar(aid: int) -> dict:
     except Exception:  # noqa: BLE001
         pass
     return feito
+
+
+_ARQ_RE = None
+
+
+def arquivos_citados(texto: str) -> list[Path]:
+    """Caminhos de imagens/vídeos que existem, citados num texto (ex.: os PNGs aprovados de uma campanha).
+    Aceita caminho completo ou pasta + nomes ("em .../Criativos/: 02 Feed 1080x1350 e 07 Stories")."""
+    import re
+    from haizen.trafego import envio
+    exts = "|".join(e.lstrip(".") for e in (*envio.IMAGENS, *envio.VIDEOS))
+    achados: list[Path] = []
+    for m in re.finditer(rf"((?:/|[A-Za-z]:[\\/])[^\n\"']*?\.(?:{exts}))\b", texto, re.I):
+        f = Path(m.group(1).strip())
+        if f.is_file() and f not in achados:
+            achados.append(f)
+    # pasta citada + arquivos dela cujo nome (o começo, ex.: "02 - Feed") aparece no texto
+    for m in re.finditer(r"(?:(?<=\s)|(?<=\()|^)((?:/|[A-Za-z]:[\\/])[^\n)\"']+)", texto):
+        trecho = m.group(1).rstrip(" /.,;:")
+        d = None
+        while trecho:                                    # encurta palavra a palavra até ser uma pasta
+            if Path(trecho).is_dir():
+                d = Path(trecho)
+                break
+            if " " not in trecho and "/" not in trecho[1:]:
+                break
+            corte = max(trecho.rfind(" "), trecho.rfind(","))
+            trecho = trecho[:corte].rstrip(" /.,;:") if corte > 0 else ""
+        if not d:
+            continue
+        for f in sorted(d.iterdir()):
+            if f.suffix.lower() in (*envio.IMAGENS, *envio.VIDEOS) and f not in achados:
+                inicio = f.stem.split(" ")[0].strip()
+                if inicio and re.search(rf"(?<![\w]){re.escape(inicio)}(?![\w])", texto.replace(str(d), "")):
+                    achados.append(f)
+    return achados[:20]
 
 
 def _e_erro_envio(texto: str) -> bool:

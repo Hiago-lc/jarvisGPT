@@ -42,6 +42,44 @@ _CAMPOS = {
 _ARESTA = {"campaign": "campaigns", "adset": "adsets", "ad": "ads"}
 
 
+# Respostas grandes demais o Claude Code grava em arquivo, e o gestor não consegue abrir (sem Bash).
+# Aqui a resposta é enxugada antes: listas cortadas, com aviso de como pedir o resto.
+LIMITE_RESPOSTA = 60_000
+
+
+def _enxugar(obj):
+    import functools  # noqa: F401
+    texto = json.dumps(obj, ensure_ascii=False, default=str)
+    if len(texto) <= LIMITE_RESPOSTA:
+        return obj
+
+    def cortar(o, n):
+        if isinstance(o, list):
+            return [cortar(x, n) for x in o[:n]]
+        if isinstance(o, dict):
+            return {k: cortar(v, n) for k, v in o.items()}
+        if isinstance(o, str) and len(o) > 400:
+            return o[:400] + "…"
+        return o
+    for n in (100, 50, 25, 10, 5):
+        menor = cortar(obj, n)
+        if len(json.dumps(menor, ensure_ascii=False, default=str)) <= LIMITE_RESPOSTA:
+            break
+    aviso = (f"RESPOSTA RESUMIDA (era grande demais): listas cortadas em {n} itens e textos longos encurtados. "
+             "Para ver o resto, filtre: ids específicos, level, only_active=true, limit menor, ou campos em fields.")
+    return {"_aviso": aviso, "dados": menor} if not isinstance(menor, dict) else {"_aviso": aviso, **menor}
+
+
+def _ferramenta(f):
+    """@mcp.tool() com a resposta enxugada."""
+    import functools
+
+    @functools.wraps(f)
+    def embrulho(*a, **k):
+        return _enxugar(f(*a, **k))
+    return mcp.tool()(embrulho)
+
+
 def _get(caminho: str, **params) -> dict:
     tk = envio.token()
     if not tk:
@@ -88,13 +126,13 @@ def _insights_campo(since: str, until: str, date_preset: str) -> str:
 
 
 # ── leitura ─────────────────────────────────────────────────────────────────
-@mcp.tool()
+@_ferramenta
 def ads_get_ad_accounts() -> list[dict]:
     """Contas de anúncio que o token acessa: id, nome, gerenciador de negócios, moeda, status."""
     return _todos("me/adaccounts", fields="id,name,currency,account_status,business{name},amount_spent,timezone_name")
 
 
-@mcp.tool()
+@_ferramenta
 def ads_get_ad_entities(account_id: str, level: str = "campaign", ids: list[str] | None = None,
                         since: str = "", until: str = "", date_preset: str = "last_7d",
                         only_active: bool = False, limit: int = 200) -> list[dict]:
@@ -111,7 +149,7 @@ def ads_get_ad_entities(account_id: str, level: str = "campaign", ids: list[str]
     return _todos(f"{envio._act(account_id)}/{_ARESTA[level]}", limite=limit, fields=campos, filtering=filtro)
 
 
-@mcp.tool()
+@_ferramenta
 def ads_insights_performance_trend(object_id: str, since: str = "", until: str = "", date_preset: str = "last_30d",
                                    level: str = "", time_increment: str = "1", breakdowns: str = "") -> list[dict]:
     """Números por dia (time_increment=1), semana (7) ou mês (monthly) de uma conta (act_...), campanha,
@@ -122,7 +160,7 @@ def ads_insights_performance_trend(object_id: str, since: str = "", until: str =
                   **_periodo(since, until, date_preset))
 
 
-@mcp.tool()
+@_ferramenta
 def ads_get_creatives(account_id: str = "", ad_id: str = "", limit: int = 50) -> list[dict]:
     """Criativos (texto, título, imagem/vídeo, link, CTA) da conta ou de um anúncio."""
     campos = ("id,name,status,title,body,image_url,image_hash,thumbnail_url,video_id,call_to_action_type,"
@@ -132,7 +170,7 @@ def ads_get_creatives(account_id: str = "", ad_id: str = "", limit: int = 50) ->
     return _todos(f"{envio._act(account_id)}/adcreatives", limite=limit, fields=campos)
 
 
-@mcp.tool()
+@_ferramenta
 def ads_get_ad_preview(ad_id: str, ad_format: str = "MOBILE_FEED_STANDARD") -> dict:
     """Link de pré-visualização de um anúncio (formatos: MOBILE_FEED_STANDARD, INSTAGRAM_STANDARD,
     INSTAGRAM_STORY, INSTAGRAM_REELS, DESKTOP_FEED_STANDARD)."""
@@ -143,7 +181,7 @@ def ads_get_ad_preview(ad_id: str, ad_format: str = "MOBILE_FEED_STANDARD") -> d
     return {"formato": ad_format, "url": (m.group(1).replace("&amp;", "&") if m else "")}
 
 
-@mcp.tool()
+@_ferramenta
 def ads_get_ad_account_pages(account_id: str) -> list[dict]:
     """Páginas do Facebook (e Instagram ligado) que a conta pode usar nos anúncios."""
     try:
@@ -153,7 +191,7 @@ def ads_get_ad_account_pages(account_id: str) -> list[dict]:
     return paginas or _todos("me/accounts", fields="id,name,instagram_business_account{id,username}")
 
 
-@mcp.tool()
+@_ferramenta
 def ads_get_ad_account_custom_audiences(account_id: str) -> list[dict]:
     """Públicos personalizados e semelhantes da conta (id, nome, tipo, tamanho aproximado)."""
     return _todos(f"{envio._act(account_id)}/customaudiences", limite=300,
@@ -161,14 +199,14 @@ def ads_get_ad_account_custom_audiences(account_id: str) -> list[dict]:
                          "delivery_status,operation_status,time_updated")
 
 
-@mcp.tool()
+@_ferramenta
 def ads_get_activity_log(account_id: str, since: str = "", until: str = "", limit: int = 100) -> list[dict]:
     """Histórico de alterações da conta (quem mudou orçamento, status etc. e quando)."""
     return _todos(f"{envio._act(account_id)}/activities", limite=limit, since=since or None, until=until or None,
                   fields="event_time,event_type,object_name,object_id,extra_data,actor_name")
 
 
-@mcp.tool()
+@_ferramenta
 def ads_graph_get(object_id: str, fields: str = "", edge: str = "", params_json: str = "") -> dict:
     """Leitura livre (só GET) de um objeto da Marketing API, para o que as outras ferramentas não cobrem.
     Ex.: object_id='123', edge='adsets', fields='id,name'."""
@@ -178,7 +216,7 @@ def ads_graph_get(object_id: str, fields: str = "", edge: str = "", params_json:
 
 
 # ── escrita (só depois da sua aprovação) ────────────────────────────────────
-@mcp.tool()
+@_ferramenta
 def ads_update_entity(entity_id: str, status: str = "", daily_budget: int = 0, lifetime_budget: int = 0,
                       name: str = "", bid_amount: int = 0, end_time: str = "", targeting_json: str = "") -> dict:
     """Altera campanha, conjunto ou anúncio: status (ACTIVE | PAUSED), daily_budget / lifetime_budget /
@@ -192,14 +230,14 @@ def ads_update_entity(entity_id: str, status: str = "", daily_budget: int = 0, l
     return {"ok": bool(r.get("success", True)), "id": entity_id, "alterado": {k: v for k, v in campos.items() if v is not None}}
 
 
-@mcp.tool()
+@_ferramenta
 def ads_activate_entity(entity_id: str) -> dict:
     """Ativa (publica) uma campanha, conjunto ou anúncio."""
     r = _post(entity_id, status="ACTIVE")
     return {"ok": bool(r.get("success", True)), "id": entity_id, "status": "ACTIVE"}
 
 
-@mcp.tool()
+@_ferramenta
 def ads_create_campaign(account_id: str, name: str, objective: str, status: str = "PAUSED",
                         daily_budget: int = 0, bid_strategy: str = "", special_ad_categories: list[str] | None = None) -> dict:
     """Cria uma campanha. objective: OUTCOME_SALES | OUTCOME_LEADS | OUTCOME_ENGAGEMENT | OUTCOME_TRAFFIC |
@@ -209,7 +247,7 @@ def ads_create_campaign(account_id: str, name: str, objective: str, status: str 
                  bid_strategy=bid_strategy or None)
 
 
-@mcp.tool()
+@_ferramenta
 def ads_create_ad_set(account_id: str, campaign_id: str, name: str, optimization_goal: str, billing_event: str,
                       targeting_json: str, status: str = "PAUSED", daily_budget: int = 0, start_time: str = "",
                       end_time: str = "", promoted_object_json: str = "", destination_type: str = "",
@@ -227,7 +265,7 @@ def ads_create_ad_set(account_id: str, campaign_id: str, name: str, optimization
                  bid_amount=bid_amount or None)
 
 
-@mcp.tool()
+@_ferramenta
 def ads_create_creative(account_id: str, name: str, page_id: str, message: str, link: str = "",
                         headline: str = "", description: str = "", call_to_action: str = "LEARN_MORE",
                         image_hash: str = "", image_url: str = "", video_id: str = "", thumbnail_url: str = "",
@@ -258,7 +296,7 @@ def ads_create_creative(account_id: str, name: str, page_id: str, message: str, 
     return _post(f"{envio._act(account_id)}/adcreatives", name=name, object_story_spec=spec)
 
 
-@mcp.tool()
+@_ferramenta
 def ads_create_ad(account_id: str, adset_id: str, name: str, creative_id: str, status: str = "PAUSED") -> dict:
     """Cria um anúncio no conjunto com um criativo existente."""
     return _post(f"{envio._act(account_id)}/ads", adset_id=adset_id, name=name, status=status,
@@ -270,6 +308,65 @@ LEITURA = ("ads_get_ad_accounts", "ads_get_ad_entities", "ads_insights_performan
            "ads_get_activity_log", "ads_graph_get")
 ESCRITA = ("ads_update_entity", "ads_activate_entity", "ads_create_campaign", "ads_create_ad_set",
            "ads_create_creative", "ads_create_ad")
+
+# ── envio de mídia (a imagem/vídeo vai para a biblioteca da conta; não cria nem muda anúncio) ──
+def _pastas_permitidas() -> list[Path]:
+    pastas = []
+    try:
+        from haizen.central import claude_cerebro
+        r = claude_cerebro.raiz_clientes()
+        if r:
+            pastas.append(Path(r).resolve())
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        from haizen import store
+        pastas.append(Path(store.pasta_entregas()).resolve())
+    except Exception:  # noqa: BLE001
+        pass
+    return pastas
+
+
+@_ferramenta
+def ads_upload_media(account_id: str, arquivo: str) -> dict:
+    """Envia uma imagem (PNG/JPG) ou vídeo (MP4/MOV) das pastas dos clientes para a biblioteca da conta de
+    anúncios e devolve image_hash (imagem) ou video_id (vídeo), para usar em ads_create_creative.
+    Não cria nem altera anúncio. Use o caminho exato do arquivo aprovado."""
+    arq = Path(arquivo).expanduser().resolve()
+    if not any(arq.is_relative_to(p) for p in _pastas_permitidas()):
+        return {"erro": "só envio arquivos das pastas dos clientes ou das entregas do Jarvis"}
+    if not arq.is_file():
+        return {"erro": f"arquivo não encontrado: {arquivo}"}
+    ext = arq.suffix.lower()
+    try:
+        if ext in envio.IMAGENS:
+            return {"arquivo": arq.name, **envio.subir_imagem(account_id, arq)}
+        if ext in envio.VIDEOS:
+            return {"arquivo": arq.name, **envio.subir_video(account_id, arq, arq.stem)}
+    except Exception as e:  # noqa: BLE001
+        return {"erro": f"o Meta recusou o envio: {e}"}
+    return {"erro": f"formato não aceito: {ext}"}
+
+
+@_ferramenta
+def ads_check_files(arquivos: list[str]) -> dict:
+    """Confere se os arquivos aprovados existem (tamanho e dimensões da imagem), sem abrir nada pesado."""
+    out = []
+    for a in arquivos[:30]:
+        p = Path(a).expanduser()
+        item = {"arquivo": a, "existe": p.is_file()}
+        if p.is_file():
+            item["bytes"] = p.stat().st_size
+            if p.suffix.lower() in envio.IMAGENS:
+                try:
+                    from PIL import Image
+                    with Image.open(p) as im:
+                        item["dimensoes"] = f"{im.width}x{im.height}"
+                except Exception:  # noqa: BLE001
+                    pass
+        out.append(item)
+    return {"arquivos": out}
+
 
 if __name__ == "__main__":
     mcp.run()

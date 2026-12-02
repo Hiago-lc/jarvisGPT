@@ -104,7 +104,8 @@ class TrafegoTests(unittest.TestCase):
         an = self.t.analisar_conta("act_1")
         self.assertEqual(an["situacao"], "atencao")
         permitidas = self._permitidas()
-        self.assertTrue(all(p.startswith(("mcp__meta__ads_get", "mcp__meta__ads_insights", "mcp__meta__ads_graph_get"))
+        self.assertTrue(all(p.startswith(("mcp__meta__ads_get", "mcp__meta__ads_insights", "mcp__meta__ads_graph_get",
+                                          "mcp__meta__ads_check_files"))
                             for p in permitidas))
         args = self.chamadas[-1][0]
         self.assertIn("--strict-mcp-config", args)             # só as ferramentas próprias do Jarvis
@@ -326,7 +327,8 @@ class TrafegoTests(unittest.TestCase):
         self.assertEqual(self.t.aprovar(a["id"], em_segundo_plano=False)["status"], "aplicada")
         self.assertIn("NÃO recrie", self.chamadas[-1][1])
         self.assertIn("campanha 900", self.chamadas[-1][1])
-        self.assertIn("LIBERADAS nesta aplicação: ads_create_campaign, ads_create_ad_set, ads_create_ad", self.chamadas[-1][1])
+        self.assertIn("LIBERADAS nesta aplicação: ads_create_campaign, ads_create_ad_set, ads_create_creative, "
+                      "ads_create_ad", self.chamadas[-1][1])
 
     def test_orcamento_nao_ativa_nada_e_nota_do_dono(self):
         self._conectar()
@@ -347,6 +349,32 @@ class TrafegoTests(unittest.TestCase):
         p = claude_cerebro.permitidas()
         self.assertIn("mcp__meta__ads_get_ad_entities", p)
         self.assertFalse(any(x.endswith(("update_entity", "activate_entity")) for x in p))
+
+
+class EstruturaComPecasTests(unittest.TestCase):
+    def test_pecas_citadas_no_texto_viram_lista(self):
+        import tempfile
+        from haizen.trafego import arquivos_citados
+        d = Path(tempfile.mkdtemp()) / "46 - Campanha Natal" / "Criativos"
+        d.mkdir(parents=True)
+        for n in ("02 - Feed 1080x1350.png", "07 - Stories 1080x1920.png", "03 - Outro.png"):
+            (d / n).write_bytes(b"x")
+        t = f"PNGs aprovados (02 Feed 1080x1350 e 07 Stories 1080x1920, em {d}/)"
+        self.assertEqual([f.name for f in arquivos_citados(t)], ["02 - Feed 1080x1350.png", "07 - Stories 1080x1920.png"])
+        self.assertEqual([f.name for f in arquivos_citados(f"use {d}/03 - Outro.png")], ["03 - Outro.png"])
+
+    def test_resposta_grande_e_enxugada(self):
+        from haizen.trafego import mcp_meta
+        r = mcp_meta._enxugar({"data": [{"id": str(i), "texto": "x" * 2000} for i in range(500)]})
+        import json
+        self.assertLessEqual(len(json.dumps(r)), mcp_meta.LIMITE_RESPOSTA + 500)
+        self.assertIn("_aviso", r)
+
+    def test_envio_so_das_pastas_dos_clientes(self):
+        from haizen.trafego import mcp_meta
+        with patch.object(mcp_meta, "_pastas_permitidas", return_value=[Path("/srv/drive/CLIENTES")]):
+            r = mcp_meta.ads_upload_media("act_1", "/etc/passwd")
+        self.assertIn("erro", r)
 
 
 if __name__ == "__main__":
