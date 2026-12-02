@@ -76,7 +76,13 @@ def _ferramenta(f):
 
     @functools.wraps(f)
     def embrulho(*a, **k):
-        return _enxugar(f(*a, **k))
+        # O erro vira resposta com o motivo: exceção comum chega ao gestor só como "Error executing tool",
+        # sem dizer o que o Meta recusou.
+        try:
+            return _enxugar(f(*a, **k))
+        except Exception as e:  # noqa: BLE001
+            return {"erro": f"{type(e).__name__}: {e}" if str(e) else type(e).__name__,
+                    "ferramenta": f.__name__, "parametros": {k_: str(v)[:200] for k_, v in k.items()}}
     return mcp.tool()(embrulho)
 
 
@@ -239,12 +245,17 @@ def ads_activate_entity(entity_id: str) -> dict:
 
 @_ferramenta
 def ads_create_campaign(account_id: str, name: str, objective: str, status: str = "PAUSED",
-                        daily_budget: int = 0, bid_strategy: str = "", special_ad_categories: list[str] | None = None) -> dict:
+                        daily_budget: int = 0, bid_strategy: str = "", special_ad_categories: list[str] | None = None,
+                        is_adset_budget_sharing_enabled: bool = False) -> dict:
     """Cria uma campanha. objective: OUTCOME_SALES | OUTCOME_LEADS | OUTCOME_ENGAGEMENT | OUTCOME_TRAFFIC |
-    OUTCOME_AWARENESS | OUTCOME_APP_PROMOTION. daily_budget (centavos) só para orçamento na campanha (CBO)."""
-    return _post(f"{envio._act(account_id)}/campaigns", name=name, objective=objective, status=status,
-                 special_ad_categories=special_ad_categories or [], daily_budget=daily_budget or None,
-                 bid_strategy=bid_strategy or None)
+    OUTCOME_AWARENESS | OUTCOME_APP_PROMOTION. daily_budget (centavos) só para orçamento na campanha (CBO);
+    sem ele o orçamento fica nos conjuntos. Se der erro, a resposta traz o motivo do Meta em "erro"."""
+    params = dict(name=name, objective=objective, status=status, special_ad_categories=special_ad_categories or [],
+                  daily_budget=daily_budget or None, bid_strategy=bid_strategy or None)
+    if not daily_budget:
+        # Orçamento nos conjuntos: a API exige dizer se os conjuntos podem dividir verba entre si.
+        params["is_adset_budget_sharing_enabled"] = "true" if is_adset_budget_sharing_enabled else "false"
+    return _post(f"{envio._act(account_id)}/campaigns", **params)
 
 
 @_ferramenta

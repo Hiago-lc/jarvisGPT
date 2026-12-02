@@ -370,6 +370,22 @@ class EstruturaComPecasTests(unittest.TestCase):
         self.assertLessEqual(len(json.dumps(r)), mcp_meta.LIMITE_RESPOSTA + 500)
         self.assertIn("_aviso", r)
 
+    def test_erro_do_meta_volta_com_motivo_e_campanha_sem_cbo_manda_flag(self):
+        from haizen.trafego import envio, mcp_meta
+        enviados = {}
+
+        def post(caminho, **params):
+            enviados.update(params)
+            raise envio.ErroEnvio("Parâmetro inválido — Must specify True or False in is_adset_budget_sharing_enabled")
+        with patch.object(mcp_meta, "_post", side_effect=post):
+            r = mcp_meta.ads_create_campaign("act_1", "Natal", "OUTCOME_ENGAGEMENT")
+        self.assertIn("is_adset_budget_sharing_enabled", r["erro"])
+        self.assertEqual(enviados["is_adset_budget_sharing_enabled"], "false")
+        enviados.clear()
+        with patch.object(mcp_meta, "_post", side_effect=post):
+            mcp_meta.ads_create_campaign("act_1", "Natal", "OUTCOME_SALES", daily_budget=5000)
+        self.assertNotIn("is_adset_budget_sharing_enabled", enviados)
+
     def test_envio_so_das_pastas_dos_clientes(self):
         from haizen.trafego import mcp_meta
         with patch.object(mcp_meta, "_pastas_permitidas", return_value=[Path("/srv/drive/CLIENTES")]):

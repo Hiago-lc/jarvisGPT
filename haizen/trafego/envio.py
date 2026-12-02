@@ -44,7 +44,10 @@ def _http(metodo: str, url: str, dados: bytes | None = None, cab: dict | None = 
             erro = (json.loads(e.read() or b"{}").get("error") or {})
         except Exception:  # noqa: BLE001
             erro = {}
-        msg = erro.get("error_user_msg") or erro.get("message") or f"HTTP {e.code}"
+        partes = [erro.get("error_user_title"), erro.get("error_user_msg"), erro.get("message")]
+        msg = " — ".join(dict.fromkeys(x for x in partes if x)) or f"HTTP {e.code}"
+        if erro.get("error_subcode"):
+            msg += f" (código {erro.get('code')}/{erro.get('error_subcode')})"
         if erro.get("code") in (190, 102):
             msg = "o token do Meta Ads venceu ou foi revogado: troque em Tráfego → Configurar"
         elif erro.get("code") in (10, 200, 294) or "permission" in msg.lower():
