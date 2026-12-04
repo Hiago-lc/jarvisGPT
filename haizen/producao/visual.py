@@ -152,12 +152,30 @@ def pins_do_html_de_busca(html: str, n: int) -> list[dict]:
 
 def _pins_por_busca(tema: str, n: int) -> list[dict]:
     """Pins do Pinterest achados pela busca de imagens do Bing (o Pinterest bloqueia o acesso direto de
-    servidores, mas as imagens em i.pinimg.com abrem normalmente)."""
-    q = urllib.parse.quote(f"site:pinterest.com {tema}")
-    req = urllib.request.Request(f"https://www.bing.com/images/search?q={q}&form=HDRSC2&first=1&count=60",
-                                 headers={"User-Agent": UA, "Accept-Language": "pt-BR,pt;q=0.9,en;q=0.8"})
-    with urllib.request.urlopen(req, timeout=40) as r:
-        return pins_do_html_de_busca(r.read().decode("utf-8", "replace"), n)
+    servidores, mas as imagens em i.pinimg.com abrem normalmente). Várias páginas e duas formas de
+    perguntar, até juntar n pins."""
+    pins: list[dict] = []
+    vistos: set[str] = set()
+    for consulta in (f"site:pinterest.com {tema}", f"{tema} pinterest"):
+        for inicio in (0, 35, 70, 105):
+            q = urllib.parse.urlencode({"q": consulta, "first": inicio, "count": 35, "mmasync": 1,
+                                        "qft": "+filterui:imagesize-large"})
+            req = urllib.request.Request(f"https://www.bing.com/images/async?{q}",
+                                         headers={"User-Agent": UA, "Accept-Language": "pt-BR,pt;q=0.9,en;q=0.8"})
+            try:
+                with urllib.request.urlopen(req, timeout=40) as r:
+                    html = r.read().decode("utf-8", "replace")
+            except Exception:  # noqa: BLE001
+                break
+            novos = [x for x in pins_do_html_de_busca(html, 200) if x["url"] not in vistos]
+            if not novos and inicio:
+                break
+            for x in novos:
+                vistos.add(x["url"])
+                pins.append(x)
+            if len(pins) >= n:
+                return pins[:n]
+    return pins[:n]
 
 
 def _pinterest(tema: str, pasta: Path, n: int = 16) -> dict:
@@ -169,7 +187,7 @@ def _pinterest(tema: str, pasta: Path, n: int = 16) -> dict:
     pins, motivos = [], []
     for nome, f in (("pinterest", _pins_api), ("busca de imagens", _pins_por_busca)):
         try:
-            pins = f(tema, n)
+            pins = f(tema, n + 10)
         except Exception as e:  # noqa: BLE001
             motivos.append(f"{nome}: {str(e)[:80]}")
             pins = []
@@ -196,7 +214,7 @@ def _pinterest(tema: str, pasta: Path, n: int = 16) -> dict:
 
     with cf.ThreadPoolExecutor(6) as ex:
         list(ex.map(lambda x: _tenta(baixa, x), enumerate(pins, 1)))
-    pins = [p_ for p_ in pins if p_.get("arquivo")]
+    pins = [p_ for p_ in pins if p_.get("arquivo")][:n]
     if not pins:
         raise RuntimeError("achei os pins, mas nenhuma imagem baixou (" + "; ".join(motivos) + ")")
     # grade numerada (4 colunas), para olhar tudo de uma vez
@@ -260,7 +278,7 @@ def referencias(a) -> None:
             try:
                 imgs = _capturar(page, url, saida, 1800)
                 texto = (page.inner_text("body") or "")[:3000].lower() if page else ""
-                if len(imgs) < 4 or any(x in texto for x in ("verify you are human", "verifique se você é humano",
+                if len(imgs) < 3 or any(x in texto for x in ("verify you are human", "verifique se você é humano",
                                                               "captcha", "access denied", "unusual traffic")):
                     raise RuntimeError(f"página bloqueada ou sem resultados ({len(imgs)} imagens): use as outras fontes")
                 resultado["capturas"].append({"fonte": nome, "url": url, "arquivo": str(saida)})
