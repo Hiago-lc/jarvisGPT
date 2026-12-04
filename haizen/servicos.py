@@ -344,6 +344,15 @@ def aprovar(tid: int, observacao: str = "") -> dict:
         executor.guardar_aprovado(feito)          # a régua de qualidade dos agentes
     except Exception as e:  # noqa: BLE001
         print(f"[HAIZEN] não guardei nos aprovados: {e}")
+    try:
+        from haizen import executor
+        destino = executor.entregar_no_cliente(feito)
+        if destino:
+            feito = store.atualizar(tid, observacao=((feito.get("observacao") or "") +
+                                                     f"\nEntregue na pasta do cliente: {destino}").strip())
+            feito["entregue_em"] = str(destino)
+    except Exception as e:  # noqa: BLE001
+        print(f"[HAIZEN] não copiei a entrega para a pasta do cliente: {e}")
     _aprender(t, observacao, "aprovado com observação")
     if feito.get("projeto_id"):
         liberar(feito["projeto_id"])

@@ -449,6 +449,42 @@ def _nome_seguro(nome: str) -> str:
     return " ".join(n.split()).strip(" .")[:70] or "trabalho"
 
 
+def _raiz_clientes() -> Path | None:
+    try:
+        from haizen.central import claude_cerebro
+        return claude_cerebro.raiz_clientes()
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def pasta_cliente_citada(texto: str) -> Path | None:
+    """Uma pasta de cliente citada no pedido, mesmo recém-criada e ainda sem cadastro no Jarvis:
+    pelo caminho (".../CLIENTES/79 - Match Jobs", "G:\\Meu Drive\\CLIENTES\\79 - Match Jobs") ou pelo nome
+    ("na pasta 79 - Match Jobs", "pasta da Match Jobs")."""
+    raiz = _raiz_clientes()
+    if not raiz or not raiz.is_dir() or not texto:
+        return None
+    m = re.search(r"CLIENTES[\\/]+([^\\/\n\"'`]+)", texto, re.I)
+    if m:
+        alvo = raiz / m.group(1).strip().rstrip(".,;:)")
+        if alvo.is_dir():
+            return alvo
+    def limpo(x: str) -> str:
+        return store.chave(re.sub(r"[^\w ]", " ", x))
+    plano = f" {limpo(texto)} "
+    melhores = []
+    try:
+        pastas = [d for d in raiz.iterdir() if d.is_dir()]
+    except OSError:
+        return None
+    for d in pastas:
+        nome = limpo(d.name)
+        sem_numero = limpo(re.sub(r"^\d+\s*-\s*", "", d.name))
+        if len(sem_numero) >= 4 and (f" {nome} " in plano or f" {sem_numero} " in plano):
+            melhores.append((len(sem_numero), d))
+    return max(melhores)[1] if melhores else None
+
+
 def pastas_do_trabalho(t: dict) -> tuple[Path, Path | None, Path | None]:
     """(onde gravar, pasta da marca para ler, pasta do projeto).
 
@@ -457,6 +493,8 @@ def pastas_do_trabalho(t: dict) -> tuple[Path, Path | None, Path | None]:
     proj = store.projeto(t["projeto_id"]) if t.get("projeto_id") else None
     marca = (proj or {}).get("marca_pasta") if proj else store.pasta_da_marca(t.get("cliente_id"), t.get("pedido", ""))
     marca_p = Path(marca) if marca and Path(marca).is_dir() else None
+    if not marca_p and not proj:
+        marca_p = pasta_cliente_citada(t.get("pedido", ""))     # pasta nova, ainda sem cadastro
     base = (marca_p / "JARVIS - para revisar") if marca_p else store.pasta_entregas()
     if proj:
         raiz = base / _nome_seguro(f"{proj['id']:03d} - {proj['titulo']}")
@@ -656,6 +694,61 @@ def pasta_aprovados() -> Path | None:
     return p if p.is_dir() and any(p.iterdir()) else None
 
 
+_NAO_ENTREGAR = {"RELATORIO.md", "CLAUDE.md", ".trabalho"}
+
+
+def entregar_no_cliente(t: dict) -> Path | None:
+    """Ao aprovar um trabalho cujo pedido mandou gravar na pasta do cliente ("salve na pasta da Match
+    Jobs", "grave em CLIENTES/79 - Match Jobs"): copia os arquivos finais (não a pasta fontes/) para uma
+    pasta numerada nova do cliente, como a HAIZEN organiza ("01 - Escopo do sistema"). Os agentes não
+    gravam fora da pasta de trabalho; a cópia só acontece com a sua aprovação. Nunca sobrescreve nem
+    apaga nada do cliente."""
+    origem = Path(t.get("pasta") or "")
+    pedido = t.get("pedido", "") or ""
+    if not origem.is_dir():
+        return None
+    citada = pasta_cliente_citada(pedido)
+    pediu = re.search(r"(grav|salv|coloc|guard|entreg|cop|mand|sub)\w*\b[^.\n]{0,60}\bpasta", pedido, re.I)
+    if not pediu:
+        return None
+    raiz = _raiz_clientes()
+    # a pasta do trabalho fica em CLIENTES/<cliente>/JARVIS - para revisar/...: o cliente é o pai dela
+    cliente = None
+    for pai in origem.parents:
+        if pai.name.lower().startswith("jarvis - para revisar"):
+            cliente = pai.parent
+            break
+    subpasta = None
+    if citada and raiz and citada.parent == raiz:
+        cliente = citada                                    # o pedido disse de qual cliente: vale ele
+    elif citada and raiz and raiz in citada.parents:
+        subpasta = citada                                   # uma subpasta citada de um cliente
+        cliente = next(p_ for p_ in citada.parents if p_.parent == raiz)
+    if not cliente or not cliente.is_dir():
+        return None
+    finais = [f for f in origem.iterdir()
+              if f.name not in _NAO_ENTREGAR and not f.name.startswith(".") and f.name != "fontes"]
+    if not finais:
+        return None
+    if subpasta:
+        destino = subpasta
+    else:
+        nums = [int(m.group(1)) for d in cliente.iterdir() if d.is_dir() and (m := re.match(r"^(\d+)\s*-", d.name))]
+        destino = cliente / _nome_seguro(f"{(max(nums) + 1) if nums else 1:02d} - {t.get('titulo') or t['agente']}")
+    destino.mkdir(parents=True, exist_ok=True)
+    for f in finais:
+        alvo = destino / f.name
+        k = 2
+        while alvo.exists():
+            alvo = destino / f"{f.stem} ({k}){f.suffix}"
+            k += 1
+        if f.is_dir():
+            shutil.copytree(f, alvo)
+        else:
+            shutil.copy2(f, alvo)
+    return destino
+
+
 def guardar_aprovado(t: dict) -> Path | None:
     """Ao aprovar uma peça visual, as finais (PNG/JPG) vão para a biblioteca."""
     if t.get("agente") not in VISUAIS or not t.get("pasta") or not Path(t["pasta"]).is_dir():
@@ -764,6 +857,9 @@ def instrucoes_da_pasta(pasta: Path, marca: Path | None, projeto: Path | None, a
         "",
         "## Onde",
         f"- Grave tudo nesta pasta: `{pasta.as_posix()}`.",
+        "- Se o pedido mandar gravar/salvar na pasta do cliente: grave os finais AQUI mesmo. Quando o dono aprovar, "
+        "o Jarvis copia os finais (sem fontes/) para uma pasta numerada do cliente. Não tente gravar lá e não "
+        "trate isso como pendência; no relatório, diga que a cópia acontece na aprovação.",
     ]
     if marca:
         linhas += [f"- Material do cliente (só leitura; nunca altere, mova ou apague nada lá fora desta pasta): "
