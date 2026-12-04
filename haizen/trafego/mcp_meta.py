@@ -83,6 +83,12 @@ def _ferramenta(f):
         except Exception as e:  # noqa: BLE001
             return {"erro": f"{type(e).__name__}: {e}" if str(e) else type(e).__name__,
                     "ferramenta": f.__name__, "parametros": {k_: str(v)[:200] for k_, v in k.items()}}
+    # Sem tipo de retorno declarado: a resposta pode ser lista, dicionário resumido ou {erro}. Com o tipo
+    # (ex.: list[dict]), o MCP valida a saída e qualquer erro/resumo virava só "Error executing tool".
+    import inspect
+    embrulho.__signature__ = inspect.signature(f).replace(return_annotation=inspect.Signature.empty)
+    embrulho.__annotations__ = {k_: v for k_, v in f.__annotations__.items() if k_ != "return"}
+    del embrulho.__wrapped__
     return mcp.tool()(embrulho)
 
 

@@ -386,6 +386,15 @@ class EstruturaComPecasTests(unittest.TestCase):
             mcp_meta.ads_create_campaign("act_1", "Natal", "OUTCOME_SALES", daily_budget=5000)
         self.assertNotIn("is_adset_budget_sharing_enabled", enviados)
 
+    def test_erro_em_ferramenta_de_lista_chega_com_motivo_pelo_mcp(self):
+        import asyncio
+        from haizen.trafego import envio, mcp_meta
+        with patch.object(mcp_meta, "_todos", side_effect=envio.ErroEnvio("Campo inválido: effective_status")):
+            r = asyncio.run(mcp_meta.mcp.call_tool("ads_get_ad_entities", {"account_id": "act_1", "level": "adset"}))
+        texto = str(r)
+        self.assertIn("Campo inválido", texto)
+        self.assertNotIn("Error executing tool", texto)
+
     def test_envio_so_das_pastas_dos_clientes(self):
         from haizen.trafego import mcp_meta
         with patch.object(mcp_meta, "_pastas_permitidas", return_value=[Path("/srv/drive/CLIENTES")]):
