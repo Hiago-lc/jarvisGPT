@@ -807,7 +807,9 @@ def instrucoes_da_pasta(pasta: Path, marca: Path | None, projeto: Path | None, a
         "- `inventario(pasta)`: o material do cliente (logos, fotos, vídeos com duração, fontes, peças antigas).",
         "- `cores(imagem)`: as cores de um logo ou peça.",
         "- `render(html, saida, largura, altura)`: HTML → PNG/JPG no tamanho exato; saída .pdf para documentos "
-        "(ex.: largura 1240, altura 1754); `pagina_inteira=true` para sites.",
+        "(documento A4: largura 794, altura 1123; a margem fica SÓ no `@page { size: A4; margin: 16mm }` do HTML, "
+        "sem max-width nem padding no body: se o render avisar CONFERIR de margem, corrija); "
+        "`pagina_inteira=true` para sites.",
         "- `animar(html, saida, largura, altura, segundos, musica)`: HTML com animações → MP4 (CSS, GSAP com "
         "`window.timeline = gsap.timeline()`, Lottie).",
         "- `legendar(video, saida, palavras_por_vez, cor_destaque)`: legenda queimada palavra a palavra a partir da fala.",

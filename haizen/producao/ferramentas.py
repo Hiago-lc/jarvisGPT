@@ -6,7 +6,7 @@ Uso (o agente chama pelo terminal, de dentro da pasta do trabalho):
     python ferramentas.py inventario "G:/Meu Drive/CLIENTES/10 - KHOTZ"
     python ferramentas.py cores "logo.png"
     python ferramentas.py render peca.html peca.png --largura 1080 --altura 1440
-    python ferramentas.py render proposta.html proposta.pdf --largura 1240 --altura 1754
+    python ferramentas.py render proposta.html proposta.pdf --largura 794 --altura 1123   (A4)
     python ferramentas.py animar anima.html video.mp4 --largura 1080 --altura 1920 --segundos 8 [--musica m.mp3]
     python ferramentas.py video saida.mp4 --entradas a.png b.mp4 c.jpg --largura 1080 --altura 1920
                                 [--dur-imagem 3] [--max-clipe 5] [--musica m.mp3]
@@ -249,6 +249,13 @@ def render(a) -> None:
         sys.exit(f"ERRO: não achei {html}")
     saida.parent.mkdir(parents=True, exist_ok=True)
     raster = saida.suffix.lower() != ".pdf"
+    # Documento em PDF com proporção de A4 (ex.: 1240x1754) vira A4 de verdade: a página era gerada com
+    # 1240 px de largura enquanto o texto, medido em mm, ocupava só 794 px dela → margem branca enorme.
+    proporcao = max(a.largura, a.altura) / max(1, min(a.largura, a.altura))
+    documento_a4 = not raster and abs(proporcao - 1.414) < 0.06
+    paisagem = a.largura > a.altura
+    if documento_a4:
+        a.largura, a.altura = (1123, 794) if paisagem else (794, 1123)
     # Supersampling: desenha em 2x e reduz com filtro bom. Texto, bordas e fotos saem mais nítidos que
     # a captura direta (no servidor, sem placa de vídeo, a captura em 1x serrilha e amolece).
     supersample = raster and a.escala == 1 and not a.pagina_inteira
@@ -262,8 +269,29 @@ def render(a) -> None:
             const tl = window.timeline || window.tl; if (tl && tl.progress) tl.progress(1); }""")
         if saida.suffix.lower() == ".pdf":
             page.emulate_media(media="print")
-            page.pdf(path=str(saida), width=f"{a.largura}px", height=f"{a.altura}px",
-                     print_background=True, margin={"top": "0", "bottom": "0", "left": "0", "right": "0"})
+            aviso = ""
+            if documento_a4:
+                # Sem @page no HTML, margem padrão de documento; com @page, vale a do HTML.
+                tem_page = page.evaluate("""() => [...document.styleSheets].some(s => { try {
+                    return [...s.cssRules].some(r => r.type === 6); } catch (e) { return false; } })""")
+                if not tem_page:
+                    page.add_style_tag(content="@page { size: A4%s; margin: 16mm 16mm 18mm; }"
+                                       % (" landscape" if paisagem else ""))
+                uso = page.evaluate("""(W) => { let max = 0, min = W;
+                    for (const el of document.body.querySelectorAll('p, li, td, th, h1, h2, h3, h4, table, img')) {
+                      const r = el.getBoundingClientRect(); if (r.width < 20) continue;
+                      max = Math.max(max, r.right); min = Math.min(min, r.left); }
+                    return (max - min) / W; }""", a.largura)
+                if uso and uso < 0.72:
+                    aviso = (f"\nCONFERIR: o conteúdo ocupa só {uso:.0%} da largura da página (sobra margem branca). "
+                             "Tire max-width/padding do body ou do container e deixe a margem só no @page.")
+                page.pdf(path=str(saida), format="A4", landscape=paisagem, prefer_css_page_size=True,
+                         print_background=True, margin={"top": "16mm", "bottom": "18mm", "left": "16mm", "right": "16mm"})
+            else:
+                page.pdf(path=str(saida), width=f"{a.largura}px", height=f"{a.altura}px",
+                         print_background=True, margin={"top": "0", "bottom": "0", "left": "0", "right": "0"})
+            if aviso:
+                print(aviso.strip())
         else:
             tipo = "jpeg" if saida.suffix.lower() in (".jpg", ".jpeg") else "png"
             clip = None if a.pagina_inteira else {"x": 0, "y": 0, "width": a.largura, "height": a.altura}

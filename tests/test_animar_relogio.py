@@ -109,3 +109,25 @@ class LimparRecorteTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipUnless(TEM_NAVEGADOR, "sem navegador/ffmpeg")
+class PdfA4Tests(unittest.TestCase):
+    def test_documento_vira_a4_e_avisa_margem_grande(self):
+        import contextlib
+        import io
+        import pypdf
+        base = ("<!doctype html><html><head><meta charset='utf-8'><style>body{font:11pt Arial;margin:0%s}</style>"
+                "</head><body><h1>Escopo</h1><p>" + "Texto do documento de exemplo. " * 30 + "</p></body></html>")
+        with tempfile.TemporaryDirectory() as d:
+            for nome, extra, deve_avisar in (("cheio", "", False), ("estreito", ";max-width:480px;padding:60px", True)):
+                h = Path(d) / f"{nome}.html"
+                h.write_text(base % extra, encoding="utf-8")
+                out = Path(d) / f"{nome}.pdf"
+                buf = io.StringIO()
+                with contextlib.redirect_stdout(buf):
+                    f.render(Namespace(html=str(h), saida=str(out), largura=1240, altura=1754, escala=1,
+                                       pagina_inteira=False))
+                caixa = pypdf.PdfReader(out).pages[0].mediabox
+                self.assertAlmostEqual(float(caixa.width), 595, delta=2)      # A4 de verdade
+                self.assertEqual("CONFERIR" in buf.getvalue(), deve_avisar, nome)
