@@ -516,7 +516,9 @@ anúncio de marca grande. "Correto" não basta; parecer template é reprovação
 - O Pinterest vem como grade numerada (`ref-pinterest-...jpg`) e os pins em alta (`pinterest-.../pin-NN.jpg`):
   abra a grade com Read, escolha os melhores pelo número e abra os pins escolhidos para ver o detalhe.
   A Biblioteca de Anúncios da Meta mostra o que o mercado está rodando no nicho; Behance/Dribbble, acabamento.
-- Veja também as peças aprovadas do cliente e da HAIZEN: `{aprovados}` (régua de qualidade).
+- Antes das buscas: o PADRÃO DO CLIENTE (grade `fontes/referencias/historico-do-cliente.jpg`, se existir) e as peças
+  aprovadas no Jarvis em `{aprovados}` (comece pelas pastas com o nome deste cliente). As buscas servem para ELEVAR
+  esse padrão (layout mais forte, acabamento de marca grande), não para trocar a cara da marca.
 - `prancha(...)` com 4 a 6 escolhidas → `fontes/referencias/prancha.jpg` e, em `fontes/direcao.md` (curto, 6–10 linhas):
   o conceito da peça e, para cada referência, O QUE pegar dela (grade, tipografia, tratamento de foto, cor, composição
   do produto, movimento) e o link/arquivo dela.
@@ -560,6 +562,92 @@ hierarquia, tipografia, acabamento (recorte, sombra, nitidez), fidelidade à mar
 Escreva em `fontes/direcao.md` 3 melhorias concretas que as referências fazem melhor que a sua peça (ex.: "o produto
 ocupa mais da área", "título com contraste de peso", "fundo com textura sutil") e APLIQUE as 3. Qualquer nota abaixo
 de 8: refaça (até 2 rodadas). Um diretor de arte vai revisar depois de você com essa mesma régua."""
+
+
+_IMAGENS_HIST = {".png", ".jpg", ".jpeg", ".webp"}
+
+
+def historico_visual(marca: Path | None, pasta: Path, maximo: int = 16) -> Path | None:
+    """Grade com as peças mais recentes que a HAIZEN já fez para o cliente (as pastas de campanha,
+    não as do Jarvis): o padrão que o cliente aprova. O agente vê isso antes de criar, em vez de
+    inventar uma linguagem genérica. Até 3 peças por pasta, das pastas mais novas para as antigas."""
+    if not marca or not Path(marca).is_dir():
+        return None
+    destino = pasta / "fontes" / "referencias" / "historico-do-cliente.jpg"
+    if destino.is_file():
+        return destino
+    try:
+        pastas = sorted((d for d in Path(marca).iterdir() if d.is_dir() and "jarvis" not in d.name.lower()),
+                        key=lambda d: d.name, reverse=True)
+    except OSError:
+        return None
+    escolhidas: list[Path] = []
+    for d in pastas[:18]:
+        achadas: list[Path] = []
+        try:
+            for raiz, subs, arqs in os.walk(d):
+                subs[:] = [x for x in subs if "jarvis" not in x.lower() and not x.startswith(".")]
+                if len(Path(raiz).relative_to(d).parts) > 2:
+                    subs[:] = []
+                for a in arqs:
+                    f = Path(raiz) / a
+                    if f.suffix.lower() in _IMAGENS_HIST:
+                        try:
+                            if f.stat().st_size > 60_000:
+                                achadas.append(f)
+                        except OSError:
+                            pass
+                if len(achadas) >= 12:
+                    break
+        except OSError:
+            continue
+        achadas.sort(key=lambda f: f.stat().st_mtime if f.exists() else 0, reverse=True)
+        escolhidas += achadas[:3]
+        if len(escolhidas) >= maximo:
+            break
+    if len(escolhidas) < 3:
+        return None
+    try:
+        from PIL import Image, ImageDraw
+        larg, col = 300, 4
+        cards = []
+        for f in escolhidas[:maximo]:
+            try:
+                with Image.open(f) as im:
+                    im = im.convert("RGB")
+                    im.thumbnail((larg, larg * 2))
+                    card = Image.new("RGB", (larg, im.height + 22), (255, 255, 255))
+                    card.paste(im, (0, 0))
+                    ImageDraw.Draw(card).text((4, im.height + 5), f.parent.name[:42], fill=(60, 60, 60))
+                    cards.append(card)
+            except Exception:  # noqa: BLE001
+                continue
+        if len(cards) < 3:
+            return None
+        alturas, pos = [0] * col, []
+        for c in cards:
+            i = alturas.index(min(alturas))
+            pos.append((i * (larg + 8), alturas[i]))
+            alturas[i] += c.height + 8
+        grade = Image.new("RGB", (col * (larg + 8), max(alturas)), (238, 238, 238))
+        for c, xy in zip(cards, pos):
+            grade.paste(c, xy)
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        grade.save(destino, quality=85)
+        (destino.with_suffix(".txt")).write_text("\n".join(f.as_posix() for f in escolhidas[:maximo]), encoding="utf-8")
+        return destino
+    except Exception as e:  # noqa: BLE001
+        print(f"[HAIZEN] histórico visual do cliente não montado: {e}")
+        return None
+
+
+def aprovados_do_cliente(cliente: str) -> list[Path]:
+    """Peças aprovadas no Jarvis deste cliente (a biblioteca guarda com o nome do cliente na pasta)."""
+    raiz = pasta_aprovados()
+    if not raiz or not cliente:
+        return []
+    alvo = cliente.lower()
+    return sorted((d for d in raiz.iterdir() if d.is_dir() and alvo in d.name.lower()), reverse=True)[:6]
 
 
 def pasta_aprovados() -> Path | None:
@@ -697,6 +785,13 @@ def instrucoes_da_pasta(pasta: Path, marca: Path | None, projeto: Path | None, a
         proprio = [marca / n for n in ("CLAUDE.md", "JARVIS.md") if (marca / n).is_file()]
         if proprio:
             linhas += [f"- Instruções do próprio cliente: leia `{proprio[0].as_posix()}` antes de começar."]
+        hist = pasta / "fontes" / "referencias" / "historico-do-cliente.jpg"
+        if hist.is_file():
+            linhas += [f"- PADRÃO DO CLIENTE: `{hist.as_posix()}` é uma grade com as peças mais recentes que a HAIZEN "
+                       "já fez para ele (os arquivos estão listados no .txt ao lado). ABRA ANTES DE TUDO. É a régua "
+                       "mínima: a sua peça tem que parecer da mesma marca (cores, tipografia, tom, tratamento de foto, "
+                       "como o produto aparece) e ser MELHOR que essas em acabamento. Abra em tamanho real 2 ou 3 "
+                       "das melhores para ver o detalhe."]
         texto_guia = guia.ler_guia(marca).strip()
         if texto_guia:
             linhas += ["", "## Guia da marca (o que o dono da HAIZEN já aprovou ou pediu para mudar: siga à risca)",
@@ -1081,6 +1176,8 @@ def _executar(t: dict) -> Path:
                     prompt = prompt_de_revisao(t, anterior, grandes)
                 elif revisao and not sessao:
                     prompt = prompt_de_revisao(t, anterior, [])
+                if t["agente"] in VISUAIS and not revisao:
+                    historico_visual(marca, pasta)
                 (pasta / "CLAUDE.md").write_text(instrucoes_da_pasta(pasta, marca, projeto, t["agente"], revisao),
                                                  encoding="utf-8")
                 store.atualizar(t["id"], pasta=str(pasta))
