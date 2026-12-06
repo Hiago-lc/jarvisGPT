@@ -3831,6 +3831,36 @@ const ORIGEM_USO = { jarvis: "Jarvis (conversa)", agente: "Agentes", trafego: "G
 const fmtTokens = (n) => (n >= 1e6 ? `${(n / 1e6).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} mi` : n >= 1e3 ? `${Math.round(n / 1e3).toLocaleString("pt-BR")} mil` : String(n));
 const fmtUsd = (v) => `US$ ${(+v || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
+// ── Skills dos agentes ────────────────────────────────────────────────────
+ROTAS.skills = async () => {
+  const [st, ags] = await Promise.all([api("GET", "skills"), api("GET", "agentes").catch(() => [])]);
+  const nomes = Object.fromEntries((ags || []).map((a) => [a.nome, a.titulo || a.nome]));
+  const agentes = [...new Set([...Object.keys(nomes), ...Object.keys(st.agentes)])].filter((a) => a !== "revisor").sort();
+  const inst = st.skills.filter((x) => x.instalada).length;
+  main.innerHTML = `
+    <div class="topo"><div><h1>Skills</h1><p class="sub">Conhecimentos extras que os agentes carregam quando o trabalho pede (design sem cara de IA, Word e PowerPoint editáveis, teste de sites…).</p></div>
+      <div class="acoes-topo">${st.instalando ? `<span class="sub">${esc(st.mensagem || "Instalando…")}</span>` : ""}
+        <button class="botao primario" id="sk-instalar" ${st.instalando ? "disabled" : ""}>${inst ? "Atualizar skills" : "Instalar skills da Anthropic"}</button></div></div>
+    ${st.mensagem && !st.instalando ? `<p class="sub">${esc(st.mensagem)}</p>` : ""}
+    <section class="bloco"><h2>Skills (${inst} instaladas)</h2>
+      <ul class="lista">${st.skills.map((x) => `<li><div><strong>${esc(x.nome)}</strong><br><span class="sub">${esc(x.descricao || "")}</span></div>
+        <span class="meta">${x.instalada ? "instalada" : "não instalada"}</span></li>`).join("")}</ul></section>
+    <section class="bloco"><h2>Quem usa o quê</h2><p class="sub" style="margin-top:0">Marque as skills de cada agente. Ele só usa quando o pedido combina (ex.: docx só se pedirem Word).</p>
+      <div class="sk-grade">${agentes.map((a) => `<fieldset class="sk-agente" data-agente="${esc(a)}"><legend>${esc(nomes[a] || a)}</legend>
+        ${st.skills.map((x) => `<label class="sk-op"><input type="checkbox" value="${esc(x.nome)}" ${(st.agentes[a] || []).includes(x.nome) ? "checked" : ""}> ${esc(x.nome)}</label>`).join("")}
+      </fieldset>`).join("")}</div></section>`;
+  $("#sk-instalar").addEventListener("click", async () => {
+    await api("POST", "skills/instalar", {}); avisar("Baixando as skills… leva alguns segundos"); ROTAS.skills();
+    const t = setInterval(async () => { const e = await api("GET", "skills").catch(() => null);
+      if (!e || !e.instalando) { clearInterval(t); if (location.hash.startsWith("#/skills")) ROTAS.skills(); if (e) avisar(e.mensagem); } }, 2500);
+  });
+  $$(".sk-agente input").forEach((c) => c.addEventListener("change", async () => {
+    const fs = c.closest(".sk-agente");
+    await api("POST", "skills/agente", { agente: fs.dataset.agente, skills: $$("input:checked", fs).map((i) => i.value) });
+    avisar("Salvo");
+  }));
+};
+
 ROTAS.uso = async () => {
   const dias = +(lembrar("uso.dias", 7)) || 7;
   const r = await api("GET", `uso?dias=${dias}`);

@@ -249,7 +249,9 @@ PERMISSOES = ("Read", "Write", "Edit", "MultiEdit", "Glob", "Grep", "LS", "TodoW
               "PowerShell(node:*)", "PowerShell(npm:*)", "PowerShell(npx:*)", "PowerShell(mkdir:*)",
               "PowerShell(Get-ChildItem:*)", "PowerShell(dir:*)", "PowerShell(ls:*)",
               # As ferramentas de produção como MCP: funcionam qualquer que seja o terminal.
-              "mcp__producao")
+              "mcp__producao",
+              # Skills (frontend-design, docx, pptx...): o agente carrega quando o caso pede.
+              "Skill", "Bash(soffice:*)", "Bash(libreoffice:*)", "Bash(pandoc:*)", "Bash(pdftoppm:*)")
 MCP_PRODUCAO = Path(__file__).resolve().parent / "producao" / "mcp_producao.py"
 RECEITAS = Path(__file__).resolve().parent / "producao" / "receitas"
 
@@ -413,7 +415,9 @@ def executar_producao(prompt: str, pasta: Path, leitura: list[Path], *, modelo: 
             "--output-format", "json", "--permission-mode", "acceptEdits", *_modelo_args(modelo),
             *_retomar_args(sessao), *(["--session-id", nova_sessao] if nova_sessao and not sessao else []),
             "--mcp-config", str(_config_mcp_producao(pasta))]
-    for d in [*leitura, RECEITAS]:
+    from haizen import skills as _skills
+    extras = [_skills.pasta_skills()] if _skills.instaladas() else []
+    for d in [*leitura, RECEITAS, *extras]:
         args += ["--add-dir", str(d)]
     args += ["--allowedTools", ",".join(PERMISSOES)]
     return rodar_claude(args, prompt, pasta, timeout or PRODUCAO_TIMEOUT, env, origem="agente", referencia=referencia)
@@ -1049,6 +1053,11 @@ def instrucoes_da_pasta(pasta: Path, marca: Path | None, projeto: Path | None, a
     saber = conhecimento(agente)
     if saber:
         linhas += ["", "## Conhecimento da sua função (padrão sênior: aplique, não cite)", saber]
+    try:
+        from haizen import skills
+        linhas += skills.instrucoes(agente)
+    except Exception:  # noqa: BLE001
+        pass
     return "\n".join(linhas) + "\n"
 
 

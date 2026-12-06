@@ -905,3 +905,8 @@ html.exportando .ind-resultado { display: none; }
 .projeto-pasta { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 6px 0 10px; font-size: 13px; }
 .projeto-pasta .sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .link-botao { background: none; border: 0; padding: 0; color: var(--acento, #0b6e6e); cursor: pointer; font: inherit; text-decoration: underline; }
+
+.sk-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.sk-agente { border: 1px solid var(--linha, #ddd); border-radius: 10px; padding: 10px 12px; margin: 0; }
+.sk-agente legend { font-weight: 600; padding: 0 4px; text-transform: capitalize; }
+.sk-op { display: flex; gap: 6px; align-items: center; font-size: 13px; padding: 2px 0; }

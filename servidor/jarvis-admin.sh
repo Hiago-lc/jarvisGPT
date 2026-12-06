@@ -42,6 +42,18 @@ instalarFontes() {
 
 case "$comando" in
   fontes) instalarFontes ;;
+  skills)
+    echo "Instalando o que as skills precisam (Node, Pandoc, LibreOffice, Poppler). Leva alguns minutos..."
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq nodejs npm pandoc poppler-utils \
+      libreoffice-writer libreoffice-calc libreoffice-impress >/dev/null
+    sudo -u jarvis "$APP/.venv/bin/pip" install -q python-docx python-pptx openpyxl pypdf pdfplumber reportlab markitdown
+    sudo -u jarvis -H bash -c 'mkdir -p ~/.npm-global && npm config set prefix ~/.npm-global >/dev/null && npm install -g -s docx pptxgenjs >/dev/null 2>&1' || true
+    # os pacotes do Node instalados acima ficam visíveis para os scripts das skills
+    grep -q '^NODE_PATH=' "$ENVF" || echo "NODE_PATH=/var/lib/jarvis/.npm-global/lib/node_modules" >> "$ENVF"
+    grep -q 'npm-global/bin' "$ENVF" || sed -i 's#^PATH=#PATH=/var/lib/jarvis/.npm-global/bin:#' "$ENVF"
+    comoJarvis "$APP/.venv/bin/python" -c "from haizen import skills; print(skills.instalar()['mensagem'])"
+    systemctl restart jarvis.service; echo "Skills prontas. Veja na central: Skills."
+    ;;
   drive)
     cat <<'EOF'
 Conectar o Google Drive (uma vez):
@@ -114,6 +126,6 @@ EOF
     systemctl restart jarvis.service; echo "Atualizado e reiniciado."
     ;;
   *)
-    echo "Uso: sudo jarvis drive | pastas | fontes | claude | importar [arquivo] | iniciar | reiniciar | parar | status | logs | atualizar"
+    echo "Uso: sudo jarvis drive | pastas | fontes | skills | claude | importar [arquivo] | iniciar | reiniciar | parar | status | logs | atualizar"
     ;;
 esac

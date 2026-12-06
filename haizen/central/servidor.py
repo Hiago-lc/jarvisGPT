@@ -402,6 +402,19 @@ class _Handler(BaseHTTPRequestHandler):
             return self._trabalhos(metodo, partes[1:], q)
         if partes == ["escritorio"] and metodo == "GET":
             return escritorio()
+        if partes and partes[0] == "skills":
+            from haizen import skills
+            if len(partes) == 1 and metodo == "GET":
+                return skills.estado()
+            if partes[1:] == ["instalar"] and metodo == "POST":
+                skills.instalar_em_segundo_plano(self._corpo().get("nomes") or None)
+                return {**skills.estado(), "instalando": True}
+            if partes[1:] == ["agente"] and metodo == "POST":
+                c = self._corpo()
+                skills.definir(str(c.get("agente") or ""), [str(x) for x in (c.get("skills") or [])])
+                return skills.estado()
+            if len(partes) == 2 and metodo == "DELETE":
+                return skills.remover(partes[1])
         if partes and partes[0] == "projetos":
             return self._projetos(metodo, partes[1:], q)
         if partes and partes[0] == "jarvis":
