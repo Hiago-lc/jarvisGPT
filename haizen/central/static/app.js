@@ -532,6 +532,38 @@ ROTAS.financeiro = async (aba) => {
   }));
 };
 
+// No servidor, "abrir pasta/arquivo" volta com o link do Google Drive: abre numa aba nova. A aba é
+// aberta já no clique (senão o navegador bloqueia como pop-up) e fecha se for o PC abrindo direto.
+async function abrirNoDrive(chamada) {
+  const aba = window.open("about:blank", "_blank");
+  try {
+    const r = await chamada();
+    if (r && r.url) { if (aba) aba.location = r.url; else window.open(r.url, "_blank"); }
+    else if (aba) aba.close();
+    return r;
+  } catch (e) { if (aba) aba.close(); throw e; }
+}
+
+function ligarPasta(cliente, depois) {
+  api("GET", "marcas/pastas-novas").then((r) => {
+    const ops = [["__nova__", `Criar pasta nova: "${cliente.nome}"`], ...r.pastas.map((p) => [p.pasta, p.nome])];
+    dialogo({
+      titulo: `Pasta no Drive de ${cliente.nome}`,
+      corpo: `<p class="sub" style="margin-top:0">É onde os agentes leem o material do cliente e gravam os trabalhos${r.raiz ? ` (em ${esc(r.raiz)})` : ""}.</p>
+        <div class="campos">${campo({ nome: "pasta", rotulo: "Pasta", tipo: "select", opcoes: ops, valor: r.pastas.find((p) => p.nome.toLowerCase().includes(cliente.nome.toLowerCase()))?.pasta || "__nova__", largo: true })}
+        ${campo({ nome: "nome", rotulo: "Nome da pasta nova (o número vem sozinho)", valor: cliente.nome, largo: true })}</div>`,
+      acoes: [
+        { texto: "Agora não", acao: () => {} },
+        { texto: "Ligar pasta", classe: "primario", enviar: true, acao: async (v) => {
+          const corpo = { cliente_id: cliente.id, ...(v.pasta === "__nova__" ? { nome: v.nome } : { pasta: v.pasta }) };
+          const m = await api("POST", "marcas/nova-pasta", corpo);
+          avisar(`Pasta ligada: ${m.pasta.split(/[\\/]/).pop()}`); depois && depois();
+        } },
+      ],
+    });
+  }).catch((e) => avisar(e.message));
+}
+
 // ── clientes ──────────────────────────────────────────────────────────────
 function editarCliente(c, depois) {
   const novo = !c.id;
@@ -554,6 +586,7 @@ function editarCliente(c, depois) {
       { texto: novo ? "Adicionar" : "Salvar", classe: "primario", enviar: true, acao: async (v) => {
         const r = novo ? await api("POST", "clientes", v) : await api("PATCH", `clientes/${c.id}`, v);
         await opcoes(true); avisar(novo ? "Cliente adicionado" : "Alterações salvas"); depois(r);
+        if (novo && r && r.id) setTimeout(() => ligarPasta(r, () => depois(r)), 300);   // já liga a pasta do Drive
       } },
     ],
   });
@@ -569,7 +602,7 @@ function editarMarca(m, depois) {
       ${campo({ nome: "notas", rotulo: "Notas", tipo: "textarea", valor: m.notas, largo: true })}
     </div>`,
     acoes: [
-      { texto: "Abrir pasta", classe: "esquerda", acao: async () => { await api("POST", `marcas/${m.id}/abrir`); return false; } },
+      { texto: "Abrir pasta", classe: "esquerda", acao: async () => { await abrirNoDrive(() => api("POST", `marcas/${m.id}/abrir`)); return false; } },
       { texto: "Cancelar", acao: () => {} },
       { texto: "Salvar", classe: "primario", enviar: true, acao: async (v) => { await api("PATCH", `marcas/${m.id}`, v); avisar("Marca atualizada"); depois(); } },
     ],
@@ -628,13 +661,14 @@ async function fichaCliente(id, recarregar) {
       <div><strong>${abertas.length}</strong><span>${abertas.length === 1 ? "tarefa aberta" : "tarefas abertas"}</span></div>
     </div>
     ${c.notas ? `<section class="bloco"><h2>Notas</h2><p style="white-space:pre-wrap;margin:0">${esc(c.notas)}</p></section>` : ""}
-    <section class="bloco"><h2>Marcas e pastas no Drive</h2>${f.marcas.length ? `<div class="pastas">${f.marcas.map((m) => `<button class="pasta" data-marca="${m.id}" title="${esc(m.pasta)}">${esc(m.nome)}</button>`).join("")}</div>` : '<p class="sub" style="margin:0">Nenhuma pasta ligada. As pastas sem cliente aparecem na coluna ao lado.</p>'}</section>
+    <section class="bloco"><div class="bloco-topo"><h2>Marcas e pastas no Drive</h2><button class="botao" id="cli-pasta">Ligar pasta</button></div>${f.marcas.length ? `<div class="pastas">${f.marcas.map((m) => `<button class="pasta" data-marca="${m.id}" title="${esc(m.pasta)}">${esc(m.nome)}</button>`).join("")}</div>` : '<p class="sub" style="margin:0">Nenhuma pasta ligada. As pastas sem cliente aparecem na coluna ao lado.</p>'}</section>
     <section class="bloco"><div class="bloco-topo"><h2>Tarefas abertas</h2><a href="#/tarefas">Ver todas</a></div>
       ${abertas.length ? `<ul class="lista">${abertas.map((t) => `<li><span>${esc(t.titulo)}</span><span class="meta">${esc(t.status)}${t.data_entrega ? `, ${dataBr(t.data_entrega)}` : ""}</span></li>`).join("")}</ul>` : '<p class="sub" style="margin:0">Nenhuma tarefa aberta.</p>'}</section>
     <section class="bloco"><div class="bloco-topo"><h2>Últimos lançamentos</h2><a href="#/financeiro/receitas">Financeiro</a></div>
       ${recentes ? `<div class="tabela-caixa" style="border:0"><table><tbody>${recentes}</tbody></table></div>` : '<p class="sub" style="margin:0">Nenhuma receita registrada.</p>'}</section>
     ${f.trabalhos.length ? `<section class="bloco"><h2>Entregas dos agentes</h2><ul class="lista">${f.trabalhos.map((t) => `<li><a href="#/agentes/${t.id}">Trabalho ${t.id}, ${esc(t.agente)}</a><span class="meta status-${t.status}">${esc(STATUS_TRAB[t.status] || t.status)}</span></li>`).join("")}</ul></section>` : ""}`;
   $("#cli-editar").addEventListener("click", () => editarCliente(c, recarregar));
+  $("#cli-pasta").addEventListener("click", () => ligarPasta(c, recarregar));
   $("#cli-receita").addEventListener("click", () => editarLancamento("receitas", {}, recarregar, { cliente_id: c.id }));
   $("#cli-tarefa").addEventListener("click", () => editarTarefa({ cliente_id: c.id }, recarregar));
   $$("#ficha [data-marca]").forEach((b) => b.addEventListener("click", () => editarMarca(f.marcas.find((m) => m.id === +b.dataset.marca), recarregar)));
@@ -957,7 +991,8 @@ async function galeriaTrabalho(t, caixa) {
     try {
       const url = await arquivoBlob(t.id, a.nome);
       if (["mp4", "webm", "mov"].includes(a.tipo)) b.outerHTML = `<video src="${url}" controls autoplay muted playsinline></video>`;
-      else { URL.revokeObjectURL(url); await api("POST", `trabalhos/${t.id}/abrir`, { nome: a.nome }); b.disabled = false; b.textContent = a.tipo.toUpperCase(); }
+      else if (a.tipo === "pdf") { window.open(url, "_blank"); b.disabled = false; b.textContent = "PDF"; }   // o navegador mostra o PDF
+      else { URL.revokeObjectURL(url); await abrirNoDrive(() => api("POST", `trabalhos/${t.id}/abrir`, { nome: a.nome })); b.disabled = false; b.textContent = a.tipo.toUpperCase(); }
     } catch (e) { avisar(e.message); b.disabled = false; b.textContent = "Tentar abrir"; }
   }));
 }
@@ -993,7 +1028,7 @@ async function abrirTrabalho(id, recarregar) {
     aoAbrir: (corpo) => { galeriaTrabalho(t, $("#galeria-trabalho")); if (pode) sel = seletorAnexos($("#aj-anexos", corpo), corpo); },
     acoes: pode ? [
       ...excluir,
-      ...(t.pasta ? [{ texto: "Abrir pasta", acao: async () => { await api("POST", `trabalhos/${t.id}/pasta`, {}); return false; } }] : []),
+      ...(t.pasta ? [{ texto: "Abrir pasta", acao: async () => { await abrirNoDrive(() => api("POST", `trabalhos/${t.id}/pasta`, {})); return false; } }] : []),
       { texto: "Pedir nova versão", acao: async (v) => {
         if (!v.ajuste.trim()) throw new Error("Escreva o que deve mudar na nova versão.");
         await api("POST", `trabalhos/${t.id}/refazer`, { ajuste: v.ajuste, anexos: exigirAnexosProntos(sel) }); avisar("Nova versão na fila"); recarregar();
@@ -1006,7 +1041,7 @@ async function abrirTrabalho(id, recarregar) {
         if (!v.resposta.trim()) throw new Error("Escreva a resposta.");
         await api("POST", `trabalhos/${t.id}/responder`, { resposta: v.resposta }); avisar("Respondido: o agente continua"); recarregar();
       } }] : [...excluir,
-      ...(t.pasta ? [{ texto: "Abrir pasta", acao: async () => { await api("POST", `trabalhos/${t.id}/pasta`, {}); return false; } }] : []),
+      ...(t.pasta ? [{ texto: "Abrir pasta", acao: async () => { await abrirNoDrive(() => api("POST", `trabalhos/${t.id}/pasta`, {})); return false; } }] : []),
       ...(t.status === "erro" ? [{ texto: "Tentar de novo", classe: "primario", acao: async () => {
         await api("POST", `trabalhos/${t.id}/tentar`, {}); avisar("De volta à fila"); recarregar(); } }] : []),
       { texto: "Fechar", acao: () => {} }],

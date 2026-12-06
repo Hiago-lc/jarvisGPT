@@ -162,8 +162,72 @@ def escritorio() -> dict:
             "projetos": [_projeto(p) for p in store.listar_projetos(12)]}
 
 
-def _abrir_pasta(caminho: str) -> None:
+def _raiz_clientes() -> Path | None:
+    from haizen.central import claude_cerebro
+    r = claude_cerebro.raiz_clientes()
+    if r and r.is_dir():
+        return r
+    base = os.environ.get("HAIZEN_RAIZ_DRIVE")
+    for c in ([Path(base) / "CLIENTES"] if base else []) + [Path("G:/Meu Drive/CLIENTES")]:
+        if c.is_dir():
+            return c
+    return None
+
+
+def _pastas_novas() -> dict:
+    """Pastas em CLIENTES que ainda não estão cadastradas (ex.: a pasta de um cliente novo)."""
+    raiz = _raiz_clientes()
+    if not raiz:
+        return {"raiz": "", "pastas": []}
+    cadastradas = {str(Path(m["pasta"]).resolve()) for m in store.marcas() if m.get("pasta")}
+    novas = [{"nome": d.name, "pasta": str(d)} for d in sorted(raiz.iterdir(), key=lambda x: x.name)
+             if d.is_dir() and str(d.resolve()) not in cadastradas and not d.name.startswith(".")]
+    return {"raiz": str(raiz), "pastas": novas}
+
+
+def _nova_pasta_de_cliente(c: dict) -> dict:
+    """Liga um cliente a uma pasta do Drive: uma que já existe (pasta) ou uma nova criada agora
+    ("NN - Nome", com o próximo número)."""
+    import re
+    cid = int(c.get("cliente_id") or 0) or None
+    cli = store.cliente_por_id(cid) if cid else None
+    pasta = str(c.get("pasta") or "").strip()
+    raiz = _raiz_clientes()
+    if not pasta:
+        if not raiz:
+            raise ValueError("não achei a pasta CLIENTES no Drive")
+        nome = str(c.get("nome") or (cli or {}).get("nome") or "").strip()
+        if not nome:
+            raise ValueError("diga o nome da pasta")
+        nums = [int(m.group(1)) for d in raiz.iterdir() if d.is_dir() and (m := re.match(r"^(\d+)\s*-", d.name))]
+        limpo = re.sub(r'[<>:"/\\|?*]', " ", nome).strip()
+        destino = raiz / f"{(max(nums) + 1) if nums else 1:02d} - {limpo}"
+        destino.mkdir(parents=False, exist_ok=True)
+        pasta = str(destino)
+    p = Path(pasta)
+    if not p.is_dir():
+        raise ValueError("essa pasta não existe no Drive")
+    if raiz and raiz.resolve() not in p.resolve().parents:
+        raise ValueError("a pasta precisa estar dentro de CLIENTES")
+    nome_marca = re.sub(r"^\d+\s*-\s*", "", p.name).strip() or p.name
+    with store.conexao() as con:
+        atual = con.execute("SELECT id FROM marcas WHERE pasta=? OR chave=?", (str(p), store.chave(nome_marca))).fetchone()
+        if atual:
+            con.execute("UPDATE marcas SET pasta=?, cliente_id=COALESCE(?, cliente_id) WHERE id=?",
+                        (str(p), cid, atual["id"]))
+            mid = atual["id"]
+        else:
+            mid = con.execute("INSERT INTO marcas(nome, chave, pasta, cliente_id) VALUES(?,?,?,?)",
+                              (nome_marca, store.chave(nome_marca), str(p), cid)).lastrowid
+    return {"ok": True, "id": mid, "nome": nome_marca, "pasta": str(p)}
+
+
+def _abrir_pasta(caminho: str) -> dict:
+    """No PC abre no Explorer/programa padrão. No servidor devolve o link do Drive para o navegador."""
+    from haizen.central import drive_link
     p = Path(caminho)
+    if drive_link.ativo():
+        return {"ok": True, "url": drive_link.link(p)}
     if not p.exists():
         raise ValueError("a pasta não existe mais neste PC")
     if sys.platform == "win32":
@@ -405,8 +469,11 @@ class _Handler(BaseHTTPRequestHandler):
             m = dados.obter("marcas", int(partes[1]))
             if m is None:
                 raise KeyError("marca não encontrada")
-            _abrir_pasta(m["pasta"])
-            return {"ok": True}
+            return _abrir_pasta(m["pasta"])
+        if partes == ["marcas", "pastas-novas"] and metodo == "GET":
+            return _pastas_novas()
+        if partes == ["marcas", "nova-pasta"] and metodo == "POST":
+            return _nova_pasta_de_cliente(self._corpo())
 
         if partes and partes[0] in dados.ENTIDADES:
             ent = partes[0]
@@ -480,14 +547,12 @@ class _Handler(BaseHTTPRequestHandler):
                 arq = (raiz / str(self._corpo().get("nome") or "")).resolve()
                 if raiz not in arq.parents or not arq.is_file():
                     raise KeyError("arquivo não encontrado")
-                _abrir_pasta(str(arq))            # abre com o programa padrão do Windows
-                return {"ok": True}
+                return _abrir_pasta(str(arq))     # PC: programa padrão; servidor: link do Drive
             if len(partes) == 2 and partes[1] == "pasta" and metodo == "POST":
                 t = store.trabalho(tid)
                 if t is None or not t.get("pasta"):
                     raise ValueError("este trabalho não tem pasta de arquivos")
-                _abrir_pasta(t["pasta"])
-                return {"ok": True}
+                return _abrir_pasta(t["pasta"])
             if len(partes) == 2 and partes[1] == "responder" and metodo == "POST":
                 t = servicos.responder(tid, str(self._corpo().get("resposta") or ""))
                 worker.iniciar()
