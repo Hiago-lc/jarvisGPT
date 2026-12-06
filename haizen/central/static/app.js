@@ -535,13 +535,21 @@ ROTAS.financeiro = async (aba) => {
 // No servidor, "abrir pasta/arquivo" volta com o link do Google Drive: abre numa aba nova. A aba é
 // aberta já no clique (senão o navegador bloqueia como pop-up) e fecha se for o PC abrindo direto.
 async function abrirNoDrive(chamada) {
-  const aba = window.open("about:blank", "_blank");
+  const aba = window.open("", "_blank");
+  const escrever = (html) => { try { aba.document.title = "Google Drive"; aba.document.body.innerHTML =
+    `<div style="font:16px system-ui;padding:40px;color:#333">${html}</div>`; } catch (_) { /* outra origem */ } };
+  if (aba) escrever("Procurando a pasta no Google Drive…");
   try {
     const r = await chamada();
-    if (r && r.url) { if (aba) aba.location = r.url; else window.open(r.url, "_blank"); }
-    else if (aba) aba.close();
+    if (r && r.url) {
+      if (aba) { escrever(`Abrindo… <a href="${esc(r.url)}">clique aqui se não abrir</a>`); aba.location.href = r.url; }
+      else window.open(r.url, "_blank");
+    } else if (aba) aba.close();
     return r;
-  } catch (e) { if (aba) aba.close(); throw e; }
+  } catch (e) {
+    if (aba) escrever(`Não consegui abrir no Google Drive.<br><br><b>${esc(e.message)}</b>`);
+    throw e;
+  }
 }
 
 function ligarPasta(cliente, depois) {

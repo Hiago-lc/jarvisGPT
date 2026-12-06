@@ -34,7 +34,7 @@ def _id(rel: str) -> tuple[str, bool] | None:
     cmd = ["rclone", "--config", _conf(), "lsjson", "--stat", "--no-modtime", "--no-mimetype",
            _remoto() + rel]
     try:
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=40, stdin=subprocess.DEVNULL)
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=25, stdin=subprocess.DEVNULL)
     except (OSError, subprocess.TimeoutExpired) as e:
         ULTIMO_ERRO["texto"] = f"rclone não rodou: {e}"
         print(f"[HAIZEN] link do Drive: {ULTIMO_ERRO['texto']}")
@@ -67,7 +67,12 @@ def link(caminho: str | Path) -> str:
         if str(p) in _CACHE:
             return _CACHE[str(p)]
     alvo = p
+    tentativas = 0
     while True:
+        tentativas += 1
+        if tentativas > 3:                    # não sobe até a raiz: se 3 níveis falham, é erro do rclone
+            raise RuntimeError("não consegui achar a pasta no Google Drive"
+                               + (f" ({ULTIMO_ERRO['texto']})" if ULTIMO_ERRO["texto"] else ""))
         rel = "" if alvo == raiz else alvo.relative_to(raiz).as_posix()
         achado = _id(rel) if rel else None
         if achado:
