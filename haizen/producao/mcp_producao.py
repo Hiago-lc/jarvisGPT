@@ -142,6 +142,38 @@ def ver_site(url: str, saida: str = "", largura: int = 1440, altura: int = 2200)
 
 
 @mcp.tool()
+def remotion_projeto(nome: str) -> str:
+    """Cria (ou reabre) um projeto Remotion para motion graphics deste trabalho, fora do Drive, já com tudo
+    instalado. Escreva as cenas em <projeto>/src (Root.tsx registra as <Composition>, 1080x1920 para
+    Reels/Stories, 1080x1350 feed, 30 fps). Use as skills remotion-* para o código. Fotos/logos/clipes
+    do cliente: copie para <projeto>/public e use staticFile(). NÃO abra o Remotion Studio (não há tela):
+    confira com `remotion_quadro` e exporte com `remotion_render`."""
+    from haizen.producao import remotion
+    p = remotion.criar_projeto(f"{Path(os.environ.get('HAIZEN_TRABALHO_PASTA', 'trabalho')).name}-{nome}")
+    return f"Projeto: {p}\nCódigo em {p / 'src'}; arquivos do cliente em {p / 'public'}."
+
+
+@mcp.tool()
+def remotion_quadro(projeto: str, composicao: str, segundo: float, saida: str, fps: int = 30) -> str:
+    """Um quadro PNG da composição no segundo pedido, para conferir (abra com Read) antes de exportar."""
+    from haizen.producao import remotion
+    alvo = remotion.quadro(remotion.projeto(projeto), composicao, int(segundo * fps), _dentro(saida))
+    return f"OK {alvo}"
+
+
+@mcp.tool()
+def remotion_render(projeto: str, composicao: str, saida: str) -> str:
+    """Exporta a composição em MP4 para a pasta do trabalho (ex.: "fontes/motion.mp4" ou o nome final).
+    Depois dá para usar `mixar` (narração/música) e `legendar` nele, como em qualquer vídeo."""
+    from haizen.producao import remotion
+    try:
+        alvo = remotion.render(remotion.projeto(projeto), composicao, _dentro(saida))
+    except RuntimeError as e:
+        return f"ERRO: {e}"
+    return f"OK {alvo}"
+
+
+@mcp.tool()
 def baixar_video(url: str, pasta: str = "fontes/videos", perfil: str = "") -> str:
     """Baixa o vídeo (ou as fotos) de um link do pedido: Instagram (reel, post, carrossel), YouTube,
     TikTok e outros. Instagram vai pela API da Meta da agência: acha posts das contas ligadas e, com

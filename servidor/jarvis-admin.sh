@@ -52,6 +52,11 @@ case "$comando" in
     grep -q '^NODE_PATH=' "$ENVF" || echo "NODE_PATH=/var/lib/jarvis/.npm-global/lib/node_modules" >> "$ENVF"
     grep -q 'npm-global/bin' "$ENVF" || sed -i 's#^PATH=#PATH=/var/lib/jarvis/.npm-global/bin:#' "$ENVF"
     comoJarvis "$APP/.venv/bin/python" -c "from haizen import skills; print(skills.instalar()['mensagem'])"
+    echo "Preparando o Remotion (motion graphics), uma vez só..."
+    sudo -u jarvis -H bash -c 'set -e; mkdir -p ~/remotion; cd ~/remotion
+      [ -f base/package.json ] || npx --yes create-video@latest --yes --blank --no-tailwind base >/dev/null
+      cd base && npm install --silent >/dev/null && npx remotion browser ensure >/dev/null 2>&1 || true' \
+      && echo "Remotion pronto." || echo "AVISO: o Remotion não instalou; os vídeos seguem pelo animar."
     systemctl restart jarvis.service; echo "Skills prontas. Veja na central: Skills."
     ;;
   drive)

@@ -416,7 +416,11 @@ def executar_producao(prompt: str, pasta: Path, leitura: list[Path], *, modelo: 
             *_retomar_args(sessao), *(["--session-id", nova_sessao] if nova_sessao and not sessao else []),
             "--mcp-config", str(_config_mcp_producao(pasta))]
     from haizen import skills as _skills
+    from haizen.producao import remotion as _remotion
     extras = [_skills.pasta_skills()] if _skills.instaladas() else []
+    if _remotion.pronto():
+        _remotion.trabalhos().mkdir(parents=True, exist_ok=True)
+        extras.append(_remotion.trabalhos())       # o agente escreve o código do vídeo lá (fora do Drive)
     for d in [*leitura, RECEITAS, *extras]:
         args += ["--add-dir", str(d)]
     args += ["--allowedTools", ",".join(PERMISSOES)]
@@ -1012,6 +1016,11 @@ def instrucoes_da_pasta(pasta: Path, marca: Path | None, projeto: Path | None, a
         "vez, cortando na pontuação, e sem títulos competindo no mesmo lugar.",
         "- Transições: suaves e de 0,4 a 0,8 s (fade, deslize, zoom leve, máscara). Nada de cortes em flash, "
         "blocos de cor tapando a tela ou efeitos glitch, salvo se o pedido pedir.",
+        "- Motion graphics (tipografia cinética, logo animado, produto girando, telas de app, números e gráficos, "
+        "transições elaboradas): se as skills remotion-* estiverem disponíveis, faça em Remotion: `remotion_projeto`, "
+        "carregue `remotion-best-practices` e siga, confira quadros com `remotion_quadro`, exporte com "
+        "`remotion_render`, e depois `mixar`/`legendar` como sempre. Vídeo de clipes/fotos do cliente com títulos "
+        "simples continua no `animar`/`video`.",
         "- Ritmo das cenas: cada cena dura no mínimo 2,5 s (o gancho pode ter cortes de 1,5 s). Troque de cena "
         "no FIM de uma frase da narração, nunca no meio; a legenda é independente das cenas e nunca dita os "
         "cortes. Uma ideia por cena: a imagem combina com o que a voz está dizendo naquele trecho. Monte a "

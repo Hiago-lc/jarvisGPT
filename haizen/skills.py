@@ -17,8 +17,14 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-REPO_ZIP = "https://codeload.github.com/anthropics/skills/zip/refs/heads/main"
-REPO_GIT = "https://github.com/anthropics/skills.git"
+# de onde vem cada conjunto de skills: (zip do GitHub, git)
+FONTES = {
+    "anthropic": ("https://codeload.github.com/anthropics/skills/zip/refs/heads/main",
+                  "https://github.com/anthropics/skills.git"),
+    "remotion": ("https://codeload.github.com/remotion-dev/skills/zip/refs/heads/main",
+                 "https://github.com/remotion-dev/skills.git"),
+}
+REPO_ZIP, REPO_GIT = FONTES["anthropic"]
 
 # nome → (para que serve, em português, agentes que usam por padrão)
 CATALOGO: dict[str, dict] = {
@@ -52,6 +58,28 @@ CATALOGO: dict[str, dict] = {
     "skill-creator": {"descricao": "Ensina a criar skills novas (para as skills da HAIZEN).",
                       "uso": "quando o pedido for criar ou melhorar uma skill",
                       "agentes": ["gerente"]},
+    # Remotion (oficiais): motion graphics em React, renderizado em MP4. Grátis para empresas de até 3 pessoas.
+    "remotion-best-practices": {"fonte": "remotion", "descricao": "Remotion: porta de entrada (indica a skill certa para cada parte).",
+                                "uso": "SEMPRE que for fazer motion graphics com Remotion, antes das outras remotion-*",
+                                "agentes": ["video"]},
+    "remotion-markup": {"fonte": "remotion", "descricao": "Remotion: animação, tipografia cinética, efeitos e cenas.",
+                        "uso": "ao escrever as cenas e animações do vídeo em Remotion",
+                        "agentes": ["video"]},
+    "remotion-create": {"fonte": "remotion", "descricao": "Remotion: estrutura do projeto e das composições.",
+                        "uso": "ao montar a composição (use o projeto de `remotion_projeto`, não crie outro)",
+                        "agentes": ["video"]},
+    "remotion-elements": {"fonte": "remotion", "descricao": "Remotion: componentes prontos (títulos, fundos, gráficos, legendas).",
+                          "uso": "para títulos, fundos, gráficos e estilos de legenda prontos",
+                          "agentes": ["video"]},
+    "remotion-captions": {"fonte": "remotion", "descricao": "Remotion: legendas animadas.",
+                          "uso": "para legenda animada dentro do vídeo em Remotion",
+                          "agentes": ["video"]},
+    "remotion-multimedia": {"fonte": "remotion", "descricao": "Remotion: vídeo e áudio dentro da composição.",
+                            "uso": "para usar clipes e áudio do cliente dentro do Remotion",
+                            "agentes": ["video"]},
+    "remotion-render": {"fonte": "remotion", "descricao": "Remotion: exportar o vídeo (MP4) ou quadros.",
+                        "uso": "para conferir quadros e exportar (prefira a ferramenta `remotion_render`)",
+                        "agentes": ["video"]},
 }
 
 _TRAVA = threading.Lock()
@@ -117,15 +145,18 @@ def estado() -> dict:
     for n in todas:
         info = CATALOGO.get(n, {})
         lista.append({"nome": n, "descricao": info.get("descricao") or _descricao(pasta_skills() / n / "SKILL.md"),
-                      "instalada": n in inst, "da_anthropic": n in CATALOGO})
+                      "instalada": n in inst, "fonte": info.get("fonte", "anthropic") if info else "local"})
     return {"pasta": str(pasta_skills()), "skills": lista, "agentes": config(), **_ESTADO}
 
 
-def _baixar_repo(destino: Path) -> Path:
-    """O repositório de skills da Anthropic: pelo zip do GitHub ou, se não der, pelo git."""
+def _baixar_repo(destino: Path, fonte: str = "anthropic") -> Path:
+    """O repositório de skills: pelo zip do GitHub ou, se não der, pelo git."""
+    zip_url, git_url = FONTES[fonte]
+    destino = destino / fonte
+    destino.mkdir(parents=True, exist_ok=True)
     arq = destino / "skills.zip"
     try:
-        req = urllib.request.Request(REPO_ZIP, headers={"User-Agent": "JarvisHAIZEN"})
+        req = urllib.request.Request(zip_url, headers={"User-Agent": "JarvisHAIZEN"})
         with urllib.request.urlopen(req, timeout=180) as r, open(arq, "wb") as f:
             shutil.copyfileobj(r, f)
         with zipfile.ZipFile(arq) as z:
@@ -133,10 +164,10 @@ def _baixar_repo(destino: Path) -> Path:
         raiz = next(d for d in (destino / "zip").iterdir() if d.is_dir())
     except Exception:  # noqa: BLE001
         raiz = destino / "git"
-        r = subprocess.run(["git", "clone", "-q", "--depth", "1", REPO_GIT, str(raiz)],
+        r = subprocess.run(["git", "clone", "-q", "--depth", "1", git_url, str(raiz)],
                            capture_output=True, text=True, timeout=300, stdin=subprocess.DEVNULL)
         if r.returncode != 0:
-            raise RuntimeError(f"não consegui baixar as skills ({(r.stderr or '').strip()[:200]})")
+            raise RuntimeError(f"não consegui baixar as skills de {fonte} ({(r.stderr or '').strip()[:200]})")
     return raiz / "skills" if (raiz / "skills").is_dir() else raiz
 
 
@@ -145,14 +176,16 @@ def instalar(nomes: list[str] | None = None) -> dict:
     para ~/.claude/skills. Atualiza as que já existem."""
     nomes = [n for n in (nomes or list(CATALOGO)) if n in CATALOGO]
     with _TRAVA:
-        _ESTADO.update(instalando=True, mensagem="Baixando as skills da Anthropic…")
+        _ESTADO.update(instalando=True, mensagem="Baixando as skills (Anthropic e Remotion)…")
     try:
         with tempfile.TemporaryDirectory() as tmp:
-            origem = _baixar_repo(Path(tmp))
+            origens = {f: _baixar_repo(Path(tmp), f)
+                       for f in dict.fromkeys(CATALOGO[n].get("fonte", "anthropic") for n in nomes)}
             destino = pasta_skills()
             destino.mkdir(parents=True, exist_ok=True)
             feitas, faltam = [], []
             for n in nomes:
+                origem = origens[CATALOGO[n].get("fonte", "anthropic")]
                 src = next((p for p in (origem / n, origem / "document-skills" / n) if (p / "SKILL.md").is_file()), None)
                 if not src:
                     faltam.append(n)
