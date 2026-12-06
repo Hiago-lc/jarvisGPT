@@ -264,7 +264,7 @@ class ProducaoTests(unittest.TestCase):
             executor.executar(t)
             servicos.apos_entrega(t)
 
-    def test_files_go_to_the_client_review_folder_and_flow_to_next_step(self):
+    def test_files_go_to_the_project_folder_in_the_client_folder_and_flow_to_next_step(self):
         from haizen import servicos, store
         r = servicos.criar_projeto("Criativos e reels da oferta de novembro", "Loja Teste")
         self.assertEqual(r["projeto"]["marca_pasta"], str(self.cliente_dir))
@@ -272,7 +272,9 @@ class ProducaoTests(unittest.TestCase):
         etapas = {t["titulo"]: t for t in store.trabalhos_do_projeto(r["projeto"]["id"])}
         criativos = etapas["Criativos da oferta"]
         pasta = Path(criativos["pasta"])
-        self.assertEqual(pasta.parent.parent, self.cliente_dir / "JARVIS - para revisar")
+        self.assertEqual(pasta.parent.parent, self.cliente_dir)                 # sem "JARVIS - para revisar"
+        self.assertEqual(pasta.parent, Path(store.projeto(r["projeto"]["id"])["pasta_destino"]))
+        self.assertRegex(pasta.parent.name, r"^\d+ - Criativos e reels")
         self.assertTrue(pasta.name.startswith("01 - Criativos da oferta"))
         self.assertTrue((pasta / "01 - Feed 1080x1350.png").is_file())
         self.assertTrue((pasta / "RELATORIO.md").is_file())
@@ -289,6 +291,31 @@ class ProducaoTests(unittest.TestCase):
         self.assertIn(pasta.parent, self.chamadas[1]["leitura"])          # a pasta do projeto
         video = store.trabalho(etapas["Reels da oferta"]["id"])
         self.assertTrue((Path(video["pasta"]) / "Reels.mp4").is_file())
+
+    def test_project_folder_name_chosen_at_launch_and_can_be_moved(self):
+        from haizen import servicos, store
+        (self.cliente_dir / "79 - Antigo").mkdir()
+        r = servicos.criar_projeto("Criativos e reels da oferta de novembro", "Loja Teste",
+                                   pasta_projeto="80 - Campanha Novembro")
+        self.assertEqual(r["projeto"]["pasta_destino"], str(self.cliente_dir / "80 - Campanha Novembro"))
+        self._rodar()
+        criativos = {t["titulo"]: t for t in store.trabalhos_do_projeto(r["projeto"]["id"])}["Criativos da oferta"]
+        self.assertEqual(Path(criativos["pasta"]).parent, self.cliente_dir / "80 - Campanha Novembro")
+        novo = servicos.mudar_pasta_projeto(r["projeto"]["id"], nome="Oferta de Novembro")
+        destino = self.cliente_dir / "81 - Oferta de Novembro"
+        self.assertEqual(novo["pasta_destino"], str(destino))
+        self.assertFalse((self.cliente_dir / "80 - Campanha Novembro").exists())
+        movido = Path(store.trabalho(criativos["id"])["pasta"])
+        self.assertEqual(movido.parent, destino)
+        self.assertTrue((movido / "01 - Feed 1080x1350.png").is_file())
+
+    def test_standalone_job_goes_to_numbered_client_folder(self):
+        from haizen import executor, store
+        (self.cliente_dir / "12 - Algo").mkdir()
+        t = store.criar_trabalho("criativos", "Post de Natal da Loja Teste", "claude", None, titulo="Post de Natal")
+        with patch.object(store, "pasta_da_marca", return_value=str(self.cliente_dir)):
+            pasta, _, _ = executor.pastas_do_trabalho(t)
+        self.assertEqual(pasta, self.cliente_dir / "13 - Post de Natal")
 
     def test_redo_gets_a_new_folder_version(self):
         from haizen import servicos, store

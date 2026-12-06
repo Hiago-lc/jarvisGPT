@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 import re
 import time
 
@@ -65,7 +66,7 @@ def _equipe() -> list[agentes.Agente]:
 
 
 def criar_projeto(pedido: str, cliente: str = "", titulo: str = "", marca: str = "",
-                  anexos: list | None = None) -> dict:
+                  anexos: list | None = None, pasta_projeto: str = "") -> dict:
     """Abre o projeto e põe o gerente para montar o plano (a primeira etapa)."""
     pedido = (pedido or "").strip()
     if not pedido:
@@ -78,6 +79,15 @@ def criar_projeto(pedido: str, cliente: str = "", titulo: str = "", marca: str =
         aviso += ("Não sei qual pasta de cliente usar: os arquivos vão para Documentos\\HAIZEN\\entregas. "
                   "Escolha a marca no projeto para os agentes usarem o material do cliente. ")
     proj = store.criar_projeto(titulo, pedido, cli["id"] if cli else None, pasta, ids)
+    if pasta:
+        # A pasta do projeto na pasta do cliente: o nome que você deu ("80 - Campanha de Natal") ou
+        # o número seguinte + o título.
+        destino = executor.pasta_do_projeto(proj, pasta_projeto.strip())
+        if destino:
+            destino.mkdir(parents=True, exist_ok=True)
+            with store.conexao() as con:
+                con.execute("UPDATE projetos SET pasta_destino=? WHERE id=?", (str(destino), proj["id"]))
+            proj = store.projeto(proj["id"])
     equipe = "\n".join(f"- {a.nome}: {a.titulo}. {a.descricao}" for a in _equipe())
     try:
         gerente = agentes.carregar("gerente")
@@ -395,6 +405,45 @@ def resumo() -> str:
 
 
 ABERTAS = ("na_fila", "esperando", "aguardando_resposta", "erro")
+
+
+def mudar_pasta_projeto(pid: int, marca: str = "", nome: str = "") -> dict:
+    """Muda a pasta onde o projeto grava: outra pasta de cliente e/ou outro nome. Se a pasta antiga já
+    tem arquivos, ela é movida (com tudo dentro) e as etapas passam a apontar para o lugar novo."""
+    import shutil
+    proj = store.projeto(pid)
+    if proj is None:
+        raise KeyError("projeto não encontrado")
+    base = proj.get("marca_pasta") or ""
+    if marca:
+        base = store.pasta_da_marca(proj.get("cliente_id"), marca, marca)
+        if not base:
+            raise ValueError(f"não achei a pasta do cliente \"{marca}\"")
+    if not base or not Path(base).is_dir():
+        raise ValueError("escolha a pasta do cliente")
+    atual = Path(proj["pasta_destino"]) if proj.get("pasta_destino") else None
+    nome = (nome or "").strip() or (atual.name if atual else proj["titulo"])
+    novo = executor.pasta_do_projeto({**proj, "pasta_destino": "", "marca_pasta": base}, nome)
+    if atual and novo and atual.resolve() == novo.resolve():
+        return proj
+    if novo.exists() and any(novo.iterdir()):
+        raise ValueError(f"já existe uma pasta com arquivos em {novo}")
+    if atual and atual.is_dir():
+        novo.parent.mkdir(parents=True, exist_ok=True)
+        if novo.exists():
+            novo.rmdir()
+        shutil.move(str(atual), str(novo))
+        with store.conexao() as con:
+            for t in store.trabalhos_do_projeto(pid):
+                if t.get("pasta") and (Path(t["pasta"]) == atual or atual in Path(t["pasta"]).parents):
+                    con.execute("UPDATE trabalhos SET pasta=? WHERE id=?",
+                                (str(novo / Path(t["pasta"]).relative_to(atual)), t["id"]))
+    else:
+        novo.mkdir(parents=True, exist_ok=True)
+    with store.conexao() as con:
+        con.execute("UPDATE projetos SET pasta_destino=?, marca_pasta=?, atualizado_em=? WHERE id=?",
+                    (str(novo), base, time.time(), pid))
+    return store.projeto(pid)
 
 
 def complementar_projeto(pid: int, informacao: str = "", anexos: list | None = None, marca: str = "") -> dict:

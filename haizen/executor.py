@@ -485,24 +485,68 @@ def pasta_cliente_citada(texto: str) -> Path | None:
     return max(melhores)[1] if melhores else None
 
 
+def proxima_pasta(cliente: Path, nome: str) -> Path:
+    """'NN - nome' com o número seguinte às pastas numeradas do cliente."""
+    try:
+        nums = [int(m.group(1)) for d in cliente.iterdir() if d.is_dir() and (m := re.match(r"^(\d+)\s*-", d.name))]
+    except OSError:
+        nums = []
+    return cliente / _nome_seguro(f"{(max(nums) + 1) if nums else 1:02d} - {nome}")
+
+
+def pasta_do_projeto(proj: dict, nome: str = "") -> Path | None:
+    """A pasta do projeto dentro da pasta do cliente: a escolhida por você ou 'NN - título'."""
+    if proj.get("pasta_destino"):
+        return Path(proj["pasta_destino"])
+    marca = Path(proj["marca_pasta"]) if proj.get("marca_pasta") and Path(proj["marca_pasta"]).is_dir() else None
+    if not marca:
+        return None
+    if nome:
+        alvo = marca / _nome_seguro(nome) if re.match(r"^\d+\s*-", nome.strip()) else proxima_pasta(marca, nome)
+    else:
+        alvo = proxima_pasta(marca, proj.get("titulo") or "Projeto")
+    return alvo
+
+
 def pastas_do_trabalho(t: dict) -> tuple[Path, Path | None, Path | None]:
     """(onde gravar, pasta da marca para ler, pasta do projeto).
 
-    Com a pasta do cliente: CLIENTES\\<cliente>\\JARVIS - para revisar\\<projeto>\\<etapa>.
-    Sem ela: Documentos\\HAIZEN\\entregas\\<trabalho>."""
+    Projeto: CLIENTES\\<cliente>\\<NN - projeto>\\<etapa> (a pasta do projeto é a que você escolheu ao
+    lançar; dá para mudar no Escritório). Trabalho avulso: CLIENTES\\<cliente>\\<NN - título>.
+    Projetos antigos continuam em "JARVIS - para revisar". Sem cliente: Documentos\\HAIZEN\\entregas."""
     proj = store.projeto(t["projeto_id"]) if t.get("projeto_id") else None
     marca = (proj or {}).get("marca_pasta") if proj else store.pasta_da_marca(t.get("cliente_id"), t.get("pedido", ""))
     marca_p = Path(marca) if marca and Path(marca).is_dir() else None
     if not marca_p and not proj:
         marca_p = pasta_cliente_citada(t.get("pedido", ""))     # pasta nova, ainda sem cadastro
-    base = (marca_p / "JARVIS - para revisar") if marca_p else store.pasta_entregas()
     if proj:
-        raiz = base / _nome_seguro(f"{proj['id']:03d} - {proj['titulo']}")
+        antiga = (marca_p / "JARVIS - para revisar" / _nome_seguro(f"{proj['id']:03d} - {proj['titulo']}")) if marca_p else None
+        if proj.get("pasta_destino"):
+            raiz = Path(proj["pasta_destino"])
+        elif antiga and antiga.is_dir():
+            raiz = antiga                                         # projeto de antes da mudança
+        elif marca_p:
+            raiz = pasta_do_projeto(proj)
+            with store.conexao() as con:
+                con.execute("UPDATE projetos SET pasta_destino=? WHERE id=?", (str(raiz), proj["id"]))
+        else:
+            raiz = store.pasta_entregas() / _nome_seguro(f"{proj['id']:03d} - {proj['titulo']}")
+        pai = raiz
         nome = _nome_seguro(f"{t.get('etapa') or 0:02d} - {t.get('titulo') or t['agente']}")
     else:
         raiz = None
-        nome = _nome_seguro(f"{t['id']:04d} - {t.get('titulo') or t['agente']}")
-    pai = raiz or base
+        anterior = Path(t.get("pasta") or "")
+        original = store.trabalho(t["revisao_de"]) if t.get("revisao_de") else None
+        if t.get("pasta") and anterior.is_dir() and (anterior / ".trabalho").is_file() and \
+                (anterior / ".trabalho").read_text(encoding="utf-8").strip() == str(t["id"]):
+            return anterior, marca_p, None                        # já tem pasta (continuação)
+        if original and original.get("pasta") and Path(original["pasta"]).parent.is_dir():
+            pai, nome = Path(original["pasta"]).parent, re.sub(r" v\d+$", "", Path(original["pasta"]).name)
+        elif marca_p:
+            alvo = proxima_pasta(marca_p, t.get("titulo") or t["agente"])
+            pai, nome = alvo.parent, alvo.name
+        else:
+            pai, nome = store.pasta_entregas(), _nome_seguro(f"{t['id']:04d} - {t.get('titulo') or t['agente']}")
     pasta = pai / nome
     # Uma nova versão (refazer) não mistura arquivos com a anterior: v2, v3...
     n = 2
@@ -707,6 +751,10 @@ def entregar_no_cliente(t: dict) -> Path | None:
     pedido = t.get("pedido", "") or ""
     if not origem.is_dir():
         return None
+    raiz_cli = _raiz_clientes()
+    if raiz_cli and raiz_cli in origem.parents and not any(
+            p_.name.lower().startswith("jarvis - para revisar") for p_ in origem.parents):
+        return None                                   # já está na pasta do cliente
     citada = pasta_cliente_citada(pedido)
     pediu = re.search(r"(grav|salv|coloc|guard|entreg|cop|mand|sub)\w*\b[^.\n]{0,60}\bpasta", pedido, re.I)
     if not pediu:
@@ -857,9 +905,8 @@ def instrucoes_da_pasta(pasta: Path, marca: Path | None, projeto: Path | None, a
         "",
         "## Onde",
         f"- Grave tudo nesta pasta: `{pasta.as_posix()}`.",
-        "- Se o pedido mandar gravar/salvar na pasta do cliente: grave os finais AQUI mesmo. Quando o dono aprovar, "
-        "o Jarvis copia os finais (sem fontes/) para uma pasta numerada do cliente. Não tente gravar lá e não "
-        "trate isso como pendência; no relatório, diga que a cópia acontece na aprovação.",
+        "- Esta pasta já é a pasta do trabalho dentro da pasta do cliente (ou das entregas): os finais ficam aqui, "
+        "rascunhos e arquivos de apoio em `fontes/`. Não grave em nenhum outro lugar.",
     ]
     if marca:
         linhas += [f"- Material do cliente (só leitura; nunca altere, mova ou apague nada lá fora desta pasta): "

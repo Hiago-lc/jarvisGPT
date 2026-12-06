@@ -403,7 +403,7 @@ class _Handler(BaseHTTPRequestHandler):
         if partes == ["escritorio"] and metodo == "GET":
             return escritorio()
         if partes and partes[0] == "projetos":
-            return self._projetos(metodo, partes[1:])
+            return self._projetos(metodo, partes[1:], q)
         if partes and partes[0] == "jarvis":
             return self._jarvis(metodo, partes[1:], q)
         if partes and partes[0] == "sistema":
@@ -570,15 +570,32 @@ class _Handler(BaseHTTPRequestHandler):
                 return _trabalho(novo)
         return _NAO_ACHOU
 
-    def _projetos(self, metodo, partes):
+    def _projetos(self, metodo, partes, q=None):
+        q = q or {}
         if not partes and metodo == "GET":
             return [_projeto(p) for p in store.listar_projetos(30)]
         if not partes and metodo == "POST":
             c = self._corpo()
             r = servicos.criar_projeto(c.get("pedido", ""), c.get("cliente", ""), c.get("titulo", ""), c.get("marca", ""),
-                                       c.get("anexos") or [])
+                                       c.get("anexos") or [], str(c.get("pasta_projeto") or ""))
             worker.iniciar()
             return {"projeto": _projeto(r["projeto"]), "aviso": r["aviso"]}
+        if partes == ["proxima-pasta"] and metodo == "GET":
+            from haizen import executor
+            marca = store.pasta_da_marca(None, "", str(q.get("marca") or "")) if q.get("marca") else ""
+            if not marca:
+                return {"numero": None}
+            prox = executor.proxima_pasta(Path(marca), "x")
+            return {"numero": prox.name.split(" - ")[0], "cliente": str(marca)}
+        if len(partes) == 2 and partes[1] == "pasta" and metodo == "POST":
+            c = self._corpo()
+            if c.get("abrir"):
+                proj = store.projeto(int(partes[0]))
+                if not proj or not proj.get("pasta_destino"):
+                    raise ValueError("este projeto ainda não tem pasta")
+                return _abrir_pasta(proj["pasta_destino"])
+            return _projeto(servicos.mudar_pasta_projeto(int(partes[0]), str(c.get("marca") or ""),
+                                                         str(c.get("nome") or "")))
         if len(partes) == 1:
             pid = int(partes[0])
             proj = store.projeto(pid)

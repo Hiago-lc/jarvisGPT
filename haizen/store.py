@@ -246,7 +246,8 @@ _COLUNAS_NOVAS = {
     "trafego_acoes": {"detalhes": "TEXT NOT NULL DEFAULT '{}'",           # especificação da mudança
                       "ativar": "INTEGER NOT NULL DEFAULT 0"},            # criar já ativo (você escolhe)
     "projetos": {"marca_pasta": "TEXT NOT NULL DEFAULT ''",
-                 "anexos": "TEXT NOT NULL DEFAULT '[]'"},       # arquivos que você enviou
+                 "anexos": "TEXT NOT NULL DEFAULT '[]'",        # arquivos que você enviou
+                 "pasta_destino": "TEXT NOT NULL DEFAULT ''"},  # a pasta do projeto na pasta do cliente
 }
 
 
@@ -471,15 +472,16 @@ def gravar_entrega(tid: int, conteudo: str) -> Path:
 
 # ── projetos ───────────────────────────────────────────────────────────────
 def criar_projeto(titulo: str, pedido: str, cliente_id: int | None = None, marca_pasta: str = "",
-                  anexos: list | None = None) -> dict:
+                  anexos: list | None = None, pasta_destino: str = "") -> dict:
     if not (pedido or "").strip():
         raise ValueError("o projeto precisa de um pedido")
     agora = time.time()
     with conexao() as con:
         cur = con.execute("INSERT INTO projetos(titulo, pedido, cliente_id, criado_em, atualizado_em, marca_pasta,"
-                          " anexos) VALUES(?,?,?,?,?,?,?)",
+                          " anexos, pasta_destino) VALUES(?,?,?,?,?,?,?,?)",
                           ((titulo or pedido).strip()[:120], pedido.strip(), cliente_id, agora, agora,
-                           (marca_pasta or "").strip(), json.dumps([str(a) for a in (anexos or [])])))
+                           (marca_pasta or "").strip(), json.dumps([str(a) for a in (anexos or [])]),
+                           (pasta_destino or "").strip()))
         return dict(con.execute("SELECT * FROM projetos WHERE id=?", (cur.lastrowid,)).fetchone())
 
 

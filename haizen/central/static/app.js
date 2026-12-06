@@ -1450,6 +1450,8 @@ function cartaoProjeto(p, cores) {
   return `<article class="projeto sit-${p.situacao}">
     <div class="projeto-topo"><div><h3>${esc(p.titulo)}</h3><p class="sub">${esc(p.cliente_nome || "Sem cliente")} · <span class="sit">${esc(SITUACAO_PROJ[p.situacao] || p.situacao)}</span></p></div>
       <button class="botao-icone" data-apagar-proj="${p.id}" title="Excluir projeto" aria-label="Excluir projeto ${esc(p.titulo)}">✕</button></div>
+    <div class="projeto-pasta"><span class="sub" title="${esc(p.pasta_destino || "")}">📁 ${esc(p.pasta_destino ? p.pasta_destino.split(/[\\/]/).slice(-2).join(" / ") : "sem pasta definida")}</span>
+      <span>${p.pasta_destino ? `<button class="link-botao" data-abrir-proj="${p.id}">Abrir</button> · ` : ""}<button class="link-botao" data-pasta-proj="${p.id}">Mudar pasta</button></span></div>
     <div class="progresso" role="progressbar" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${feitas}"><span style="width:${total ? (feitas / total) * 100 : 4}%"></span></div>
     <ol class="etapas">${etapas.map((e) => `<li><button class="etapa st-${e.status}" data-trab="${e.id}" style="--cor:${esc(cores[e.agente] || "#5E6E72")}" title="${esc(STATUS_TRAB[e.status] || e.status)}">
       <span class="etapa-ponto"></span>${esc(e.titulo || e.agente)}${e.aprovacao && e.status !== "aprovado" ? ' <span class="etapa-aprova" title="Precisa da sua aprovação">✓?</span>' : ""}</button></li>`).join("")}</ol>
@@ -1467,11 +1469,22 @@ function novoProjeto(recarregar) {
     corpo: `<p class="sub" style="margin-top:0">Descreva o que o cliente precisa. O gerente monta o plano, distribui as etapas para a equipe e te chama para aprovar nos pontos importantes.</p>
       <div class="campos">
         ${campo({ nome: "cliente", rotulo: "Cliente", tipo: "select", opcoes: [["", "Sem cliente"], ...OPCOES.clientes.map((c) => [c.nome, c.nome])], largo: true })}
-        <label class="largo">Pasta do cliente (onde estão logos e fotos, e onde os arquivos serão salvos)<select name="marca" id="np-marca"><option value="">Automático (pela marca citada ou pelo cliente)</option></select></label>
+        <label class="largo">Pasta do cliente (onde estão logos e fotos, e onde o projeto será salvo)<select name="marca" id="np-marca"><option value="">Automático (pela marca citada ou pelo cliente)</option></select></label>
+        <label class="largo">Nome da pasta do projeto, dentro da pasta do cliente<input name="pasta_projeto" id="np-pasta" placeholder="Ex.: 80 - Campanha de Natal (vazio: número seguinte + título)"></label>
         ${campo({ nome: "pedido", rotulo: "O que o projeto precisa", tipo: "textarea", largo: true, obrig: true })}
         <div class="largo"><span class="rotulo-anexos">Fotos, vídeos, logos ou referências (opcional; vão para a pasta do projeto)</span><div id="np-anexos" class="anexos-caixa"></div></div>
       </div>`,
-    aoAbrir: (corpo) => { sel = seletorAnexos($("#np-anexos", corpo), corpo); },
+    aoAbrir: (corpo) => {
+      sel = seletorAnexos($("#np-anexos", corpo), corpo);
+      $("#np-marca", corpo).addEventListener("change", async (e) => {
+        const campoPasta = $("#np-pasta", corpo);
+        if (!e.target.value) return;
+        try {
+          const r = await api("GET", `projetos/proxima-pasta?marca=${encodeURIComponent(e.target.value)}`);
+          if (r.numero && (!campoPasta.value || /^\d+ - $/.test(campoPasta.value))) campoPasta.value = `${r.numero} - `;
+        } catch (_) { /* sem sugestão */ }
+      });
+    },
     acoes: [
       { texto: "Cancelar", acao: () => {} },
       { texto: "Começar projeto", classe: "primario", enviar: true, acao: async (v) => {
@@ -1483,6 +1496,26 @@ function novoProjeto(recarregar) {
       } },
     ],
   });
+}
+
+function mudarPastaProjeto(p, recarregar) {
+  const atual = p.pasta_destino ? p.pasta_destino.split(/[\\/]/).pop() : "";
+  api("GET", "marcas").then((ms) => {
+    const ops = [["", "A mesma pasta de cliente"], ...ms.filter((m) => m.pasta).map((m) => [m.nome, `${m.nome}${m.cliente_nome ? ` (${m.cliente_nome})` : ""}`])];
+    dialogo({
+      titulo: `Pasta do projeto: ${p.titulo}`,
+      corpo: `<p class="sub" style="margin-top:0">Onde as etapas deste projeto gravam os arquivos. Se a pasta atual já tem arquivos, ela é movida com tudo dentro.</p>
+        <div class="campos">${campo({ nome: "marca", rotulo: "Pasta do cliente", tipo: "select", opcoes: ops, largo: true })}
+        ${campo({ nome: "nome", rotulo: "Nome da pasta do projeto", valor: atual, largo: true, ajuda: "Ex.: 80 - Campanha de Natal. Sem número, o Jarvis põe o próximo." })}</div>`,
+      acoes: [
+        { texto: "Cancelar", acao: () => {} },
+        { texto: "Salvar", classe: "primario", enviar: true, acao: async (v) => {
+          const r = await api("POST", `projetos/${p.id}/pasta`, v);
+          avisar(`Projeto agora grava em ${r.pasta_destino.split(/[\\/]/).slice(-2).join(" / ")}`); recarregar();
+        } },
+      ],
+    });
+  }).catch((e) => avisar(e.message));
 }
 
 function fichaAgente(a, recarregar) {
@@ -2775,6 +2808,9 @@ ROTAS.escritorio = async () => {
       : '<p class="vazio">Nenhum projeto ainda. Clique em Novo projeto, ou diga ao Jarvis: "abre um projeto para a Padaria Sol: site e campanha de lançamento".</p>';
     $$("[data-agente]").forEach((b) => b.addEventListener("click", () => fichaAgente(dados.agentes.find((a) => a.nome === b.dataset.agente), desenhar)));
     $$("#projetos [data-trab]").forEach((b) => b.addEventListener("click", () => abrirTrabalho(+b.dataset.trab, desenhar)));
+    $$("[data-abrir-proj]").forEach((b) => b.addEventListener("click", () =>
+      abrirNoDrive(() => api("POST", `projetos/${b.dataset.abrirProj}/pasta`, { abrir: true })).catch((e) => avisar(e.message))));
+    $$("[data-pasta-proj]").forEach((b) => b.addEventListener("click", () => mudarPastaProjeto(dados.projetos.find((p) => p.id === +b.dataset.pastaProj), desenhar)));
     $$("[data-apagar-proj]").forEach((b) => b.addEventListener("click", async () => {
       if (!(await confirmarExclusao("Excluir este projeto, as etapas e os arquivos das entregas? Não dá para desfazer."))) return;
       try { await api("DELETE", `projetos/${b.dataset.apagarProj}`); avisar("Projeto excluído"); desenhar(); } catch (e) { avisar(e.message); }
