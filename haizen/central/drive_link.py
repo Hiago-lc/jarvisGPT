@@ -30,25 +30,48 @@ def _remoto() -> str:
     return os.environ.get("HAIZEN_RCLONE_REMOTO", "drive:")
 
 
-def _id(rel: str) -> tuple[str, bool] | None:
-    cmd = ["rclone", "--config", _conf(), "lsjson", "--stat", "--no-modtime", "--no-mimetype",
-           _remoto() + rel]
+def _rclone(*args: str) -> tuple[int, str, str]:
+    cmd = ["rclone", "--config", _conf(), *args]
     try:
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=25, stdin=subprocess.DEVNULL)
     except (OSError, subprocess.TimeoutExpired) as e:
-        ULTIMO_ERRO["texto"] = f"rclone não rodou: {e}"
-        print(f"[HAIZEN] link do Drive: {ULTIMO_ERRO['texto']}")
-        return None
-    if r.returncode != 0:
-        ULTIMO_ERRO["texto"] = (r.stderr or r.stdout or "").strip().splitlines()[-1:] and \
-            (r.stderr or r.stdout).strip().splitlines()[-1][:300]
-        print(f"[HAIZEN] link do Drive ({rel}): {ULTIMO_ERRO['texto']}")
+        return -1, "", f"rclone não rodou: {e}"
+    return r.returncode, r.stdout or "", r.stderr or ""
+
+
+def _erro(rel: str, rc: int, out: str, err: str) -> None:
+    linhas = [x for x in (err or out).strip().splitlines() if x.strip()]
+    ULTIMO_ERRO["texto"] = f"rclone código {rc}: " + (linhas[-1][:300] if linhas else "sem mensagem")
+    print(f"[HAIZEN] link do Drive ({rel}): {ULTIMO_ERRO['texto']}")
+
+
+def _id(rel: str) -> tuple[str, bool] | None:
+    """ID do item: primeiro pelo --stat; se não vier, listando a pasta-mãe e achando pelo nome."""
+    rc, out, err = _rclone("lsjson", "--stat", "--no-modtime", "--no-mimetype", _remoto() + rel)
+    if rc == 0:
+        try:
+            d = json.loads(out or "{}")
+            if d.get("ID"):
+                return d["ID"], bool(d.get("IsDir"))
+        except ValueError:
+            pass
+    else:
+        _erro(rel, rc, out, err)
+    pai, _, nome = rel.rpartition("/")
+    rc2, out2, err2 = _rclone("lsjson", "--no-modtime", "--no-mimetype", _remoto() + pai)
+    if rc2 != 0:
+        _erro(pai or "/", rc2, out2, err2)
         return None
     try:
-        d = json.loads(r.stdout or "{}")
+        itens = json.loads(out2 or "[]")
     except ValueError:
         return None
-    return (d.get("ID") or "", bool(d.get("IsDir"))) if d.get("ID") else None
+    for it in itens if isinstance(itens, list) else []:
+        if isinstance(it, dict) and it.get("Name") == nome and it.get("ID"):
+            return it["ID"], bool(it.get("IsDir"))
+    if rc == 0:
+        ULTIMO_ERRO["texto"] = f"o rclone não devolve o ID dos itens (saída: {(out or '')[:150]})"
+    return None
 
 
 def url_do_id(item_id: str, pasta: bool) -> str:

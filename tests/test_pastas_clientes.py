@@ -56,6 +56,20 @@ class PastasClientesTests(unittest.TestCase):
 
 
 class DriveLinkTests(unittest.TestCase):
+    def test_id_pela_listagem_da_pasta_mae_quando_stat_nao_traz(self):
+        from haizen.central import drive_link
+
+        def rodar(cmd, **k):
+            if "--stat" in cmd:
+                return subprocess.CompletedProcess(cmd, 0, json.dumps({"Name": "79 - Match Jobs", "IsDir": True}), "")
+            return subprocess.CompletedProcess(cmd, 0, json.dumps([{"Name": "79 - Match Jobs", "ID": "XYZ", "IsDir": True}]), "")
+        with tempfile.TemporaryDirectory() as d, patch.dict(os.environ, {"HAIZEN_RAIZ_DRIVE": d}), \
+                patch.object(drive_link.subprocess, "run", side_effect=rodar):
+            (Path(d) / "CLIENTES" / "79 - Match Jobs").mkdir(parents=True)
+            drive_link._CACHE.clear()
+            self.assertEqual(drive_link.link(Path(d) / "CLIENTES" / "79 - Match Jobs"),
+                             "https://drive.google.com/drive/folders/XYZ")
+
     def test_link_da_pasta_e_do_arquivo_ainda_nao_enviado(self):
         from haizen.central import drive_link
         with tempfile.TemporaryDirectory() as d:
