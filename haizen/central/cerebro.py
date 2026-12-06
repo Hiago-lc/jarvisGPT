@@ -1,7 +1,7 @@
-"""O Jarvis da web: conversa por texto e voz, com as ferramentas da HAIZEN,
+"""O Atlas da web: conversa por texto e voz, com as ferramentas da HAIZEN,
 da central e uma lista segura de ações do PC.
 
-Reaproveita as peças do Jarvis de mesa em vez de duplicá-las:
+Reaproveita as peças do Atlas de mesa em vez de duplicá-las:
   - o modelo, o Whisper e o Piper configurados (providers/);
   - as ações do PC (actions/), só as da lista abaixo;
   - a memória de longo prazo (memory/memory_manager);
@@ -234,7 +234,7 @@ def _acoes_pc(nomes=None) -> dict[str, dict]:
                 if not (isinstance(tool, dict) and callable(tool.get("handler"))):
                     tool = None
             except Exception as e:  # noqa: BLE001 - uma ação quebrada não derruba as outras
-                print(f"[Jarvis web] ação {nome} indisponível: {e}")
+                print(f"[Atlas web] ação {nome} indisponível: {e}")
             _acoes_cache[nome] = tool
         if _acoes_cache[nome] is not None:
             saida[nome] = _acoes_cache[nome]
@@ -307,7 +307,7 @@ class _PlayerWeb:
 
     def write_log(self, texto, *_, **__) -> None:
         texto = str(texto)
-        print(f"[Jarvis web] {texto}")
+        print(f"[Atlas web] {texto}")
         self.registro.append(texto)
 
     def request_say(self, instrucao, *_, **__) -> None:
@@ -445,7 +445,7 @@ def ligar_confirmacoes() -> None:
     from core import confirm
     if confirm._show_cb is None:
         confirm.bind(lambda titulo, detalhe: None, lambda: None,
-                     lambda msg: print(f"[Jarvis web] {msg}"))
+                     lambda msg: print(f"[Atlas web] {msg}"))
 
 
 def confirmacao_pendente() -> dict | None:
@@ -512,9 +512,9 @@ def _guardar(papel: str, texto: str, acoes: list | None = None) -> None:
 def _sistema(canal: str) -> str:
     try:
         from memory.config_manager import get_assistant_name, get_user_name
-        nome, usuario = get_assistant_name() or "Jarvis", get_user_name()
+        nome, usuario = get_assistant_name() or "Atlas", get_user_name()
     except Exception:  # noqa: BLE001
-        nome, usuario = "Jarvis", ""
+        nome, usuario = "Atlas", ""
     try:
         from memory.memory_manager import format_memory_for_prompt, load_memory
         mem = format_memory_for_prompt(load_memory())[:1500]
@@ -523,7 +523,7 @@ def _sistema(canal: str) -> str:
     hoje = dt.date.today()
     dias = ["segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo"]
     return _SISTEMA.format(
-        nome=nome if nome.upper() != "JARVIS" else "Jarvis",
+        nome=nome if nome.upper() != "JARVIS" else "Atlas",
         usuario=(f" Você fala com {usuario}." if usuario else
                  " Você não sabe o nome do usuário: não invente um."),
         hoje=f"{dias[hoje.weekday()]}, {hoje.strftime('%d/%m/%Y')}",
@@ -594,7 +594,7 @@ def _pelo_claude(texto: str, por_voz: bool, arquivos: list | None = None) -> dic
         except PermissionError as e:           # Claude Code sem login: dizer como resolver
             resposta, acoes = str(e), []
         except Exception as e:  # noqa: BLE001
-            print(f"[Jarvis web] o Claude falhou, uso o cérebro local: {e}")
+            print(f"[Atlas web] o Claude falhou, uso o cérebro local: {e}")
             return None
     _guardar("usuario", texto + marcar_anexos(arquivos))
     _guardar("jarvis", resposta, acoes)
@@ -746,5 +746,5 @@ def aquecer(log=print) -> None:
             if hasattr(p, "warmup"):
                 _rodar(p.warmup(), timeout=900)
         except Exception as e:  # noqa: BLE001
-            log(f"[Jarvis web] {slot} não aqueceu: {e}")
+            log(f"[Atlas web] {slot} não aqueceu: {e}")
     _acoes_pc(SEMPRE)

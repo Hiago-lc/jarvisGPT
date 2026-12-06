@@ -2,7 +2,7 @@
 
 No Windows, pela conta do Windows (DPAPI): só o seu usuário, neste PC, consegue abrir; copiado
 para outro lugar o arquivo não serve para nada. No servidor (Linux), com uma chave guardada num
-arquivo que só o serviço do Jarvis lê (HAIZEN_CHAVE_ARQUIVO, padrão /etc/jarvis/chave). Sem
+arquivo que só o serviço do Atlas lê (HAIZEN_CHAVE_ARQUIVO, padrão /etc/jarvis/chave). Sem
 nenhum dos dois (testes), o texto passa sem mudança, marcado como tal.
 """
 from __future__ import annotations

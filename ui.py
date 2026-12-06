@@ -3630,7 +3630,7 @@ class ProvidersOverlay(_HudOverlay):
 
 
 class ClipboardPanel(QWidget):
-    """Floating panel shown when text is copied — offers quick Jarvis actions."""
+    """Floating panel shown when text is copied — offers quick Atlas actions."""
 
     action_requested = pyqtSignal(str)
     _W, _H = 326, 112
@@ -4530,7 +4530,7 @@ class MainWindow(QMainWindow):
         self._right_panel = self._build_right_panel()
         body.addWidget(self._right_panel, stretch=3)
 
-        # Duas páginas na mesma janela: o HUD do Jarvis e a central da HAIZEN.
+        # Duas páginas na mesma janela: o HUD do Atlas e a central da HAIZEN.
         # A central só é montada no primeiro clique (o navegador embutido do Qt
         # custa memória, e quem não abre a central não paga por ela).
         self._hud_page = QWidget()
@@ -5420,7 +5420,7 @@ class MainWindow(QMainWindow):
         self._desktop_btn.setFixedSize(138, 30)
         self._desktop_btn.setFont(QFont("Courier New", 9, QFont.Weight.Bold))
         self._desktop_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._desktop_btn.setToolTip("Acompanhar o desktop e as ações do Jarvis (F8)")
+        self._desktop_btn.setToolTip("Acompanhar o desktop e as ações do Atlas (F8)")
         self._desktop_btn.setStyleSheet(f"QPushButton {{color:{C.PRI}; background:{C.PRI_GHO}; border:1px solid {C.PRI_DIM}; border-radius:4px;}} QPushButton:hover {{border-color:{C.PRI};}}")
         self._desktop_btn.clicked.connect(self._show_desktop_monitor)
         lay.addSpacing(8)
@@ -6980,9 +6980,9 @@ class MainWindow(QMainWindow):
         except ImportError:
             v.addWidget(self._central_aviso(
                 "Falta um componente do Qt para mostrar a interface nova.\n\n"
-                "Feche o Jarvis e rode uma vez no PowerShell, na pasta C:\\JARVIS:\n\n"
+                "Feche o Atlas e rode uma vez no PowerShell, na pasta C:\\JARVIS:\n\n"
                 "    py -m pip install PyQt6-WebEngine\n\n"
-                "Depois abra o Jarvis de novo. Aperte F9 para voltar ao visual clássico."), 1)
+                "Depois abra o Atlas de novo. Aperte F9 para voltar ao visual clássico."), 1)
             return page
         view = QWebEngineView(page)
         view.setUrl(QUrl(f"{self._central_url}?app=1#/jarvis"))
@@ -7493,7 +7493,7 @@ class JarvisUI:
 
 
 class _PonteJanela:
-    """O que a interface nova (HTML) pode ler e pedir à janela do Jarvis.
+    """O que a interface nova (HTML) pode ler e pedir à janela do Atlas.
 
     Chamada pelas threads do servidor da central: leitura de estado é só
     leitura de atributos; tudo que mexe na janela passa por _chamar_sig, que
@@ -7526,7 +7526,7 @@ class _PonteJanela:
     def enviar(self, texto: str) -> None:
         cb = self._ui.on_text_command
         if not callable(cb):
-            raise ValueError("o Jarvis ainda está iniciando; tente em alguns segundos")
+            raise ValueError("o Atlas ainda está iniciando; tente em alguns segundos")
         # O registro da janela mostra o que foi digitado, como no campo dela.
         self._ui.write_log(f"You: {texto}")
         cb(texto)
@@ -7551,11 +7551,11 @@ class _PonteJanela:
         """Liga ou desliga só o assistente (voz e conversa); o resto continua."""
         cb = getattr(self._ui, "on_agent_toggle", None)
         if not callable(cb):
-            raise ValueError("o Jarvis ainda está iniciando; tente em alguns segundos")
+            raise ValueError("o Atlas ainda está iniciando; tente em alguns segundos")
         cb(bool(ligado))
 
     def desligar(self) -> None:
-        """O botão Desligar da interface: fecha a janela e encerra o Jarvis."""
+        """O botão Desligar da interface: fecha a janela e encerra o Atlas."""
         import os as _os
         import threading as _threading
 

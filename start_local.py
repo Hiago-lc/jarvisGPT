@@ -78,11 +78,11 @@ def orcamento_local(contexto: int) -> dict:
 LOCAL_TIMEOUT = "180"
 # Na nuvem cabe muito mais, mas mandar as 29 ferramentas com as descrições
 # longas em toda mensagem deixa cada resposta mais lenta. Com um limite, o
-# Jarvis escolhe as que combinam com o pedido (e usa as descrições curtas).
+# Atlas escolhe as que combinam com o pedido (e usa as descrições curtas).
 NUVEM_TOOL_BUDGET = {"max_tools": "16", "max_tool_chars": "24000"}
 
 # O Ollama abre modelos com 4096 tokens de contexto por padrão, e só as
-# instruções e ferramentas do Jarvis passam de 7 mil. A API compatível com a
+# instruções e ferramentas do Atlas passam de 7 mil. A API compatível com a
 # OpenAI não aceita mudar isso por pedido, então criamos um modelo derivado com
 # o contexto já gravado nele. 12 mil tokens = instruções + ferramentas +
 # histórico + resposta, e ainda cabe quase todo numa placa de 4 GB.
@@ -174,7 +174,7 @@ def preparar_ollama(base: str, contexto: int = DEFAULT_CONTEXT,
 
     Cria (uma vez) um derivado de `base` com `num_ctx = contexto`. Se o Ollama
     for antigo demais para isso, avisa e devolve o próprio `base`, para que o
-    Jarvis ainda inicie e o aviso diga como resolver.
+    Atlas ainda inicie e o aviso diga como resolver.
     """
     if base.startswith(DERIVED_PREFIX):
         return base
@@ -197,7 +197,7 @@ def preparar_ollama(base: str, contexto: int = DEFAULT_CONTEXT,
 
 
 def liberar_outros(modelo: str, url: str = OLLAMA_URL) -> list[str]:
-    """Tira da placa de vídeo as outras versões do modelo do Jarvis.
+    """Tira da placa de vídeo as outras versões do modelo do Atlas.
 
     Com OLLAMA_KEEP_ALIVE=-1 um modelo carregado fica na placa para sempre; ao
     trocar de contexto (ou de modelo), o antigo continuava ocupando a memória e
@@ -242,7 +242,7 @@ def modelo_padrao(perfil: str) -> str:
 
 
 def chave_gemini() -> str:
-    """GEMINI_API_KEY do ambiente, ou a chave já salva pela tela inicial do Jarvis."""
+    """GEMINI_API_KEY do ambiente, ou a chave já salva pela tela inicial do Atlas."""
     chave = os.environ.get("GEMINI_API_KEY", "").strip()
     if chave:
         return chave
@@ -320,7 +320,7 @@ def configure(perfil: str = "local", modelo: str = "") -> None:
     elif perfil == "gemini":
         chave, destinos = chave_gemini(), ("openai_compat",)
         if not chave:
-            raise SystemExit("Falta a chave do Gemini (GEMINI_API_KEY ou a salva no Jarvis).")
+            raise SystemExit("Falta a chave do Gemini (GEMINI_API_KEY ou a salva no Atlas).")
 
     data = montar_config(cm.load_api_keys(), perfil, modelo)
     cm.ensure_config_dir()
@@ -353,7 +353,7 @@ def configure(perfil: str = "local", modelo: str = "") -> None:
 
 # Grafias que o Whisper pequeno erra no dia a dia. Os nomes dos clientes da
 # central entram na hora (só em memória, nunca no arquivo de configuração).
-VOCABULARIO = ("Jarvis, HAIZEN, WhatsApp, WhatsApp Business, Google Agenda, Google Chrome, "
+VOCABULARIO = ("Atlas, HAIZEN, WhatsApp, WhatsApp Business, Google Agenda, Google Chrome, "
                "Spotify, YouTube, Instagram, Canva, Photoshop, Illustrator, Premiere, "
                "Visual Studio Code, Explorador de Arquivos, Downloads, Documentos, "
                "receita, despesa, faturamento, tarefa, proposta, e-commerce, tráfego pago")
@@ -384,7 +384,7 @@ def iniciar_com_windows(perfil: str, ligar: bool) -> str:
     atalho = _pasta_inicializar() / NOME_ATALHO
     if not ligar:
         atalho.unlink(missing_ok=True)
-        return "O Jarvis não inicia mais sozinho com o Windows."
+        return "O Atlas não inicia mais sozinho com o Windows."
     pythonw = Path(sys.executable).with_name("pythonw.exe")
     exe = pythonw if pythonw.is_file() else Path(sys.executable)
     raiz = Path(__file__).resolve().parent
@@ -393,7 +393,7 @@ def iniciar_com_windows(perfil: str, ligar: bool) -> str:
     atalho.write_text("\r\n".join([
         'Set sh = CreateObject("WScript.Shell")', f'sh.CurrentDirectory = "{raiz}"',
         'sh.Run "' + cmd.replace('"', '""') + '", 0, False', ""]), encoding="cp1252", errors="replace")
-    return ("Pronto: ao ligar o PC, abre o Jarvis (a janela com voz), com a central da HAIZEN "
+    return ("Pronto: ao ligar o PC, abre o Atlas (a janela com voz), com a central da HAIZEN "
             f"dentro dele. ({atalho})")
 
 
@@ -401,7 +401,7 @@ def aquecer_modelo(modelo: str, url: str = OLLAMA_URL) -> None:
     """Carrega o modelo na placa de vídeo em segundo plano, logo ao abrir.
 
     Sem isso, o primeiro "oi" pagava a carga do modelo (dezenas de segundos
-    numa placa modesta) e parecia que o Jarvis não respondia. Um pedido vazio
+    numa placa modesta) e parecia que o Atlas não respondia. Um pedido vazio
     ao Ollama só carrega o modelo, e keep_alive=-1 o mantém carregado.
     """
     import threading
@@ -428,7 +428,7 @@ def ligar_central() -> None:
         from haizen.central import servidor
         url = servidor.iniciar(abrir_navegador=False)
         print(f"[HAIZEN] Central em {url}")
-    except Exception as e:  # noqa: BLE001 - sem central, o Jarvis funciona igual
+    except Exception as e:  # noqa: BLE001 - sem central, o Atlas funciona igual
         print(f"[HAIZEN] Central não iniciou: {e}")
 
 

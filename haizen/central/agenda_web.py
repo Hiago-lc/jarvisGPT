@@ -1,6 +1,6 @@
 """A tela Agenda da central: os eventos do Google Agenda para desenhar e editar.
 
-Fala direto com a API (a mesma conexão do Jarvis). Horários chegam da página
+Fala direto com a API (a mesma conexão do Atlas). Horários chegam da página
 como "AAAA-MM-DDTHH:MM" no fuso de São Paulo; dia inteiro como "AAAA-MM-DD".
 """
 from __future__ import annotations

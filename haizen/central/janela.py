@@ -1,7 +1,7 @@
-"""Ponte entre a interface da central e a janela nativa do Jarvis.
+"""Ponte entre a interface da central e a janela nativa do Atlas.
 
-Quando a central roda dentro do Jarvis (start_local.py), a interface não tem
-um assistente próprio: a tela "Jarvis" mostra e comanda o Jarvis da janela,
+Quando a central roda dentro do Atlas (start_local.py), a interface não tem
+um assistente próprio: a tela "Atlas" mostra e comanda o Atlas da janela,
 que é quem ouve, fala e controla o PC. A janela se registra aqui ao abrir; sem
 ela (central aberta sozinha, pelo jarvis_web.py), as rotas /api/janela somem e
 a interface usa o assistente da web, como antes.

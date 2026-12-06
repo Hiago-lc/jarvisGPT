@@ -302,7 +302,7 @@ _CONFIGS = ("trafego.json", "social.json", "uso.json", "rotina.json")
 
 
 def fazer_backup(hoje: dt.date | None = None) -> Path:
-    """Cópia consistente do banco (mesmo com o Jarvis usando) + as configurações."""
+    """Cópia consistente do banco (mesmo com o Atlas usando) + as configurações."""
     hoje = hoje or dt.date.today()
     destino = pasta_backup() / hoje.isoformat()
     destino.mkdir(parents=True, exist_ok=True)

@@ -1,8 +1,8 @@
 """O que a HAIZEN aprende com cada cliente, e as receitas de produção.
 
-Guia da marca: um arquivo do Jarvis dentro de "JARVIS - para revisar" na pasta
+Guia da marca: um arquivo do Atlas dentro de "JARVIS - para revisar" na pasta
 do cliente. Cada ajuste pedido na revisão, cada observação ao aprovar e cada
-preferência que o usuário contar ao Jarvis vira uma linha ali, e todo agente
+preferência que o usuário contar ao Atlas vira uma linha ali, e todo agente
 lê o guia antes de produzir. O material do cliente não é tocado.
 
 Receitas: o passo a passo de um tipo de peça que já deu certo (reels de
@@ -15,7 +15,7 @@ import re
 from pathlib import Path
 
 RECEITAS = Path(__file__).resolve().parent / "receitas"
-NOME_GUIA = "_GUIA DA MARCA (Jarvis).md"
+NOME_GUIA = "_GUIA DA MARCA (Atlas).md"
 
 
 def arquivo_guia(marca: Path) -> Path:

@@ -52,7 +52,7 @@ def _ffmpeg_achado() -> str:
 
 def ffmpeg() -> str:
     """O ffmpeg do PATH ou o do pacote imageio-ffmpeg. Se faltar, instala o pacote
-    (está no requirements do Jarvis) uma vez e tenta de novo."""
+    (está no requirements do Atlas) uma vez e tenta de novo."""
     achado = _ffmpeg_achado()
     if achado:
         return achado
@@ -66,7 +66,7 @@ def ffmpeg() -> str:
     achado = _ffmpeg_achado()
     if achado:
         return achado
-    sys.exit("ERRO: o ffmpeg não está instalado. Rode instalar-producao.bat (na pasta do Jarvis) "
+    sys.exit("ERRO: o ffmpeg não está instalado. Rode instalar-producao.bat (na pasta do Atlas) "
              "ou: python -m pip install imageio-ffmpeg")
 
 

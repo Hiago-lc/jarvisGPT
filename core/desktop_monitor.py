@@ -25,7 +25,7 @@ class DesktopMonitor(QDialog):
         self.picture.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.picture.setMinimumSize(240, 135)
         layout.addWidget(self.picture, 1)
-        self.detail = QLabel('O Jarvis controla o desktop real. Esta imagem não recebe cliques.')
+        self.detail = QLabel('O Atlas controla o desktop real. Esta imagem não recebe cliques.')
         self.detail.setWordWrap(True)
         layout.addWidget(self.detail)
         self.stream_status = QLabel('IA ao vivo: aguardando tarefa')
@@ -35,7 +35,7 @@ class DesktopMonitor(QDialog):
         self.stop_button.setEnabled(False)
         self.stop_button.clicked.connect(self.stop)
         row.addWidget(self.stop_button)
-        button = QPushButton('Voltar ao Jarvis')
+        button = QPushButton('Voltar ao Atlas')
         button.clicked.connect(self.back)
         row.addWidget(button)
         layout.addLayout(row)
@@ -89,7 +89,7 @@ class DesktopMonitor(QDialog):
     def finish(self, steps):
         self.running = False
         self.stop_button.setEnabled(False)
-        self.status.setText(f'Execução encerrada após {steps} entradas. O resultado está no chat do Jarvis.')
+        self.status.setText(f'Execução encerrada após {steps} entradas. O resultado está no chat do Atlas.')
 
     def stop(self):
         self._stop()

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Atalhos para cuidar do Jarvis no servidor:  sudo jarvis <comando>
+# Atalhos para cuidar do Atlas no servidor:  sudo jarvis <comando>
 set -euo pipefail
 APP=/opt/jarvis
 ENVF=/etc/jarvis/jarvis.env

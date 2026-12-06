@@ -3,7 +3,7 @@
 The draft editor never presses Enter. Sending exists only as its own operation
 (`send`), and the callers reach it only after the user approved that exact text
 for that exact contact (a confirmation on screen, or the Send button of the
-WhatsApp screen in the Jarvis interface). Reading the unread list uses the chat
+WhatsApp screen in the Atlas interface). Reading the unread list uses the chat
 list only, so nothing is marked as read until a conversation is opened.
 """
 from concurrent.futures import Future, TimeoutError as FutureTimeout
@@ -116,7 +116,7 @@ def _open_chat(page, recipient, stop):
         try:
             search.first.wait_for(state='visible', timeout=5000)
         except Exception:
-            raise DraftError('login_or_ui', 'Não consegui abrir essa conversa no WhatsApp. Confira se o nome está igual ao da lista de conversas do Jarvis; se a tela do WhatsApp pedir QR Code, conecte pelo celular. Nenhum texto foi digitado.') from None
+            raise DraftError('login_or_ui', 'Não consegui abrir essa conversa no WhatsApp. Confira se o nome está igual ao da lista de conversas do Atlas; se a tela do WhatsApp pedir QR Code, conecte pelo celular. Nenhum texto foi digitado.') from None
         if search.count() != 1:
             raise DraftError('ambiguous_search', 'Não foi encontrado um único campo de busca; nenhum rascunho foi alterado.')
     _check(stop)
@@ -210,7 +210,7 @@ def login_state(page, stop, wait=40):
 
 
 def qr_png(page):
-    """O QR Code como PNG, para mostrar dentro do Jarvis."""
+    """O QR Code como PNG, para mostrar dentro do Atlas."""
     for sel in ('[data-ref]', _QR):
         loc = page.locator(sel)
         if _visible(loc):
@@ -230,9 +230,9 @@ def login_info(page, stop, wait=15):
 def _require_login(page, stop):
     state = login_state(page, stop, 40)
     if state == 'qr':
-        raise DraftError('login_qr', 'O WhatsApp Web está pedindo o QR Code. Abra a tela WhatsApp do Jarvis e escaneie pelo celular (WhatsApp > Aparelhos conectados).')
+        raise DraftError('login_qr', 'O WhatsApp Web está pedindo o QR Code. Abra a tela WhatsApp do Atlas e escaneie pelo celular (WhatsApp > Aparelhos conectados).')
     if state != 'ok':
-        raise DraftError('login_or_ui', 'O WhatsApp Web não terminou de carregar em 40 segundos. Tente de novo; se continuar, reinicie o Jarvis.')
+        raise DraftError('login_or_ui', 'O WhatsApp Web não terminou de carregar em 40 segundos. Tente de novo; se continuar, reinicie o Atlas.')
 
 
 def _chat_rows(page):
@@ -408,7 +408,7 @@ def baixar_audio(page, recipient, msg_id, stop):
     if r.get('erro') == 'nao_achou':
         raise DraftError('audio_missing', 'Essa mensagem de voz não está mais entre as últimas da conversa.')
     if r.get('erro'):
-        if r.get('html'):          # guarda a mensagem como o WhatsApp mostrou, para ajustar o Jarvis
+        if r.get('html'):          # guarda a mensagem como o WhatsApp mostrou, para ajustar o Atlas
             try:
                 from core.data_paths import data_dir
                 (data_dir() / 'whatsapp_audio_erro.html').write_text(r['html'], encoding='utf-8')
@@ -480,7 +480,7 @@ def _janela_visivel():
 
 def _launch(driver, stop):
     """O WhatsApp Web roda escondido, sem janela nem aba: o QR Code e as conversas
-    aparecem só dentro do Jarvis. O login fica guardado neste perfil."""
+    aparecem só dentro do Atlas. O login fica guardado neste perfil."""
     profile = data_dir() / 'whatsapp-web-profile'
     for channel in ('chrome', 'msedge', None):
         _check(stop)
@@ -492,7 +492,7 @@ def _launch(driver, stop):
             return driver.chromium.launch_persistent_context(str(profile), **options)
         except Exception:
             continue
-    raise DraftError('browser_unavailable', 'Não foi possível abrir Chrome/Edge. Feche outra instância do Jarvis que use esse perfil. Alternativamente, instale o Chromium com python -m playwright install chromium.')
+    raise DraftError('browser_unavailable', 'Não foi possível abrir Chrome/Edge. Feche outra instância do Atlas que use esse perfil. Alternativamente, instale o Chromium com python -m playwright install chromium.')
 
 
 def _disfarcar(page):
@@ -517,7 +517,7 @@ def _loop():
         payload, stop, future = _JOBS.get()
         _active = stop
         if payload.get('op') == 'fechar':
-            # Fecha o navegador escondido e o Playwright (ao desligar o Jarvis).
+            # Fecha o navegador escondido e o Playwright (ao desligar o Atlas).
             for fechar in (lambda: context and context.close(), lambda: driver and driver.stop()):
                 try:
                     fechar()

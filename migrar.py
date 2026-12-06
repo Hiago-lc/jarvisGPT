@@ -1,11 +1,11 @@
-"""Leva o Jarvis configurado de um computador para outro (ex.: do desktop para o notebook).
+"""Leva o Atlas configurado de um computador para outro (ex.: do desktop para o notebook).
 
 O código vem do GitHub; este script leva o que NÃO vai para o GitHub: o banco (clientes, tarefas,
 financeiro, projetos, histórico), as configurações, os tokens e a memória. Tudo sai num único
 arquivo .jarvispack protegido por uma senha que você escolhe.
 
     python migrar.py exportar [pasta_destino]     # no computador de origem
-    python migrar.py importar arquivo.jarvispack  # no computador novo, com o Jarvis fechado
+    python migrar.py importar arquivo.jarvispack  # no computador novo, com o Atlas fechado
 
 Os tokens ficam criptografados pela conta do Windows (DPAPI), que só abre no PC onde foram
 guardados. Na exportação eles são abertos e protegidos pela senha do pacote; na importação voltam
@@ -36,7 +36,7 @@ ITERACOES = 600_000
 # Dentro da pasta de dados: o que não vai (pesado, refeito sozinho ou preso a este PC).
 FORA_DADOS = {"jarvis-claude/anexos", "janela-web", "whatsapp-web-profile", "backups"}
 FORA_EXT = {".log", ".lock", ".pyc", ".tmp"}
-# Dentro da pasta do Jarvis: o que é local (não está no GitHub) e precisa ir junto.
+# Dentro da pasta do Atlas: o que é local (não está no GitHub) e precisa ir junto.
 LOCAIS_RAIZ = ["config/api_keys.json", "client_secret.json", "memory/long_term.json", "importar_base44"]
 # Scripts feitos para um cliente específico (ficam só no PC, fora do GitHub).
 LOCAIS_PADROES = ["haizen/gerar_*.py"]
@@ -59,7 +59,7 @@ def cifrar(dados: bytes, senha: str) -> bytes:
 def decifrar(pacote: bytes, senha: str) -> bytes:
     from cryptography.fernet import Fernet, InvalidToken
     if not pacote.startswith(ASSINATURA):
-        raise ValueError("isso não é um pacote do Jarvis (.jarvispack)")
+        raise ValueError("isso não é um pacote do Atlas (.jarvispack)")
     sal = pacote[len(ASSINATURA):len(ASSINATURA) + 16]
     try:
         return Fernet(_chave(senha, sal)).decrypt(pacote[len(ASSINATURA) + 16:])
@@ -92,7 +92,7 @@ def _json_segredos(texto: str, abrir: bool) -> str | None:
 
 
 def _copiar_banco(origem: Path) -> bytes:
-    """Cópia consistente mesmo com o Jarvis aberto (API de backup do SQLite)."""
+    """Cópia consistente mesmo com o Atlas aberto (API de backup do SQLite)."""
     tmp = Path(tempfile.mkdtemp()) / origem.name
     a, b = sqlite3.connect(origem), sqlite3.connect(tmp)
     try:
@@ -236,7 +236,7 @@ def _jarvis_aberto(porta: int = int(os.environ.get("HAIZEN_CENTRAL_PORTA", "8765
 def importar(pacote: Path, senha: str) -> dict:
     from core.data_paths import data_dir
     if _jarvis_aberto():
-        raise RuntimeError("feche o Jarvis deste computador antes de importar (ícone perto do relógio → Sair)")
+        raise RuntimeError("feche o Atlas deste computador antes de importar (ícone perto do relógio → Sair)")
     conteudo = decifrar(pacote.read_bytes(), senha)
     dados = Path(data_dir())
     with zipfile.ZipFile(io.BytesIO(conteudo)) as z:
@@ -276,7 +276,7 @@ def importar(pacote: Path, senha: str) -> dict:
                 _banco_trocar(alvo, False, troca if troca[0] else None)
                 if raiz_drive:
                     print(f"  {_banco_para_linux(alvo, raiz_drive)} caminhos do Drive ajustados para {raiz_drive}")
-    print("\nImportado. O Jarvis deste computador agora tem os mesmos clientes, tarefas, projetos, "
+    print("\nImportado. O Atlas deste computador agora tem os mesmos clientes, tarefas, projetos, "
           "configurações e tokens do outro.")
     return manifesto
 

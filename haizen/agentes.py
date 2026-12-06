@@ -1,7 +1,7 @@
 """Definições dos agentes da HAIZEN.
 
 Cada agente é um arquivo Markdown em `haizen/agentes/`, legível e editável por
-uma pessoa, pelo Jarvis e pelo Claude (via MCP):
+uma pessoa, pelo Atlas e pelo Claude (via MCP):
 
     ---
     nome: comercial
@@ -12,7 +12,7 @@ uma pessoa, pelo Jarvis e pelo Claude (via MCP):
     Você é o agente comercial da HAIZEN...
 
 `executor` diz quem faz o trabalho:
-    local   o modelo configurado no Jarvis (Ollama ou Groq). Custo zero.
+    local   o modelo configurado no Atlas (Ollama ou Groq). Custo zero.
     claude  o Claude Code instalado no PC, pela assinatura. Mais forte, mas
             consome o limite de uso do plano: reserve para o que vale a pena.
 """

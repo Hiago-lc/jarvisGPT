@@ -1,8 +1,8 @@
-"""Jarvis web: o assistente e a central da HAIZEN no navegador, no PC e no celular.
+"""Atlas web: o assistente e a central da HAIZEN no navegador, no PC e no celular.
 
 Roda em segundo plano, sem a janela antiga (que fica opcional, em start_local.py).
 Quem responde e age é o Claude (Claude Code com a sua assinatura), usando as
-ferramentas do Jarvis: financeiro, agenda, WhatsApp, agentes e o PC. Sem o
+ferramentas do Atlas: financeiro, agenda, WhatsApp, agentes e o PC. Sem o
 Claude Code (ou com JARVIS_CEREBRO=local), volta o modelo local.
 
     py jarvis_web.py --abrir               # só abre a janela (se já estiver rodando)
@@ -28,7 +28,7 @@ import threading
 import time
 from pathlib import Path
 
-# Windows: nenhum programa que o Jarvis abre (Claude Code, PowerShell, ffmpeg, node) mostra a
+# Windows: nenhum programa que o Atlas abre (Claude Code, PowerShell, ffmpeg, node) mostra a
 # janela preta do console. Aberto pelo pythonw não há console, e cada um criaria o seu.
 if sys.platform == "win32":
     _PopenOriginal = subprocess.Popen
@@ -97,7 +97,7 @@ def ligar_tailscale() -> str:
         return ("O Tailscale não terminou em 5 minutos. Ative o Serve pelo link que ele "
                 "mostrou e rode de novo com --tailscale.")
     if r.returncode != 0:
-        return "O Tailscale recusou (veja a mensagem acima). O Jarvis continua funcionando no PC."
+        return "O Tailscale recusou (veja a mensagem acima). O Atlas continua funcionando no PC."
     url = endereco_tailscale(exe)
     return (f"Pelo celular (com o Tailscale ligado): {url}" if url
             else "Tailscale ligado. Veja o endereço .ts.net no app do Tailscale.")
@@ -115,7 +115,7 @@ def iniciar_com_windows(perfil: str, ligar: bool, com_janela: bool = False) -> s
     atalho = _pasta_inicializar() / NOME_ATALHO
     if not ligar:
         atalho.unlink(missing_ok=True)
-        return "O Jarvis não inicia mais sozinho com o Windows."
+        return "O Atlas não inicia mais sozinho com o Windows."
     (_pasta_inicializar() / ATALHO_ANTIGO).unlink(missing_ok=True)
     pythonw = Path(sys.executable).with_name("pythonw.exe")
     exe = pythonw if pythonw.is_file() else Path(sys.executable)
@@ -124,14 +124,14 @@ def iniciar_com_windows(perfil: str, ligar: bool, com_janela: bool = False) -> s
         cmd = f'"{exe}" "{RAIZ / script}" --perfil {perfil}' + (" --sem-navegador" if script == "jarvis_web.py" else " --aguardar")
         return 'sh.Run "' + cmd.replace('"', '""') + '", 0, False'
     # Script do Windows (wscript) em vez de .cmd: inicia escondido, sem o console preto.
-    linhas = ["' Inicia o Jarvis com o Windows, sem janela preta.", 'Set sh = CreateObject("WScript.Shell")',
+    linhas = ["' Inicia o Atlas com o Windows, sem janela preta.", 'Set sh = CreateObject("WScript.Shell")',
               f'sh.CurrentDirectory = "{RAIZ}"', _rodar("jarvis_web.py")]
     if com_janela:
         # A janela de voz sobe um pouco depois, para não disputar o Ollama.
         linhas += ["WScript.Sleep 20000", _rodar("start_local.py")]
     atalho.write_text("\r\n".join(linhas) + "\r\n", encoding="cp1252", errors="replace")
     extra = " A janela de voz abre junto." if com_janela else ""
-    return f"Pronto: o Jarvis vai iniciar sozinho quando você ligar o PC.{extra} ({atalho})"
+    return f"Pronto: o Atlas vai iniciar sozinho quando você ligar o PC.{extra} ({atalho})"
 
 
 # ── a janela ────────────────────────────────────────────────────────────────
@@ -203,11 +203,11 @@ def _trocar_inicio_antigo(perfil: str) -> None:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="Jarvis web: assistente e central da HAIZEN.")
+    ap = argparse.ArgumentParser(description="Atlas web: assistente e central da HAIZEN.")
     ap.add_argument("--perfil", choices=start_local.PERFIS, default="local")
     ap.add_argument("--modelo", default="")
     ap.add_argument("--sem-navegador", action="store_true")
-    ap.add_argument("--abrir", action="store_true", help="só abrir a janela do Jarvis já rodando")
+    ap.add_argument("--abrir", action="store_true", help="só abrir a janela do Atlas já rodando")
     ap.add_argument("--tailscale", action="store_true", help="liberar o acesso pelo celular")
     ap.add_argument("--iniciar-com-windows", action="store_true")
     ap.add_argument("--nao-iniciar-com-windows", action="store_true")
@@ -230,7 +230,7 @@ def main(argv=None) -> int:
     url_jarvis = f"http://127.0.0.1:{PORTA}/#/jarvis"
     if a.abrir and _ja_aberto():
         abrir_janela(url_jarvis)
-        print("O Jarvis já está rodando; abri a janela.")
+        print("O Atlas já está rodando; abri a janela.")
         return 0
 
     modelo = a.modelo or start_local.modelo_padrao(a.perfil)
@@ -266,7 +266,7 @@ def main(argv=None) -> int:
     except RuntimeError as e:
         print(e)
         return 1
-    print(f"Jarvis web em {url}")
+    print(f"Atlas web em {url}")
     if a.tailscale:
         print(ligar_tailscale())
     else:

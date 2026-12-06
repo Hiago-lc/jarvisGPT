@@ -3,8 +3,8 @@
 Skills são pastas com um SKILL.md (e às vezes scripts) que o Claude Code carrega quando a tarefa pede:
 ensinam um jeito melhor de fazer algo (design sem cara de IA, Word/PowerPoint editáveis etc.).
 As skills prontas vêm do repositório aberto da Anthropic (github.com/anthropics/skills) e ficam na
-pasta de skills do usuário que roda o Jarvis (~/.claude/skills). Quais skills cada agente deve usar
-fica em skills.json, nos dados do Jarvis, e entra no CLAUDE.md da pasta do trabalho.
+pasta de skills do usuário que roda o Atlas (~/.claude/skills). Quais skills cada agente deve usar
+fica em skills.json, nos dados do Atlas, e entra no CLAUDE.md da pasta do trabalho.
 """
 from __future__ import annotations
 

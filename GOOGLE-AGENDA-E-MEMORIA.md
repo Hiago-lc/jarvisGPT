@@ -6,7 +6,7 @@ Mantenha os originais em seu computador. A integração principal continua Gemin
 
 ## Atualizar
 
-Feche o Jarvis. Faça uma cópia da pasta antiga antes de substituir os arquivos.
+Feche o Atlas. Faça uma cópia da pasta antiga antes de substituir os arquivos.
 Na pasta atualizada, com seu ambiente virtual ativo:
 
 ```sh
@@ -40,7 +40,7 @@ influenciam a velocidade; não há promessa de resposta instantânea.
 Peça: “Na página aberta, procure o cliente Aurora, abra o cadastro e preencha
 o campo observação com o texto que vou informar.” A ferramenta screen_task
 mantém o limite de 12 etapas/2 minutos. Interrompa pelo botão INTERRUPT ou por
-Esc com a janela do Jarvis em foco. Acompanhe operações no computador.
+Esc com a janela do Atlas em foco. Acompanhe operações no computador.
 
 ## Conectar Google Agenda
 
@@ -63,7 +63,7 @@ python connect_google_calendar.py --client "C:\caminho\client_secret.json"
 ```
 
 O navegador abrirá o consentimento Google e retornará ao listener local do
-Jarvis. Nunca envie esse JSON, tokens, senhas ou chaves em chats ou no GitHub.
+Atlas. Nunca envie esse JSON, tokens, senhas ou chaves em chats ou no GitHub.
 O acesso solicitado é `calendar.events`; não inclui Gmail nem contatos.
 O token é guardado somente na pasta de dados do usuário. A biblioteca renova o
 acesso quando permitido. Autorizações revogadas ou de aplicativos em teste
@@ -75,7 +75,7 @@ python connect_google_calendar.py --disconnect
 
 Revogue também o acesso no painel de segurança da conta Google se desejar.
 
-Inicie o Jarvis e peça, por exemplo:
+Inicie o Atlas e peça, por exemplo:
 
 > “Crie no meu Google Agenda uma reunião de planejamento amanhã, das 9h às 9h30.”
 > “Quais compromissos tenho amanhã?”
@@ -100,7 +100,7 @@ Na primeira execução, se não existir memória persistente, o arquivo antigo
 baixou o novo código para outra pasta, importe o arquivo da instalação antiga:
 
 ```powershell
-python manage_memory.py import "C:\Jarvis-antigo\memory\long_term.json"
+python manage_memory.py import "C:\Atlas-antigo\memory\long_term.json"
 python manage_memory.py status
 ```
 
@@ -123,7 +123,7 @@ Para gerar um backup local de fatos e conversas (sem chaves nem tokens Google):
 python manage_memory.py export "backup-jarvis.zip"
 ```
 
-Guarde o ZIP em local privado. Para restauração manual, com o Jarvis fechado,
+Guarde o ZIP em local privado. Para restauração manual, com o Atlas fechado,
 extraia `long_term.json` para `<pasta de dados>/memory/` e `conversations.db` para
 `<pasta de dados>/`, preservando antes uma cópia dos arquivos atuais. Para mesclar
 só os fatos, use o comando import no JSON do backup. Não substitua um banco
@@ -137,7 +137,7 @@ Calendar; a conta Google e a precisão na sua tela exigem validação local.
 
 ## Diagnosticar recusa de acesso (401/403)
 
-Atualize o código e execute, no mesmo ambiente em que inicia o Jarvis:
+Atualize o código e execute, no mesmo ambiente em que inicia o Atlas:
 
 ```sh
 python connect_google_calendar.py --check

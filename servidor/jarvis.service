@@ -1,5 +1,5 @@
 [Unit]
-Description=Jarvis HAIZEN (central, agentes e rotinas)
+Description=Atlas HAIZEN (central, agentes e rotinas)
 After=network-online.target rclone-drive.service
 Wants=network-online.target
 Requires=rclone-drive.service
@@ -13,7 +13,7 @@ EnvironmentFile=/etc/jarvis/jarvis.env
 ExecStart=/opt/jarvis/.venv/bin/python /opt/jarvis/jarvis_web.py --sem-navegador --perfil local
 Restart=always
 RestartSec=5
-# Ao atualizar, o Jarvis sai e o systemd sobe a versão nova.
+# Ao atualizar, o Atlas sai e o systemd sobe a versão nova.
 KillMode=mixed
 TimeoutStopSec=30
 Nice=5

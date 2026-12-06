@@ -1,6 +1,6 @@
-"""Atualizar o Jarvis pelo GitHub, voltar à versão anterior e gerar o pacote de diagnóstico.
+"""Atualizar o Atlas pelo GitHub, voltar à versão anterior e gerar o pacote de diagnóstico.
 
-Funciona onde o Jarvis foi instalado com git (servidor e notebook). Antes de atualizar faz o
+Funciona onde o Atlas foi instalado com git (servidor e notebook). Antes de atualizar faz o
 backup do banco e espera os agentes terminarem; depois reinicia sozinho.
 """
 from __future__ import annotations
@@ -43,7 +43,7 @@ def _arq_anterior() -> Path:
 
 def info(buscar: bool = True) -> dict:
     if not disponivel():
-        return {"disponivel": False, "motivo": "este Jarvis não foi instalado pelo GitHub (sem .git)"}
+        return {"disponivel": False, "motivo": "este Atlas não foi instalado pelo GitHub (sem .git)"}
     if buscar:
         try:
             _git("fetch", "--quiet", timeout=60)
@@ -113,7 +113,7 @@ def _rodar(acao: str) -> None:
 
 def iniciar(acao: str = "atualizar") -> dict:
     if not disponivel():
-        raise ValueError("este Jarvis não foi instalado pelo GitHub")
+        raise ValueError("este Atlas não foi instalado pelo GitHub")
     if acao == "voltar" and not _arq_anterior().is_file():
         raise ValueError("não há versão anterior guardada")
     with _TRAVA:

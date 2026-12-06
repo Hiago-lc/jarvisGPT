@@ -1,4 +1,4 @@
-"""Núcleo HAIZEN: clientes, agentes e a fila de trabalhos que o Jarvis comanda.
+"""Núcleo HAIZEN: clientes, agentes e a fila de trabalhos que o Atlas comanda.
 
     agentes.py   definições dos agentes (arquivos Markdown em haizen/agentes/)
     store.py     fichas de clientes e trabalhos (SQLite)

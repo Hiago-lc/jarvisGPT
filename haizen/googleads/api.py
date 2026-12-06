@@ -132,7 +132,7 @@ def url_autorizacao(redirect: str, youtube: bool = True) -> str:
 def concluir(state: str, code: str) -> None:
     p = _PENDENTE.pop(state or "", None)
     if not p or time.time() - p["criado"] > 900:
-        raise ValueError("a autorização expirou ou não foi pedida por este Jarvis: clique em Conectar de novo")
+        raise ValueError("a autorização expirou ou não foi pedida por este Atlas: clique em Conectar de novo")
     a = cofre.ler(_CHAVE)
     r = _http("POST", "https://oauth2.googleapis.com/token", urllib.parse.urlencode({
         "code": code, "client_id": a["client_id"], "client_secret": a["client_secret"], "redirect_uri": p["redirect"],

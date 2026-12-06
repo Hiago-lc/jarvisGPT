@@ -1,4 +1,4 @@
-# Jarvis: Gemini e controle do computador
+# Atlas: Gemini e controle do computador
 
 ## Voltar ao Gemini
 
@@ -50,17 +50,17 @@ a tela após cada mudança antes de continuar uma tarefa.
 
 ## Se o computador não responder
 
-O Jarvis precisa rodar no próprio computador, numa sessão de desktop desbloqueada.
+O Atlas precisa rodar no próprio computador, numa sessão de desktop desbloqueada.
 Na nuvem sem desktop, não é possível testar cliques em seus programas Windows.
 
 No Windows, programas executados como administrador podem recusar comandos
-vindos de um Jarvis sem a mesma permissão. Prefira abrir o programa normalmente.
+vindos de um Atlas sem a mesma permissão. Prefira abrir o programa normalmente.
 UAC, tela de login e telas protegidas não são controladas por esta integração.
 Mova o mouse para um canto da tela para acionar a parada de emergência do
 PyAutoGUI. Afaste-o do canto antes de pedir outra ação.
 
 Para testar manualmente, abra um documento vazio no Bloco de Notas, peça ao
-Jarvis para digitar “Olá, João! Ação e café.”, confira o texto e peça para clicar
+Atlas para digitar “Olá, João! Ação e café.”, confira o texto e peça para clicar
 em um menu sem alterações destrutivas. Se falhar, envie a linha de erro do log,
 sem enviar chaves de API. Capturas, buscas visuais e voz exigem cota Gemini
 disponível; o funcionamento não é ilimitado.
@@ -87,7 +87,7 @@ Se o objetivo não for confirmado nesse limite, a ferramenta informa que ficou
 incompleto. Não é monitoramento permanente nem uma rotina agendada.
 
 Para interromper, clique em **INTERRUPT** ou pressione **Esc com a janela do
-Jarvis em foco**. O cancelamento é checado também após as chamadas ao Gemini;
+Atlas em foco**. O cancelamento é checado também após as chamadas ao Gemini;
 nenhum novo comando de entrada deve ser enviado após a checagem detectar a
 interrupção. O canto da tela continua acionando a parada de emergência do mouse.
 Chamadas de rede já iniciadas podem levar alguns segundos para terminar.
@@ -148,14 +148,14 @@ ou Telegram no Windows.
 ## Rascunhos no WhatsApp Web sem depender de visão Gemini
 
 Quando o pedido menciona **WhatsApp Web**, use a ferramenta `whatsapp_draft`.
-Ela abre uma janela visível de Chrome/Edge com perfil próprio do Jarvis, busca
+Ela abre uma janela visível de Chrome/Edge com perfil próprio do Atlas, busca
 o nome exato, confere o cabeçalho da conversa, preenche o campo e lê o conteúdo
 de volta antes de afirmar que o rascunho foi preparado. Não implementa envio,
 não pressiona Enter e não clica em botão de enviar. Pode também ler ou limpar
 o rascunho. Se já houver outro rascunho, uma substituição deve ser pedida
 explicitamente. Contatos com nomes ambíguos exigem um nome único.
 
-Atualize e reinicie o Jarvis. Exemplos:
+Atualize e reinicie o Atlas. Exemplos:
 
 - “No WhatsApp Web, escreva para Vitor ‘Estou testando agora’, sem enviar,
   e leia o rascunho para mim.”
@@ -167,7 +167,7 @@ O perfil é separado do seu navegador habitual. No primeiro uso, se aparecer
 QR Code, vincule pelo celular: WhatsApp → Dispositivos conectados → Conectar
 um dispositivo. Após conectar, repita o pedido. O perfil fica na pasta de dados
 do usuário, em `whatsapp-web-profile`, e não deve ser publicado ou compartilhado.
-Os backups de memória do Jarvis não incluem esse perfil de autenticação.
+Os backups de memória do Atlas não incluem esse perfil de autenticação.
 
 Se faltar Playwright, instale com `python -m pip install playwright`. O driver
 tenta Chrome e Edge instalados; alternativamente, instale um navegador próprio
@@ -178,7 +178,7 @@ Esse fluxo é específico do **Web**, não do aplicativo nativo do Windows. Não
 será usado para um pedido explicitamente dirigido ao aplicativo nativo. Mudanças
 na interface do site podem impedir a localização dos controles; nesses casos
 o fluxo para em vez de escrever em outro contato. Interrompa pelo botão
-INTERRUPT do Jarvis; operações locais já iniciadas podem terminar e o texto deve
+INTERRUPT do Atlas; operações locais já iniciadas podem terminar e o texto deve
 ser conferido no campo. Nenhum fluxo de envio foi acrescentado.
 
 Os testes cobrem o driver com uma interface simulada e também uma página HTML
@@ -311,7 +311,7 @@ PyAutoGUI. Arrastar também exige todas as coordenadas. O fail-safe continua ati
 A consulta da barra agora inclui botões e itens de lista/aba/menu expostos pelo Windows.
 
 Se ambos os modelos visuais padrão retornarem `model_unavailable`, na pasta do
-projeto e usando o mesmo Python do Jarvis, execute:
+projeto e usando o mesmo Python do Atlas, execute:
 
 ```bat
 python check_gemini_visual.py --configure
@@ -321,7 +321,7 @@ O diagnóstico usa a chave já configurada, consulta os modelos publicados para
 ela e testa até quatro candidatos com uma imagem vermelha sintética (não envia
 a tela nem conversas). Essas chamadas podem consumir cota Gemini. Salva apenas
 um modelo que respondeu corretamente ao teste, preservando as outras configurações.
-Reinicie o Jarvis depois. Um modelo listado não implica cota disponível; se nenhum
+Reinicie o Atlas depois. Um modelo listado não implica cota disponível; se nenhum
 passar, a configuração é preservada e será necessário verificar acesso/cota/rede.
 Sem `--configure`, apenas lista os candidatos. Não compartilhe sua chave.
 
@@ -338,13 +338,13 @@ se não restarem 10 segundos, não enviam outra tentativa inválida. O prazo pad
 passa a 12 segundos. Uma rejeição explícita de prazo recebe `request_deadline`,
 sem ser mascarada pela indisponibilidade de um modelo alternativo.
 Se você já configurou `gemini-flash-lite-latest` com sucesso no diagnóstico,
-basta atualizar e reiniciar o Jarvis; não é necessário repetir a configuração
+basta atualizar e reiniciar o Atlas; não é necessário repetir a configuração
 por causa desse erro de prazo. O teste de configuração usava 15 segundos,
 por isso podia funcionar enquanto a automação, que limitava a 6 segundos, falhava.
 
 ### Navegador já aberto: não minimizar ao procurar uma aba
 
-Antes de ativar ou restaurar um aplicativo, o Jarvis verifica se a janela em
+Antes de ativar ou restaurar um aplicativo, o Atlas verifica se a janela em
 primeiro plano já corresponde ao pedido. A existência de outras janelas com
 nomes semelhantes não invalida a janela ativa. Assim, `click` com `title=Opera GX`
 pode seguir diretamente para localizar a aba descrita, sem clicar novamente
@@ -404,7 +404,7 @@ O histórico recente fica limitado a 64 entradas na memória de trabalho, e um
 resumo de progresso acompanha as observações seguintes. O total de entradas
 continua sendo contado mesmo depois de o histórico recente ser reduzido.
 
-Ao executar uma sequência, o Jarvis abre automaticamente um painel compacto de
+Ao executar uma sequência, o Atlas abre automaticamente um painel compacto de
 acompanhamento, recolhendo a janela principal. Também é possível abri-lo pelo
 botão **Desktop ao vivo** no topo, ao lado dos controles, ou pela tecla **F8**. O painel mostra a captura do monitor principal,
 o cursor e a etapa atual, atualizando a prévia duas vezes por segundo. A prévia
@@ -415,7 +415,7 @@ No Windows compatível, o painel solicita exclusão das capturas para evitar
 reflexos infinitos. Se o sistema não permitir isso, a prévia informa que está
 indisponível. Antes de capturar ou enviar entradas, o painel se oculta brevemente
 com confirmação da interface; depois reaparece. Não aceita cliques na imagem
-como comandos. **PARAR** solicita interrupção; **Voltar ao Jarvis** interrompe uma
+como comandos. **PARAR** solicita interrupção; **Voltar ao Atlas** interrompe uma
 execução ativa e reabre a interface completa. Uma chamada Gemini já em andamento
 pode levar até seu prazo para retornar, mas nenhuma nova entrada é enviada após
 a interrupção ser detectada. O fail-safe do mouse continua ativo.
@@ -458,7 +458,7 @@ métodos por elementos da página. Isso não conecta automaticamente o Playwrigh
 às abas de um Opera já aberto ou à conta logada nesse navegador.
 
 Se a sessão Live não conectar, não responder com uma proposta válida ou cair,
-o Jarvis tenta a análise REST com a captura de referência, uma alternativa
+o Atlas tenta a análise REST com a captura de referência, uma alternativa
 que também depende de acesso e cota. A sessão não é reaberta em toda etapa
 após uma falha. Sem os dois métodos disponíveis, informa a falha e não clica
 às cegas. **PARAR** interrompe a tarefa e encerra a transmissão.
@@ -490,7 +490,7 @@ foram copiados para o repositório.
 
 ### Drive local: liberar uma pasta de leitura
 
-O caminho `G:\Meu Drive\CLIENTES` era recusado pela restrição local do Jarvis,
+O caminho `G:\Meu Drive\CLIENTES` era recusado pela restrição local do Atlas,
 não por um erro demonstrado na API do Google Drive. Na máquina com o Drive já
 montado, execute na pasta do projeto:
 
@@ -530,7 +530,7 @@ O log mostra falha de confirmação/planejamento durante a restauração, não u
 clique no Spotify comprovadamente concluído. Agora a identificação do Spotify
 considera o processo `Spotify.exe`, inclusive quando a janela exibe o nome da
 música. Se o aplicativo já estiver em execução, mas a ativação direta falhar,
-o Jarvis tenta o protocolo `spotify:` somente se ele estiver registrado no
+o Atlas tenta o protocolo `spotify:` somente se ele estiver registrado no
 Windows, e confirma a janela em primeiro plano antes de dizer que abriu.
 Se isso não funcionar, a alternativa visual continua disponível. Não elimina
 indisponibilidade do Gemini nem garante ativação em qualquer instalação.

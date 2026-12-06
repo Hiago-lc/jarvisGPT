@@ -10,7 +10,7 @@ def configure(save=False):
     from google.genai import types
     from PIL import Image
     if not gemini.api_key():
-        print('Chave Gemini não configurada. Configure-a no Jarvis primeiro.')
+        print('Chave Gemini não configurada. Configure-a no Atlas primeiro.')
         return 1
     cl = gemini.client(timeout_ms=15000, strict_timeout=True)
     try:
@@ -39,7 +39,7 @@ def configure(save=False):
                 settings = json.loads(gemini._KEY_FILE.read_text(encoding='utf-8'))
                 settings['gemini_visual_model'] = name
                 write_json(gemini._KEY_FILE, settings)
-                print(f'Modelo visual testado e salvo: {name}. Reinicie o Jarvis.')
+                print(f'Modelo visual testado e salvo: {name}. Reinicie o Atlas.')
                 return 0
             except Exception as error:
                 # Never print SDK exceptions that might include request details.

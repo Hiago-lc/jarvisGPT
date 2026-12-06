@@ -10,7 +10,7 @@ def configure():
 
     key = os.environ.get("OPENAI_API_KEY", "").strip()
     if not key:
-        raise SystemExit("Defina OPENAI_API_KEY no ambiente antes de iniciar o Jarvis.")
+        raise SystemExit("Defina OPENAI_API_KEY no ambiente antes de iniciar o Atlas.")
     # Preserve every saved setting. Keys are injected into runtime copies only.
     data = copy.deepcopy(cm.load_api_keys())
     providers = data.setdefault("providers", {})

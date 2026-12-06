@@ -1,5 +1,5 @@
 """WhatsApp da HAIZEN pelo WhatsApp Web: ler as não lidas, ler uma conversa e
-responder. Responder SEMPRE passa pela confirmação na tela: o Jarvis mostra
+responder. Responder SEMPRE passa pela confirmação na tela: o Atlas mostra
 para quem e o quê, e só envia depois do OK."""
 from core import outcome
 

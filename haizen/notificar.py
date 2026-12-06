@@ -89,7 +89,7 @@ def _windows(titulo: str, texto: str) -> None:
     if not cfg.get("windows"):
         return
     try:
-        env = {**os.environ, "HAIZEN_AVISO_TITULO": f"Jarvis: {titulo}"[:120], "HAIZEN_AVISO_TEXTO": texto[:250]}
+        env = {**os.environ, "HAIZEN_AVISO_TITULO": f"Atlas: {titulo}"[:120], "HAIZEN_AVISO_TEXTO": texto[:250]}
         subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", _PS],
                        env=env, capture_output=True, timeout=20,
                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))

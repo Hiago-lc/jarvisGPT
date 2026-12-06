@@ -236,8 +236,8 @@ class MicrofoneDiagnosticoTests(unittest.TestCase):
 
     def test_window_explains_why_the_mic_is_ignored(self):
         fonte = (Path(__file__).resolve().parent.parent / "main.py").read_text(encoding="utf-8")
-        for trecho in ("o Jarvis está dormindo", "o push-to-talk está ligado",
-                       "o microfone está desligado no Jarvis", "não captou nenhum som em 20 s"):
+        for trecho in ("o Atlas está dormindo", "o push-to-talk está ligado",
+                       "o microfone está desligado no Atlas", "não captou nenhum som em 20 s"):
             self.assertIn(trecho, fonte)
 
 

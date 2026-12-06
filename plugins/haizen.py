@@ -1,4 +1,4 @@
-"""HAIZEN: o Jarvis delega trabalhos aos agentes da agência e você aprova.
+"""HAIZEN: o Atlas delega trabalhos aos agentes da agência e você aprova.
 
 Uma ferramenta só, com uma ação, em vez de seis ferramentas: o modelo local
 recebe poucas ferramentas por vez, e esta precisa caber sempre ("tier": core).
@@ -71,7 +71,7 @@ _retomado = False
 
 def _retomar(player) -> None:
     """Na primeira chamada da sessão: trabalhos que ficaram pela metade quando
-    o Jarvis fechou voltam à fila, e a fila volta a andar."""
+    o Atlas fechou voltam à fila, e a fila volta a andar."""
     global _retomado
     if _retomado:
         return
@@ -163,7 +163,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             return "Agentes: " + "; ".join(f"{a.nome} ({a.descricao})" for a in lista)
 
         if acao == "central":
-            # Dentro da janela do Jarvis, a central abre ali mesmo, na tela
+            # Dentro da janela do Atlas, a central abre ali mesmo, na tela
             # pedida ("abre o financeiro"); sem a janela, no navegador.
             pedido = " ".join(str(p.get(k) or "") for k in ("pedido", "tipo", "dados")).lower()
             rota = next((r for r, chaves in _TELAS if any(c in pedido for c in chaves)), "")

@@ -36,7 +36,7 @@ _TIPOS = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8"
 
 
 # ── versão do código que está rodando ───────────────────────────────────────
-# Uma cópia do Jarvis que iniciou com o Windows fica rodando escondida com o
+# Uma cópia do Atlas que iniciou com o Windows fica rodando escondida com o
 # código daquele momento. Comparando as datas dos arquivos, a página avisa que
 # há uma versão nova no disco e oferece reiniciar.
 RAIZ = Path(__file__).resolve().parents[2]
@@ -64,7 +64,7 @@ def versao_no_disco() -> float:
     return max(_arquivos_de_codigo().values(), default=0.0)
 
 
-# Só conta mudança em arquivo que JÁ existia quando o Jarvis abriu: um script
+# Só conta mudança em arquivo que JÁ existia quando o Atlas abriu: um script
 # solto que alguém (ou um agente) grave na pasta não é versão nova. Uma
 # atualização de verdade sempre altera arquivos que já existiam.
 _CODIGO_INICIAL = _arquivos_de_codigo()
@@ -243,7 +243,7 @@ def _abrir_pasta(caminho: str) -> dict:
 class _Handler(BaseHTTPRequestHandler):
     server_version = "CentralHAIZEN"
 
-    def log_message(self, fmt, *args):  # silencioso no console do Jarvis
+    def log_message(self, fmt, *args):  # silencioso no console do Atlas
         pass
 
     # ── respostas ───────────────────────────────────────────────────────────
@@ -473,7 +473,7 @@ class _Handler(BaseHTTPRequestHandler):
             if not marca or not Path(marca).is_dir():
                 raise ValueError("este cliente não tem pasta cadastrada nas marcas")
             if metodo == "POST":
-                arq = guia.anotar(Path(marca), str(c.get("nota") or ""), "contado ao Jarvis")
+                arq = guia.anotar(Path(marca), str(c.get("nota") or ""), "contado ao Atlas")
                 return {"ok": True, "arquivo": str(arq)}
             return {"arquivo": str(guia.arquivo_guia(Path(marca))), "guia": guia.ler_guia(Path(marca))}
         if len(partes) == 3 and partes[0] == "tarefas" and partes[2] == "acessos":
@@ -791,7 +791,7 @@ class _Handler(BaseHTTPRequestHandler):
             gapi.concluir(q.get("state", ""), q.get("code", ""))
             from haizen import googleads
             googleads.sincronizar_contas()
-            titulo, texto = "Google Ads conectado", "Pode fechar esta aba e voltar ao Jarvis: as contas já aparecem na tela Google Ads."
+            titulo, texto = "Google Ads conectado", "Pode fechar esta aba e voltar ao Atlas: as contas já aparecem na tela Google Ads."
         except Exception as e:  # noqa: BLE001
             titulo, texto = "Não conectou", str(e)
         import html as _html
@@ -1034,7 +1034,7 @@ class _Handler(BaseHTTPRequestHandler):
         return _NAO_ACHOU
 
     def _pc(self, metodo, partes):
-        """O Claude (cérebro do Jarvis) controlando o PC pelas ações do Jarvis.
+        """O Claude (cérebro do Atlas) controlando o PC pelas ações do Atlas.
         Ações irreversíveis caem na confirmação da tela, como na voz."""
         from haizen.central import cerebro
         rota = partes[0] if partes else ""
@@ -1052,7 +1052,7 @@ class _Handler(BaseHTTPRequestHandler):
         return _NAO_ACHOU
 
     def _janela(self, metodo, partes, q):
-        """A interface comandando o Jarvis da janela (só quando ele está aberto)."""
+        """A interface comandando o Atlas da janela (só quando ele está aberto)."""
         from haizen.central import janela
         p = janela.ponte()
         if p is None:
@@ -1065,7 +1065,7 @@ class _Handler(BaseHTTPRequestHandler):
                     "ultima": hist[-1]["criado_em"] if hist else 0}
         if rota == "agente" and metodo == "POST":
             if not hasattr(p, "agente"):
-                raise ValueError("reinicie o Jarvis para usar este botão")
+                raise ValueError("reinicie o Atlas para usar este botão")
             p.agente(bool(self._corpo().get("ligado")))
             return {"ok": True}
         if rota == "mensagem" and metodo == "POST":
@@ -1273,7 +1273,7 @@ def iniciar(abrir_navegador: bool = True, assumir: bool = False, espera: float =
 
 
 def desligar(espera: float = 0.4) -> None:
-    """Desliga o Jarvis inteiro: WhatsApp escondido, central, janela e voz.
+    """Desliga o Atlas inteiro: WhatsApp escondido, central, janela e voz.
     O que estava sendo feito pelos agentes volta à fila na próxima vez."""
     import time as _time
     _time.sleep(espera)                 # a resposta chega à página (ou é falada) antes
@@ -1295,7 +1295,7 @@ def desligar(espera: float = 0.4) -> None:
 
 
 def _retomar_fila() -> None:
-    """Trabalhos que ficaram pela metade quando o Jarvis fechou voltam à fila,
+    """Trabalhos que ficaram pela metade quando o Atlas fechou voltam à fila,
     e a fila volta a andar: o escritório não fica parado esperando um comando."""
     try:
         # Trabalhos parados pelo limite do Claude: voltam agora se ele já liberou.

@@ -2,7 +2,7 @@
 gestor criar os anúncios.
 
 O conector oficial da Meta cria criativo só com image_hash/image_url/video_id de
-mídia que já está na conta: ele não envia arquivo do PC. Aqui o próprio Jarvis
+mídia que já está na conta: ele não envia arquivo do PC. Aqui o próprio Atlas
 envia pela Marketing API (/adimages e /advideos) com um token que tenha
 ads_management — de preferência o de um "usuário do sistema" do Gerenciador de
 Negócios (não vence). Sem esse token, para imagem, tenta o endereço público por
@@ -89,7 +89,7 @@ def situacao() -> dict:
     """Se o envio está pronto, para a tela."""
     tk = token()
     if not tk:
-        return {"pronto": False, "origem": "", "aviso": "Sem token do Meta Ads: cadastre um em Configurar para o Jarvis "
+        return {"pronto": False, "origem": "", "aviso": "Sem token do Meta Ads: cadastre um em Configurar para o Atlas "
                                                          "subir imagens e vídeos."}
     try:
         d = _http("GET", f"{GRAPH}/debug_token?" + urllib.parse.urlencode({"input_token": tk, "access_token": tk}),
@@ -100,7 +100,7 @@ def situacao() -> dict:
     ok = d.get("is_valid") and "ads_management" in escopos
     return {"pronto": bool(ok), "origem": "proprio" if token_proprio() else "instagram",
             "vence_em": int(d.get("expires_at") or 0),
-            "aviso": "" if ok else "O token não tem a permissão ads_management: o Jarvis não consegue subir arquivos."}
+            "aviso": "" if ok else "O token não tem a permissão ads_management: o Atlas não consegue subir arquivos."}
 
 
 def _act(conta_id: str) -> str:

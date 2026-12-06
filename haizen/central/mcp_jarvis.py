@@ -1,6 +1,6 @@
 """Ferramentas do JARVIS para o Claude (servidor MCP por stdio).
 
-O Claude Code, rodando como cérebro do Jarvis, abre este servidor a cada
+O Claude Code, rodando como cérebro do Atlas, abre este servidor a cada
 conversa. Cada ferramenta chama a central da HAIZEN que está rodando neste PC
 (http://127.0.0.1:8765), então tudo passa pelo mesmo lugar: o banco, a fila
 dos agentes, o WhatsApp escondido e as confirmações na tela.
@@ -59,7 +59,7 @@ def _api(metodo: str, caminho: str, corpo=None, **query):
             msg = ""
         raise RuntimeError(msg or f"a central respondeu {e.code}") from None
     except urllib.error.URLError:
-        raise RuntimeError("a central da HAIZEN não está aberta neste PC (abra o Jarvis)") from None
+        raise RuntimeError("a central da HAIZEN não está aberta neste PC (abra o Atlas)") from None
 
 
 def _cliente_id(nome: str):

@@ -53,7 +53,7 @@ def export_backup(destination):
 
 
 def main():
-    parser = argparse.ArgumentParser(description='Memória persistente do Jarvis. Não inclui chaves nem tokens Google nos backups.')
+    parser = argparse.ArgumentParser(description='Memória persistente do Atlas. Não inclui chaves nem tokens Google nos backups.')
     sub = parser.add_subparsers(dest='command', required=True)
     sub.add_parser('status')
     sub.add_parser('import').add_argument('source')

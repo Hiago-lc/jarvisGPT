@@ -1,6 +1,6 @@
 """Quanto cada parte do sistema gasta do Claude, e qual modelo cada uma usa.
 
-Toda chamada ao Claude Code (Jarvis na conversa, agentes, gestor de tráfego)
+Toda chamada ao Claude Code (Atlas na conversa, agentes, gestor de tráfego)
 é anotada com os tokens, o tempo e o custo equivalente em API que o próprio
 Claude Code informa. A assinatura não cobra esse valor: ele serve como medida
 do peso de cada chamada no limite de uso.
@@ -35,7 +35,7 @@ CREATE INDEX IF NOT EXISTS claude_uso_data ON claude_uso(criado_em);
 """
 
 # Modelos que a pessoa escolhe por área. "" = o padrão do Claude Code.
-AREAS = {"jarvis": "Jarvis (conversa)", "agentes": "Agentes (produção)", "gerente": "Gerente (planos)",
+AREAS = {"jarvis": "Atlas (conversa)", "agentes": "Agentes (produção)", "gerente": "Gerente (planos)",
          "trafego": "Gestor de tráfego", "social": "Social (Instagram)",
          "qualidade": "Checagem de qualidade", "ecommerce": "Gestor de e-commerce",
          "googleads": "Gestor de Google Ads"}

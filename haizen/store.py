@@ -1,10 +1,10 @@
 """Fichas de clientes e trabalhos, em SQLite.
 
-O banco fica na pasta de dados do Jarvis (fora do repositório; no Windows,
+O banco fica na pasta de dados do Atlas (fora do repositório; no Windows,
 %LOCALAPPDATA%\\JarvisGPT\\haizen.db). As entregas vão para uma pasta que você
 abre no Explorer: Documentos\\HAIZEN\\entregas.
 
-O Jarvis e o servidor MCP do Claude abrem o mesmo banco em processos
+O Atlas e o servidor MCP do Claude abrem o mesmo banco em processos
 diferentes; o modo WAL e o tempo de espera cuidam disso.
 """
 from __future__ import annotations
@@ -237,7 +237,7 @@ _COLUNAS_NOVAS = {
         "pergunta": "TEXT NOT NULL DEFAULT ''",       # o que o agente perguntou
         "resposta": "TEXT NOT NULL DEFAULT ''",       # a sua resposta
         "sessao": "TEXT NOT NULL DEFAULT ''",         # conversa do Claude Code para continuar
-        "retomar": "TEXT NOT NULL DEFAULT ''",        # conversa interrompida (tempo, limite, Jarvis fechado)
+        "retomar": "TEXT NOT NULL DEFAULT ''",        # conversa interrompida (tempo, limite, Atlas fechado)
         "revisao_de": "INTEGER NOT NULL DEFAULT 0",   # nova versão (refazer) de qual trabalho
         "ajuste": "TEXT NOT NULL DEFAULT ''",         # o que mudar nessa nova versão
         "interrupcoes": "INTEGER NOT NULL DEFAULT 0", # quantas vezes passou do tempo seguidas
@@ -429,7 +429,7 @@ def pegar_proximo() -> dict | None:
 
 
 def recuperar_interrompidos() -> int:
-    """Trabalhos que ficaram 'executando' quando o Jarvis fechou voltam à fila."""
+    """Trabalhos que ficaram 'executando' quando o Atlas fechou voltam à fila."""
     with conexao() as con:
         cur = con.execute("UPDATE trabalhos SET status='na_fila', atualizado_em=? "
                           "WHERE status='executando'", (time.time(),))
@@ -553,7 +553,7 @@ def pasta_da_marca(cliente_id: int | None, texto: str = "", marca: str = "") -> 
     return ""
 
 
-# ── conversa do Jarvis (web e janela de voz no mesmo histórico) ─────────────
+# ── conversa do Atlas (web e janela de voz no mesmo histórico) ─────────────
 def guardar_mensagem(papel: str, texto: str, acoes: list | None = None,
                      origem: str = "web") -> None:
     import json as _json

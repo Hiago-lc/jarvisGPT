@@ -1,4 +1,4 @@
-"""O Claude como cérebro do Jarvis na central.
+"""O Claude como cérebro do Atlas na central.
 
 Cada mensagem da página (digitada ou falada) vira uma volta do Claude Code
 headless, na assinatura do usuário, continuando a mesma conversa (--resume).
@@ -25,7 +25,7 @@ from haizen import executor, store
 TIMEOUT = int(os.environ.get("JARVIS_CLAUDE_TIMEOUT", "600"))
 MCP = Path(__file__).resolve().parent / "mcp_jarvis.py"
 _TRAVA = threading.Lock()
-# Leitura, pesquisa e as ferramentas do Jarvis. Escrever arquivos e rodar
+# Leitura, pesquisa e as ferramentas do Atlas. Escrever arquivos e rodar
 # comandos é trabalho dos agentes (projetos), que têm pasta própria.
 PERMITIDAS = ("mcp__jarvis", "Read", "Glob", "Grep", "LS", "WebSearch", "WebFetch", "TodoWrite")
 
@@ -190,7 +190,7 @@ def _config_mcp() -> Path:
     env = executor.env_mcp(MCP)
     from haizen import trafego
     cfg = {"mcpServers": {"jarvis": {"command": executor._python_console(), "args": [str(MCP)], "env": env},
-                          # Meta Ads (só leitura liberada ao Jarvis) pelo token que não vence.
+                          # Meta Ads (só leitura liberada ao Atlas) pelo token que não vence.
                           trafego.SERVIDOR: {"command": executor._python_console(), "args": [str(trafego.MCP_META)],
                                              "env": executor.env_mcp(trafego.MCP_META)}}}
     arq = pasta() / "mcp.json"
@@ -201,9 +201,9 @@ def _config_mcp() -> Path:
 def _persona(por_voz: bool) -> str:
     try:
         from memory.config_manager import get_assistant_name, get_user_name
-        nome, usuario = get_assistant_name() or "Jarvis", get_user_name()
+        nome, usuario = get_assistant_name() or "Atlas", get_user_name()
     except Exception:  # noqa: BLE001
-        nome, usuario = "Jarvis", ""
+        nome, usuario = "Atlas", ""
     try:
         from memory.memory_manager import format_memory_for_prompt, load_memory
         mem = format_memory_for_prompt(load_memory())[:2500]
@@ -214,7 +214,7 @@ def _persona(por_voz: bool) -> str:
     dias = ["segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo"]
     raiz = raiz_clientes()
     return _PERSONA.format(
-        nome="Jarvis" if nome.upper() == "JARVIS" else nome,
+        nome="Atlas" if nome.upper() == "JARVIS" else nome,
         usuario=f" Você fala com {usuario}." if usuario else " Não invente o nome do usuário.",
         hoje=f"{dias[hoje.weekday()]}, {hoje.strftime('%d/%m/%Y')}",
         clientes=str(raiz) if raiz else "(pastas ainda não cadastradas nas marcas)",
@@ -223,7 +223,7 @@ def _persona(por_voz: bool) -> str:
 
 
 def permitidas() -> list[str]:
-    """As do Jarvis e, com o Meta Ads conectado, as de LEITURA do Meta. Alterar
+    """As do Atlas e, com o Meta Ads conectado, as de LEITURA do Meta. Alterar
     campanhas só por proposta aprovada (trafego_propor / tela Tráfego)."""
     lista = list(PERMITIDAS)
     try:

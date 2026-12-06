@@ -312,7 +312,7 @@ class WhisperSTT:
 
 # Frases que o Whisper "ouve" no silêncio ou no ruído: vêm das legendas de
 # vídeos com que ele foi treinado ("Legendas pela comunidade de Amara.org",
-# "Obrigado por assistir"...). Ninguém diz isso para o Jarvis de propósito.
+# "Obrigado por assistir"...). Ninguém diz isso para o Atlas de propósito.
 _ALUCINACOES = re.compile(
     r"legendas?\s+(?:pela|por|da)\s+comunidade\s+(?:de\s+|do\s+)?amara\.?\s*org"
     r"|subt[ií]tulos?\s+(?:realizados\s+)?(?:por|pela)\s+(?:la\s+)?comunidad\s+de\s+amara\.?\s*org"
@@ -333,7 +333,7 @@ def sem_alucinacao(texto: str) -> str:
     return limpo if re.search(r"\w{2,}", limpo) else ""
 
 
-ATUAL: "WhisperSTT | None" = None       # a instância da voz do Jarvis, se houver
+ATUAL: "WhisperSTT | None" = None       # a instância da voz do Atlas, se houver
 
 
 def _make(cfg: dict) -> WhisperSTT:

@@ -818,7 +818,7 @@ def call(contents, tier: str = FAST, config=None,
         code = next((item for item in visual_errors if item != "model_unavailable"),
                     visual_errors[-1] if visual_errors else "cooldown")
         messages = {
-            "request_deadline": "O serviço Gemini recusou o prazo da requisição visual. Atualize o Jarvis; o prazo precisa ser de pelo menos 10 segundos.",
+            "request_deadline": "O serviço Gemini recusou o prazo da requisição visual. Atualize o Atlas; o prazo precisa ser de pelo menos 10 segundos.",
             "quota": "A cota dos modelos visuais Gemini foi recusada. A voz Live tem cota separada; confira as cotas no Google AI Studio.",
             "timeout": "O modelo visual Gemini excedeu o tempo de resposta. Nenhuma entrada foi enviada nesta etapa.",
             "access_denied": "A chave não tem acesso ao modelo visual solicitado. Confira as permissões e restrições da chave Gemini.",

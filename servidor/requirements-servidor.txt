@@ -1,4 +1,4 @@
-# Dependências do Jarvis no servidor (Linux, sem tela, sem controle do PC).
+# Dependências do Atlas no servidor (Linux, sem tela, sem controle do PC).
 numpy>=1.24,<3
 httpx>=0.27,<1
 requests>=2.31,<3

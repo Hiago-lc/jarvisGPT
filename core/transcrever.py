@@ -1,6 +1,6 @@
 """Transcrição de arquivos de áudio (mensagens de voz do WhatsApp) com o Whisper local.
 
-Reaproveita o modelo que a voz do Jarvis já carregou; se ele não estiver
+Reaproveita o modelo que a voz do Atlas já carregou; se ele não estiver
 carregado (central aberta sem a janela), carrega um igual, uma vez só.
 Nada sai do computador.
 """

@@ -1,4 +1,4 @@
-> **Jarvis web:** o assistente e a central no navegador, no PC e no celular. Inicie com `py jarvis_web.py`. Veja [o guia](LEIA-ME-WEB.md).
+> **Atlas web:** o assistente e a central no navegador, no PC e no celular. Inicie com `py jarvis_web.py`. Veja [o guia](LEIA-ME-WEB.md).
 
 > **Central HAIZEN:** faturamento, clientes, tarefas e pipeline no seu PC. Veja [o guia](LEIA-ME-CENTRAL.md).
 
@@ -10,7 +10,7 @@
 
 > **Gemini + controle do computador:** veja [o guia atualizado](CONTROLE-COMPUTADOR.md). Inicie com `python start_gemini.py` para voltar ao Gemini.
 
-> **Versão Jarvis GPT:** use `python start_openai.py` para iniciar com OpenAI.
+> **Versão Atlas GPT:** use `python start_openai.py` para iniciar com OpenAI.
 > Veja [o guia em português](LEIA-ME-GPT.md) para configurar a chave e importar conversas do ChatGPT.
 > A documentação original abaixo também descreve recursos do modo Gemini.
 

@@ -1,4 +1,4 @@
-"""Arquivos que você envia ao Jarvis e aos projetos (fotos, vídeos, PDFs, logos).
+"""Arquivos que você envia ao Atlas e aos projetos (fotos, vídeos, PDFs, logos).
 
 Cada envio fica em %LOCALAPPDATA%\\JarvisGPT\\jarvis-claude\\anexos com um id
 (o nome salvo). O Claude abre de lá; ao abrir um projeto, os arquivos são

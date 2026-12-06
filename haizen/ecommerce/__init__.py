@@ -1,6 +1,6 @@
 """Gestor de e-commerce: as lojas Shopify e Tray dos clientes.
 
-Todo dia o Jarvis lê pedidos, produtos e cupons de cada loja, calcula as
+Todo dia o Atlas lê pedidos, produtos e cupons de cada loja, calcula as
 métricas aqui mesmo (sem gastar o Claude) e pede ao Claude uma análise com
 propostas: cupom, promoção, preço, SEO, pausar produto. Nada muda na loja sem
 você aprovar; ao aprovar, quem aplica é este código, do jeito exato que estava
@@ -530,7 +530,7 @@ def _mudar_acao(aid: int, **campos) -> dict:
 
 
 def propor(lid: str, tipo: str, titulo: str, motivo: str = "", detalhes: dict | None = None, origem: str = "pedido") -> dict:
-    """Uma proposta feita por você ou pelo Jarvis na conversa. Fica esperando a aprovação."""
+    """Uma proposta feita por você ou pelo Atlas na conversa. Fica esperando a aprovação."""
     lj = loja(lid)
     det = validar(lj, tipo, detalhes or {}) if tipo != "alerta" else {}
     if det.get("produto_id") and not det.get("produto_nome"):
@@ -632,7 +632,7 @@ def reverter_promocoes(hoje: dt.date | None = None) -> int:
 
 
 def buscar_produtos(lid: str, busca: str = "", limite: int = 20) -> list[dict]:
-    """Produtos da loja pelo nome (para o Jarvis montar uma proposta com o id certo)."""
+    """Produtos da loja pelo nome (para o Atlas montar uma proposta com o id certo)."""
     lj = loja(lid)
     b = _slug(busca)
     out = []

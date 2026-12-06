@@ -1,4 +1,4 @@
-# Jarvis com OpenAI e histórico do ChatGPT
+# Atlas com OpenAI e histórico do ChatGPT
 
 Esta versão aproveita as ferramentas, confirmações e memória existentes do projeto.
 O novo inicializador escolhe GPT para conversa e tarefas auxiliares, Whisper da
@@ -6,7 +6,7 @@ OpenAI para ouvir e a voz do sistema para falar. Não usa Gemini como fallback.
 O SDK Google continua instalado porque o aplicativo usa seus tipos internamente;
 isso não significa que o inicializador envie requisições ao Gemini.
 
-## Instalar no computador que o Jarvis vai controlar
+## Instalar no computador que o Atlas vai controlar
 
 Use Python 3.11 ou 3.12 e um ambiente virtual:
 
@@ -42,7 +42,7 @@ mantê-la somente no ambiente. Inicie sempre por `start_openai.py`.
 O uso da API é cobrado separadamente da assinatura do ChatGPT.
 Áudio e contexto necessário para responder são enviados à OpenAI.
 Para fala no Linux, instale também a voz do sistema `espeak-ng`.
-O Jarvis precisa rodar na máquina que controla, com acesso a microfone,
+O Atlas precisa rodar na máquina que controla, com acesso a microfone,
 saída de som, captura de tela e permissões de acessibilidade do sistema.
 
 ## Aproveitar trabalho anterior no ChatGPT
@@ -56,7 +56,7 @@ ou o arquivo `conversations.json`:
 python -m memory.chatgpt_history /caminho/exportacao.zip
 ```
 
-Depois diga ao Jarvis, por exemplo: "Busque no meu histórico do ChatGPT o
+Depois diga ao Atlas, por exemplo: "Busque no meu histórico do ChatGPT o
 projeto de automação que estávamos fazendo". A ferramenta
 `search_chatgpt_history` pesquisa os textos importados localmente e envia
 somente os trechos encontrados como resultado para o modelo. O histórico
@@ -64,7 +64,7 @@ não é todo colocado em cada pedido. É uma busca por palavras, não uma
 sincronização contínua; exporte e importe novamente para atualizar.
 
 O banco fica em `memory/chatgpt_history.db` (ignorado pelo Git). Para apagar
-esse contexto, feche o Jarvis e remova esse arquivo. Conversas removidas de
+esse contexto, feche o Atlas e remova esse arquivo. Conversas removidas de
 uma exportação anterior continuam no banco até você apagá-lo e reimportar.
 Arquivos anexados, imagens e conteúdo não textual não são importados.
 Documentos, instruções pessoais e arquivos de Projetos precisam ser

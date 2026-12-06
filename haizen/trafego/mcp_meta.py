@@ -3,7 +3,7 @@ do sistema (o que não vence). Substitui o conector oficial da Meta, que exige u
 navegador de cada computador e cai de tempos em tempos.
 
 Os nomes seguem os do conector oficial (ads_get_ad_entities, ads_update_entity...) para o gestor
-trabalhar do mesmo jeito. Leitura e escrita ficam separadas: na análise o Jarvis só libera as de
+trabalhar do mesmo jeito. Leitura e escrita ficam separadas: na análise o Atlas só libera as de
 leitura; as de escrita só entram depois que você aprova a ação.
 """
 from __future__ import annotations
@@ -289,7 +289,7 @@ def ads_create_creative(account_id: str, name: str, page_id: str, message: str, 
                         instagram_user_id: str = "", whatsapp_number: str = "") -> dict:
     """Cria um criativo de imagem (image_hash ou image_url) ou de vídeo (video_id + thumbnail_url), com
     o texto principal (message), título, descrição, link e botão (SHOP_NOW, LEARN_MORE, SIGN_UP,
-    CONTACT_US, WHATSAPP_MESSAGE, MESSAGE_PAGE, BUY_NOW...). Use os image_hash/video_id que o Jarvis
+    CONTACT_US, WHATSAPP_MESSAGE, MESSAGE_PAGE, BUY_NOW...). Use os image_hash/video_id que o Atlas
     já enviou para a conta."""
     cta = {"type": call_to_action}
     if link:
@@ -351,7 +351,7 @@ def ads_upload_media(account_id: str, arquivo: str) -> dict:
     Não cria nem altera anúncio. Use o caminho exato do arquivo aprovado."""
     arq = Path(arquivo).expanduser().resolve()
     if not any(arq.is_relative_to(p) for p in _pastas_permitidas()):
-        return {"erro": "só envio arquivos das pastas dos clientes ou das entregas do Jarvis"}
+        return {"erro": "só envio arquivos das pastas dos clientes ou das entregas do Atlas"}
     if not arq.is_file():
         return {"erro": f"arquivo não encontrado: {arquivo}"}
     ext = arq.suffix.lower()

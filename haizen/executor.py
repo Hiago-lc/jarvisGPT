@@ -116,7 +116,7 @@ def _candidatos_claude() -> list[Path]:
     """Onde os instaladores do Claude Code costumam deixá-lo, além do PATH.
 
     O instalador nativo põe o executável em ~/.local/bin, pasta que muitas
-    vezes não está no PATH do terminal (ou do Jarvis, aberto antes dela
+    vezes não está no PATH do terminal (ou do Atlas, aberto antes dela
     entrar). O npm global usa %APPDATA%\\npm.
     """
     home = Path.home()
@@ -132,13 +132,13 @@ def _candidatos_claude() -> list[Path]:
 
 # Quando o Claude Code responde "Not logged in", os trabalhos seguintes vão
 # direto para o modelo local por 10 minutos (depois disso tenta de novo: dá
-# tempo de a pessoa rodar "claude" e "/login" sem reiniciar o Jarvis).
+# tempo de a pessoa rodar "claude" e "/login" sem reiniciar o Atlas).
 _SEM_LOGIN = {"ate": 0.0}
 AVISO_LOGIN = ("O Claude Code deste PC não está conectado à sua conta. Para conectar: dê dois cliques em "
                "conectar-claude.bat (na área de trabalho ou em C:\\JARVIS), digite /login e escolha a conta "
                "com assinatura. Depois clique em Tentar de novo.")
 # Cair no modelo local quando o Claude Code falha só se a pessoa pedir: o modelo
-# local divide a placa de vídeo com a voz do Jarvis e estoura a memória.
+# local divide a placa de vídeo com a voz do Atlas e estoura a memória.
 PERMITIR_LOCAL = os.environ.get("HAIZEN_PERMITIR_LOCAL", "").strip() == "1"
 
 
@@ -221,7 +221,7 @@ def _checar_cancelado() -> None:
 
 def _matar_arvore(proc: subprocess.Popen) -> None:
     """Mata o Claude Code e o que ele abriu (ffmpeg, node, python): no Windows, matar só o
-    processo pai deixa os filhos segurando a saída e o Jarvis fica esperando para sempre."""
+    processo pai deixa os filhos segurando a saída e o Atlas fica esperando para sempre."""
     try:
         if os.name == "nt":
             subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True, timeout=30)
@@ -239,7 +239,7 @@ def _matar_arvore(proc: subprocess.Popen) -> None:
 FERRAMENTAS = Path(__file__).resolve().parent / "producao" / "ferramentas.py"
 # O que o Claude Code pode usar ao produzir: ler/escrever arquivos (só nas
 # pastas liberadas com --add-dir e na pasta do trabalho) e rodar o Python do
-# Jarvis (as ferramentas), o ffmpeg e o Node (sites). Nada de apagar fora.
+# Atlas (as ferramentas), o ffmpeg e o Node (sites). Nada de apagar fora.
 PERMISSOES = ("Read", "Write", "Edit", "MultiEdit", "Glob", "Grep", "LS", "TodoWrite", "WebSearch", "WebFetch",
               "Bash(python:*)", "Bash(python3:*)", "Bash(py:*)", "Bash(ffmpeg:*)", "Bash(ffprobe:*)",
               "Bash(node:*)", "Bash(npm:*)", "Bash(npx:*)", "Bash(mkdir:*)", "Bash(ls:*)", "Bash(dir:*)",
@@ -292,7 +292,7 @@ def pasta_trilhas() -> Path | None:
 
 
 def _config_mcp_producao(pasta: Path) -> Path:
-    # Fica nos dados do Jarvis, não na pasta do cliente: leva chaves (ElevenLabs) que não podem ir ao Drive.
+    # Fica nos dados do Atlas, não na pasta do cliente: leva chaves (ElevenLabs) que não podem ir ao Drive.
     import hashlib
     from core.data_paths import data_dir
     d = Path(data_dir()) / "mcp"
@@ -314,7 +314,7 @@ def _config_mcp_producao(pasta: Path) -> Path:
 
 def _processo(cmd: list[str], *, input: str, cwd: str, env: dict, timeout: int) -> subprocess.CompletedProcess:
     """Como subprocess.run, mas no tempo esgotado mata a árvore inteira (ffmpeg, node, python que o
-    Claude Code abriu); senão os filhos seguram a saída e o Jarvis espera para sempre."""
+    Claude Code abriu); senão os filhos seguram a saída e o Atlas espera para sempre."""
     _checar_cancelado()
     extra = {} if os.name == "nt" else {"start_new_session": True}
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
@@ -340,7 +340,7 @@ def _processo(cmd: list[str], *, input: str, cwd: str, env: dict, timeout: int) 
 
 
 def _python_console() -> str:
-    """O Python do Jarvis em modo console (pythonw não mostra a saída)."""
+    """O Python do Atlas em modo console (pythonw não mostra a saída)."""
     exe = Path(sys.executable)
     console = exe.with_name("python.exe") if exe.name.lower() == "pythonw.exe" else exe
     return str(console if console.is_file() else exe)
@@ -466,7 +466,7 @@ def _raiz_clientes() -> Path | None:
 
 
 def pasta_cliente_citada(texto: str) -> Path | None:
-    """Uma pasta de cliente citada no pedido, mesmo recém-criada e ainda sem cadastro no Jarvis:
+    """Uma pasta de cliente citada no pedido, mesmo recém-criada e ainda sem cadastro no Atlas:
     pelo caminho (".../CLIENTES/79 - Match Jobs", "G:\\Meu Drive\\CLIENTES\\79 - Match Jobs") ou pelo nome
     ("na pasta 79 - Match Jobs", "pasta da Match Jobs")."""
     raiz = _raiz_clientes()
@@ -607,7 +607,7 @@ anúncio de marca grande. "Correto" não basta; parecer template é reprovação
   abra a grade com Read, escolha os melhores pelo número e abra os pins escolhidos para ver o detalhe.
   A Biblioteca de Anúncios da Meta mostra o que o mercado está rodando no nicho; Behance/Dribbble, acabamento.
 - Antes das buscas: o PADRÃO DO CLIENTE (grade `fontes/referencias/historico-do-cliente.jpg`, se existir) e as peças
-  aprovadas no Jarvis em `{aprovados}` (comece pelas pastas com o nome deste cliente). As buscas servem para ELEVAR
+  aprovadas no Atlas em `{aprovados}` (comece pelas pastas com o nome deste cliente). As buscas servem para ELEVAR
   esse padrão (layout mais forte, acabamento de marca grande), não para trocar a cara da marca.
 - `prancha(...)` com 4 a 6 escolhidas → `fontes/referencias/prancha.jpg` e, em `fontes/direcao.md` (curto, 6–10 linhas):
   o conceito da peça e, para cada referência, O QUE pegar dela (grade, tipografia, tratamento de foto, cor, composição
@@ -659,7 +659,7 @@ _IMAGENS_HIST = {".png", ".jpg", ".jpeg", ".webp"}
 
 def historico_visual(marca: Path | None, pasta: Path, maximo: int = 16) -> Path | None:
     """Grade com as peças mais recentes que a HAIZEN já fez para o cliente (as pastas de campanha,
-    não as do Jarvis): o padrão que o cliente aprova. O agente vê isso antes de criar, em vez de
+    não as do Atlas): o padrão que o cliente aprova. O agente vê isso antes de criar, em vez de
     inventar uma linguagem genérica. Até 3 peças por pasta, das pastas mais novas para as antigas."""
     if not marca or not Path(marca).is_dir():
         return None
@@ -732,7 +732,7 @@ def historico_visual(marca: Path | None, pasta: Path, maximo: int = 16) -> Path 
 
 
 def aprovados_do_cliente(cliente: str) -> list[Path]:
-    """Peças aprovadas no Jarvis deste cliente (a biblioteca guarda com o nome do cliente na pasta)."""
+    """Peças aprovadas no Atlas deste cliente (a biblioteca guarda com o nome do cliente na pasta)."""
     raiz = pasta_aprovados()
     if not raiz or not cliente:
         return []
@@ -1042,7 +1042,7 @@ def instrucoes_da_pasta(pasta: Path, marca: Path | None, projeto: Path | None, a
         "- Português do Brasil. Nunca invente preço, prazo, número ou depoimento.",
         "- Economize: não repita leituras, não gere versões que ninguém pediu (as 2 direções do Padrão de criação fazem parte do processo e ficam em `fontes/`), não escreva textos longos de explicação.",
         f"- Scripts auxiliares que você escrever (python para gerar planilhas, ler .docx etc.) ficam em `fontes/` desta pasta. "
-        f"NUNCA grave nada na pasta do Jarvis (`{Path(__file__).resolve().parents[1].as_posix()}`) nem em outro lugar fora "
+        f"NUNCA grave nada na pasta do Atlas (`{Path(__file__).resolve().parents[1].as_posix()}`) nem em outro lugar fora "
         "desta pasta.",
         "",
         "## Quando perguntar",
@@ -1272,7 +1272,7 @@ def _checar_revisao(t: dict, pasta: Path, r: dict, modelo_agente: str, anterior:
 
 
 def executar_local(prompt: str) -> str:
-    """O modelo configurado no Jarvis (Ollama no perfil local). O motivo de uma
+    """O modelo configurado no Atlas (Ollama no perfil local). O motivo de uma
     falha vai no erro, em vez de um "não respondeu" que não ajuda ninguém."""
     try:
         from haizen.central.cerebro import _limpar, _provedor
@@ -1407,11 +1407,11 @@ def _aviso_do_que_ja_existe(pasta: Path) -> str:
 def _producao_continuavel(t: dict, prompt: str, pasta: Path, leitura: list[Path], sessao: str, ref: str,
                           modelo: str) -> dict:
     """Roda a produção numa conversa com id conhecido. Se for interrompida (tempo, limite do Claude,
-    Jarvis fechado), a próxima rodada continua essa conversa em vez de começar do zero."""
+    Atlas fechado), a próxima rodada continua essa conversa em vez de começar do zero."""
     timeout = TIMEOUT_POR_AGENTE.get(t["agente"], PRODUCAO_TIMEOUT)
     retomar = "" if sessao else (t.get("retomar") or "")
     if retomar:
-        motivo = "passou do tempo da rodada" if int(t.get("interrupcoes") or 0) else "o Jarvis parou no meio"
+        motivo = "passou do tempo da rodada" if int(t.get("interrupcoes") or 0) else "o Atlas parou no meio"
         try:
             r = executar_producao(_CONTINUAR.format(motivo=motivo), pasta, leitura, sessao=retomar,
                                   referencia=f"{ref} (continuação)", modelo=modelo, timeout=timeout)

@@ -3,7 +3,7 @@ import argparse
 
 
 def main():
-    parser = argparse.ArgumentParser(description='Conectar Google Agenda ao Jarvis por OAuth no navegador.')
+    parser = argparse.ArgumentParser(description='Conectar Google Agenda ao Atlas por OAuth no navegador.')
     parser.add_argument('--client', help='JSON de cliente OAuth para aplicativo de computador criado no Google Cloud')
     parser.add_argument('--check', action='store_true', help='Diagnóstico somente de leitura; não cria eventos nem mostra dados da agenda')
     parser.add_argument('--disconnect', action='store_true', help='Apagar autorização local; revogue também no painel da conta Google se desejar')

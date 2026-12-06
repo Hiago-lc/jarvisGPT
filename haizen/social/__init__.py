@@ -1,7 +1,7 @@
 """Social: o Instagram da própria HAIZEN — análise, raio-x, calendário, produção e publicação.
 
 Fluxo:
-1. Toda segunda (ou quando você pede) o Jarvis coleta o perfil, os posts e os
+1. Toda segunda (ou quando você pede) o Atlas coleta o perfil, os posts e os
    números pela API oficial, baixa a grade e o Claude analisa: nota de 0 a 100,
    o que melhorar e o calendário da semana.
 2. Você aprova os itens do calendário; cada um vira um trabalho da equipe
@@ -170,7 +170,7 @@ def _ig() -> str:
 # ── coleta ──────────────────────────────────────────────────────────────────
 def _baixar(url: str, destino: Path) -> Path | None:
     try:
-        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "HAIZEN-Jarvis"}),
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "HAIZEN-Atlas"}),
                                     timeout=60) as r:
             destino.write_bytes(r.read())
         return destino

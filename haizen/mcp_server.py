@@ -1,7 +1,7 @@
-"""Servidor MCP da HAIZEN: o Claude cria, testa e revisa os agentes do Jarvis.
+"""Servidor MCP da HAIZEN: o Claude cria, testa e revisa os agentes do Atlas.
 
 Roda no seu PC, aberto pelo app do Claude (ou pelo Claude Code), e conversa por
-stdio. Dá ao Claude acesso às mesmas fichas, agentes e trabalhos que o Jarvis
+stdio. Dá ao Claude acesso às mesmas fichas, agentes e trabalhos que o Atlas
 usa por voz. Instalação: `py -m haizen.instalar_mcp` (veja LEIA-ME-HAIZEN.md).
 
 Requer: pip install mcp (versão 1 ou 2)
@@ -11,7 +11,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-# Aberto como script pelo app do Claude: a pasta do Jarvis precisa estar no
+# Aberto como script pelo app do Claude: a pasta do Atlas precisa estar no
 # caminho de importação para `haizen` e `core` serem encontrados.
 _RAIZ = Path(__file__).resolve().parent.parent
 if str(_RAIZ) not in sys.path:
@@ -66,7 +66,7 @@ def salvar_agente(nome: str, titulo: str, descricao: str, executor: str,
                   instrucoes: str) -> dict:
     """Cria ou substitui um agente.
 
-    executor: 'local' (modelo do Jarvis, custo zero; textos curtos) ou 'claude'
+    executor: 'local' (modelo do Atlas, custo zero; textos curtos) ou 'claude'
     (Claude Code pela assinatura; reserve para propostas, código e trabalhos longos).
     instrucoes: o papel do agente, o formato da entrega e o tom. As regras gerais
     da HAIZEN (português, não inventar dados, perguntas no fim) já são acrescentadas
@@ -151,10 +151,10 @@ def ler_trabalho(id: int) -> dict:
 @mcp.tool()
 def criar_trabalho(agente: str, pedido: str, cliente: str = "",
                    executor_forcado: str = "", executar_agora: bool = False) -> dict:
-    """Coloca um trabalho na fila do Jarvis.
+    """Coloca um trabalho na fila do Atlas.
 
     executar_agora=True começa a processar já, neste servidor, mesmo com o
-    Jarvis fechado. Com executor 'claude', isso consome o limite da assinatura.
+    Atlas fechado. Com executor 'claude', isso consome o limite da assinatura.
     Para você mesmo fazer a entrega aqui na conversa, deixe False e use
     registrar_entrega."""
     r = servicos.delegar(agente, pedido, cliente, executor_forcado)
@@ -233,7 +233,7 @@ def registrar(tipo: str, campos: dict) -> dict:
 
 
 if __name__ == "__main__":
-    # A saída padrão é o canal com o Claude. O que o Jarvis imprime durante
+    # A saída padrão é o canal com o Claude. O que o Atlas imprime durante
     # um trabalho ("[Gemini] ...") vai para a saída de erro, não para o canal.
     worker.SAIDA_PARA_STDERR = True
     mcp.run()

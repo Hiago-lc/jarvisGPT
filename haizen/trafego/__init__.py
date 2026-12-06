@@ -1,6 +1,6 @@
 """Gestor de tráfego da HAIZEN: análise diária do Meta Ads e otimizações com aprovação.
 
-O Claude (Claude Code da assinatura) lê as contas pelas ferramentas próprias do Jarvis
+O Claude (Claude Code da assinatura) lê as contas pelas ferramentas próprias do Atlas
 (haizen/trafego/mcp_meta.py), que falam com a Marketing API usando o token do usuário do sistema,
 o que não vence (Tráfego → Configurar). Não depende mais do login do conector oficial da Meta.
 Na análise ele só tem as ferramentas de LEITURA; as otimizações viram propostas na tela Tráfego.
@@ -39,7 +39,7 @@ ESCRITA_POR_TIPO = {
     "orcamento": ("ads_update_entity",),
     "publico": ("ads_update_entity",),
     # Estrutura nova inclui os anúncios: com criativos que já existem na conta ou com as peças aprovadas
-    # (o Jarvis envia antes; se faltar alguma, o gestor envia com ads_upload_media).
+    # (o Atlas envia antes; se faltar alguma, o gestor envia com ads_upload_media).
     "estrutura": ("ads_create_campaign", "ads_create_ad_set", "ads_create_creative", "ads_create_ad",
                   "ads_update_entity", "ads_upload_media"),
     "subir_criativo": ("ads_create_creative", "ads_create_ad"),
@@ -146,7 +146,7 @@ def _claude(prompt: str, ferramentas: list[str], instrucao: str, referencia: str
         raise
 
 
-AVISO_CONEXAO = ("O Jarvis não conseguiu entrar no Meta Ads: confira o token do Meta Ads (usuário do sistema) em "
+AVISO_CONEXAO = ("O Atlas não conseguiu entrar no Meta Ads: confira o token do Meta Ads (usuário do sistema) em "
                  "Tráfego → Configurar. Ele precisa da permissão ads_management e de acesso às contas.")
 
 
@@ -611,7 +611,7 @@ def aprovar(aid: int, em_segundo_plano: bool = True, ativar: bool = False, nota:
     if a["status"] not in ("proposta", "falhou"):
         raise ValueError(f"a ação {aid} está {a['status']}, não esperando aprovação")
     if a["tipo"] == "manual":
-        return _mudar(aid, "anotada", "aprovada: é para fazer à mão (o Jarvis não altera isso sozinho)")
+        return _mudar(aid, "anotada", "aprovada: é para fazer à mão (o Atlas não altera isso sozinho)")
     if a["tipo"] == "criativo":
         return _criativo(a)
     if not a["alvo_id"] and a["tipo"] not in CRIAM:
@@ -667,13 +667,13 @@ def instrucao_aplicar(a: dict) -> str:
                      if x.get("video_id") else f"image_url {x['image_url']}" if x.get("image_url") else
                      "(não enviada: envie com ads_upload_media)")
                 linhas.append(f"- `{Path(str(x.get('arquivo'))).name}` → {m}")
-            o_que += ("\nPeças novas aprovadas (o Jarvis já enviou para a conta; crie o criativo com "
+            o_que += ("\nPeças novas aprovadas (o Atlas já enviou para a conta; crie o criativo com "
                       "ads_create_creative usando o hash/id e depois o anúncio):\n" + "\n".join(linhas) +
                       "\nPara conferir arquivos use ads_check_files; nunca troque por outro criativo.")
     elif a["tipo"] == "subir_criativo":
         o_que = _instrucao_subir(a)
     else:
-        raise ValueError(f"o tipo {a['tipo']} não é aplicado pelo Jarvis")
+        raise ValueError(f"o tipo {a['tipo']} não é aplicado pelo Atlas")
     if a["tipo"] in CRIAM:
         o_que += ("\nDepois de criar, ATIVE o que criou com ads_activate_entity (o dono escolheu publicar já ativo)."
                   if a.get("ativar") else
@@ -700,7 +700,7 @@ def aplicar(aid: int) -> dict:
         det = _detalhes(a)
         if a["tipo"] == "estrutura" and not det.get("pecas"):
             # Estrutura com peças citadas só no texto (caminhos dos arquivos aprovados): vira lista de peças
-            # para o Jarvis enviar antes, como no subir criativo.
+            # para o Atlas enviar antes, como no subir criativo.
             achados = arquivos_citados(json.dumps(det, ensure_ascii=False) + "\n" + (a.get("para") or "") + "\n"
                                        + (a.get("motivo") or ""))
             if achados:
@@ -710,7 +710,7 @@ def aplicar(aid: int) -> dict:
                                 (json.dumps(det, ensure_ascii=False)[:12000], aid))
                 a = acao(aid)
         if det.get("pecas") and a["tipo"] in ("subir_criativo", "estrutura"):
-            # O Jarvis envia os arquivos antes e passa hash/id prontos para ads_create_creative.
+            # O Atlas envia os arquivos antes e passa hash/id prontos para ads_create_creative.
             from haizen.trafego import envio
             anterior = a.get("resultado") or ""        # notas da tentativa anterior e a resposta do dono
 
@@ -737,7 +737,7 @@ def aplicar(aid: int) -> dict:
         ok, detalhe = False, str(e)
     if not ok and detalhe.upper().startswith("SEM_UPLOAD"):
         detalhe = ("O Meta não recebeu o arquivo (" + detalhe.split(":", 1)[-1].strip()[:300] +
-                   "). Cadastre o token do Meta Ads em Tráfego → Configurar para o Jarvis enviar as peças e tente de novo.")
+                   "). Cadastre o token do Meta Ads em Tráfego → Configurar para o Atlas enviar as peças e tente de novo.")
     elif not ok and "ErroEnvio" not in detalhe and _e_erro_envio(detalhe):
         detalhe = "Não consegui enviar as peças para a conta de anúncios: " + detalhe
     feito = _mudar(aid, "aplicada" if ok else "falhou", detalhe or ("feito" if ok else "não aplicada"))
@@ -820,7 +820,7 @@ def _instrucao_subir(a: dict) -> str:
     return (f"Suba estes criativos como anúncios NOVOS no conjunto {a['alvo_id']} (\"{a['alvo_nome']}\"), "
             f"página {d.get('page_id') or '(a do conjunto)'}, destino {d.get('destino') or '(o dos outros anúncios do conjunto)'}"
             f"{', Instagram ' + str(d.get('instagram_id')) if d.get('instagram_id') else ''}:\n{pecas}\n"
-            "As mídias JÁ ESTÃO na conta de anúncios (o Jarvis enviou): para cada peça crie o criativo com "
+            "As mídias JÁ ESTÃO na conta de anúncios (o Atlas enviou): para cada peça crie o criativo com "
             "ads_create_creative usando o image_hash / video_id / image_url indicado (não tente enviar arquivo) e depois "
             "o anúncio com ads_create_ad no conjunto, com o nome do arquivo como nome do anúncio. Use exatamente os "
             "textos aprovados. Se alguma peça estiver '(sem mídia enviada)', responda ok=false com detalhe começando "

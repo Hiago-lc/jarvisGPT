@@ -17,7 +17,7 @@ Faturamento, clientes, tarefas, pipeline e agentes numa página web que roda no 
 py -m haizen.central
 ```
 
-Ou diga ao Jarvis: "abre a central". O endereço é `http://127.0.0.1:8765`. Pelo celular não funciona, de propósito: a central só aceita conexões do próprio PC.
+Ou diga ao Atlas: "abre a central". O endereço é `http://127.0.0.1:8765`. Pelo celular não funciona, de propósito: a central só aceita conexões do próprio PC.
 
 ## Trazer os dados do Base44 (uma vez)
 
@@ -52,4 +52,4 @@ Com o servidor MCP da HAIZEN ligado, o Claude também vê a central:
 
 ## Onde ficam os dados
 
-No mesmo banco da HAIZEN: `%LOCALAPPDATA%\JarvisGPT\haizen.db`. Para fazer backup, copie esse arquivo com o Jarvis e a central fechados.
+No mesmo banco da HAIZEN: `%LOCALAPPDATA%\JarvisGPT\haizen.db`. Para fazer backup, copie esse arquivo com o Atlas e a central fechados.

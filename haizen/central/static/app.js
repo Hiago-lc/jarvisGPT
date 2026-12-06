@@ -142,16 +142,16 @@ const confirmarAcao = (texto, botao = "Confirmar", nao = "Cancelar") => new Prom
 const ROTAS = {};
 const main = $("#conteudo");
 
-// Dentro da janela do Jarvis (?embutido=1), o próprio Jarvis já conversa e
+// Dentro da janela do Atlas (?embutido=1), o próprio Atlas já conversa e
 // ouve: a central esconde o chat dela para não haver dois assistentes.
 const EMBUTIDO = new URLSearchParams(location.search).has("embutido");
 if (EMBUTIDO) document.body.classList.add("embutido");
 
-// Dentro da janela do Jarvis (?app=1) a interface é a própria janela: a tela
-// Jarvis comanda o Jarvis nativo (voz, PC), pela ponte /api/janela.
+// Dentro da janela do Atlas (?app=1) a interface é a própria janela: a tela
+// Atlas comanda o Atlas nativo (voz, PC), pela ponte /api/janela.
 const APP = new URLSearchParams(location.search).has("app");
 if (APP) document.body.classList.add("app");
-let PONTE = false;          // a janela do Jarvis está aberta e respondendo
+let PONTE = false;          // a janela do Atlas está aberta e respondendo
 let NATIVO = null;          // quem, na tela atual, quer saber do estado da janela
 
 // Modo exportação (PDF/JPG dos indicadores): a página sai sem menu, botões e chat.
@@ -172,7 +172,7 @@ async function navegar() {
     chatDaTela(tela);
     await ROTAS[tela](param);
   } catch (e) {
-    main.innerHTML = `<p class="erro">Não consegui carregar esta tela: ${esc(e.message)}. Confira se o Jarvis está aberto e recarregue a página.</p>`;
+    main.innerHTML = `<p class="erro">Não consegui carregar esta tela: ${esc(e.message)}. Confira se o Atlas está aberto e recarregue a página.</p>`;
   }
   atualizarSelo();
 }
@@ -860,7 +860,7 @@ const STATUS_TRAB = { na_fila: "Na fila", executando: "Em execução", aguardand
 
 // Os arquivos que o agente produziu: miniaturas das imagens, vídeos e PDFs
 // (buscados com o cabeçalho da central e mostrados como blob).
-// ── anexos: fotos, vídeos, PDFs que você envia ao Jarvis e aos projetos ─────
+// ── anexos: fotos, vídeos, PDFs que você envia ao Atlas e aos projetos ─────
 async function enviarAnexo(arquivo) {
   const r = await fetch(`/api/anexos?nome=${encodeURIComponent(arquivo.name || "arquivo")}`, {
     method: "POST", headers: { "X-Central": "1", "Content-Type": "application/octet-stream" }, body: arquivo });
@@ -1081,7 +1081,7 @@ ROTAS.agentes = async (param) => {
         <p class="sub" style="font-size:13px">${esc(ags.map((a) => `${a.titulo}: ${a.descricao}`).join(" "))}</p></section>
       <section class="bloco"><h2>Trabalhos</h2>
         ${lista.length ? `<div class="tabela-caixa" style="border:0"><table><thead><tr><th>Nº</th><th>Agente</th><th>Cliente</th><th>Pedido</th><th>Situação</th><th>Pedido em</th><th>Feito por</th></tr></thead><tbody>${linhas}</tbody></table></div>`
-          : '<p class="vazio">Nenhum trabalho ainda. Peça o primeiro ao lado ou pela voz ao Jarvis.</p>'}</section>
+          : '<p class="vazio">Nenhum trabalho ainda. Peça o primeiro ao lado ou pela voz ao Atlas.</p>'}</section>
     </div>`;
   const recarregar = () => ROTAS.agentes();
   $("#fila-pausar")?.addEventListener("click", async () => {
@@ -1329,7 +1329,7 @@ ROTAS.agenda = async () => {
       AG.eventos = r.eventos;
     } catch (e) {
       $("#ag-area").innerHTML = `<div class="bloco"><p class="erro" style="margin-top:0">Não consegui ler o Google Agenda: ${esc(e.message)}</p>
-        <p class="sub">Se a conexão com o Google expirou, reconecte no PC: na pasta do Jarvis, rode <code>python connect_google_calendar.py</code> e autorize no navegador.</p></div>`;
+        <p class="sub">Se a conexão com o Google expirou, reconecte no PC: na pasta do Atlas, rode <code>python connect_google_calendar.py</code> e autorize no navegador.</p></div>`;
       return;
     }
     const antiga = $("#ag-corpo");
@@ -1514,7 +1514,7 @@ function mudarPastaProjeto(p, recarregar) {
       titulo: `Pasta do projeto: ${p.titulo}`,
       corpo: `<p class="sub" style="margin-top:0">Onde as etapas deste projeto gravam os arquivos. Se a pasta atual já tem arquivos, ela é movida com tudo dentro.</p>
         <div class="campos">${campo({ nome: "marca", rotulo: "Pasta do cliente", tipo: "select", opcoes: ops, largo: true })}
-        ${campo({ nome: "nome", rotulo: "Nome da pasta do projeto", valor: atual, largo: true, ajuda: "Ex.: 80 - Campanha de Natal. Sem número, o Jarvis põe o próximo." })}</div>`,
+        ${campo({ nome: "nome", rotulo: "Nome da pasta do projeto", valor: atual, largo: true, ajuda: "Ex.: 80 - Campanha de Natal. Sem número, o Atlas põe o próximo." })}</div>`,
       acoes: [
         { texto: "Cancelar", acao: () => {} },
         { texto: "Salvar", classe: "primario", enviar: true, acao: async (v) => {
@@ -1699,7 +1699,7 @@ function configTrafego(cfg, recarregar, envio) {
           ajuda: envio?.pronto ? "Envio de arquivos pronto." : (envio?.aviso || "") })}
       </div>
       <details class="traf-detalhes"><summary>Como gerar o token (uma vez, não vence, serve também para a aba Social)</summary>${META_PASSOS_TOKEN}</details>
-      <p class="sub">O resumo vai só para essa conversa. O Jarvis nunca manda nada para clientes sem você confirmar.</p>`,
+      <p class="sub">O resumo vai só para essa conversa. O Atlas nunca manda nada para clientes sem você confirmar.</p>`,
     acoes: [{ texto: "Cancelar", acao: () => {} },
       { texto: "Salvar", classe: "primario", enviar: true, acao: async (v) => {
         if (v.whatsapp_ativo && !v.whatsapp_contato.trim()) throw new Error("Diga para qual conversa mandar o resumo.");
@@ -1727,7 +1727,7 @@ ROTAS.trafego = async (param) => {
     const aviso = cfg.aviso_conexao ? `<div class="traf-faixa erro">${esc(cfg.aviso_conexao)} <button class="botao" data-traf-token>Configurar o token</button> <button class="botao" data-conectar>Conferir de novo</button></div>` : "";
     if (!dados.conectado) {
       corpo.innerHTML = `${fazendo}${erro}<section class="bloco traf-conectar"><h2>Conectar ao Meta Ads</h2>
-        <p>O Jarvis fala com o Meta Ads pelo token do usuário do sistema do seu Gerenciador de Negócios, que não vence. Uma vez só:</p>
+        <p>O Atlas fala com o Meta Ads pelo token do usuário do sistema do seu Gerenciador de Negócios, que não vence. Uma vez só:</p>
         <ol><li>Clique em <strong>Configurar o token</strong> e siga o guia (usuário do sistema → Gerar token com validade Nunca).</li>
           <li>Volte aqui e clique em <strong>Buscar minhas contas</strong>.</li></ol>
         <div class="traf-botoes"><button class="botao" data-traf-token>Configurar o token</button>
@@ -1736,7 +1736,7 @@ ROTAS.trafego = async (param) => {
       const ordem = { critico: 0, atencao: 1, erro: 2, bem: 3 };
       const lista = [...contas].sort((a, b) => (b.ativo - a.ativo) || ((ordem[analises[a.id]?.situacao] ?? 4) - (ordem[analises[b.id]?.situacao] ?? 4)));
       const precisaEnvio = !dados.envio?.pronto && acoes.some((a) => a.tipo === "subir_criativo" || (a.detalhes?.pecas || []).length);
-      const avisoEnvio = precisaEnvio ? `<div class="traf-faixa erro">Para o Jarvis subir as imagens e vídeos no Meta, cadastre o token do Meta Ads. ${esc(dados.envio?.aviso || "")} <button class="botao" data-traf-token>Configurar</button></div>` : "";
+      const avisoEnvio = precisaEnvio ? `<div class="traf-faixa erro">Para o Atlas subir as imagens e vídeos no Meta, cadastre o token do Meta Ads. ${esc(dados.envio?.aviso || "")} <button class="botao" data-traf-token>Configurar</button></div>` : "";
       corpo.innerHTML = `${fazendo}${erro}${aviso}${avisoEnvio}
         <section class="traf-secao"><h2>Esperando sua aprovação ${acoes.length ? `<span class="selo">${acoes.length}</span>` : ""}</h2>
           ${acoes.length ? `<div class="traf-acoes">${acoes.map(cartaoAcao).join("")}</div>` : '<p class="vazio">Nenhuma otimização pendente.</p>'}</section>
@@ -1924,10 +1924,10 @@ function ecPedir(l, recarregar) {
   dialogo({
     titulo: `Pedir mudança · ${l.nome}`,
     corpo: `<p>Escreva o que quer (ex.: "cupom BLACK15 de 15% na loja toda de 20 a 30/11", "promoção do Tênis X por R$ 199 até domingo").
-      O Jarvis monta a proposta e ela aparece aqui para você aprovar.</p>
+      O Atlas monta a proposta e ela aparece aqui para você aprovar.</p>
       <div class="campos">${campo({ nome: "pedido", rotulo: "Pedido", tipo: "textarea", largo: true, obrig: true })}</div>`,
-    acoes: [{ texto: "Cancelar", acao: () => {} }, { texto: "Mandar para o Jarvis", classe: "primario", enviar: true, acao: async (v) => {
-      avisar("O Jarvis está montando a proposta…");
+    acoes: [{ texto: "Cancelar", acao: () => {} }, { texto: "Mandar para o Atlas", classe: "primario", enviar: true, acao: async (v) => {
+      avisar("O Atlas está montando a proposta…");
       await api("POST", "jarvis/mensagem", { texto: `Na loja "${l.nome}" (id ${l.id}): ${v.pedido}. Monte a proposta com ecommerce_propor e NÃO aplique: ela fica na tela E-commerce para eu aprovar.` });
       avisar("Proposta pronta: confira em Esperando sua aprovação"); recarregar();
     } }],
@@ -1978,7 +1978,7 @@ ROTAS.ecommerce = async () => {
       try { await api("POST", `ecommerce/lojas/${encodeURIComponent(cx.dataset.ecAtivo)}`, { ativo: cx.checked }); desenhar(); } catch (e) { avisar(e.message); }
     }));
     $$("[data-ec-remover]", corpo).forEach((b) => b.addEventListener("click", async () => {
-      if (!(await confirmarAcao("Remover esta loja do Jarvis? O acesso guardado é apagado (a loja em si não muda).", "Remover"))) return;
+      if (!(await confirmarAcao("Remover esta loja do Atlas? O acesso guardado é apagado (a loja em si não muda).", "Remover"))) return;
       try { await api("DELETE", `ecommerce/lojas/${encodeURIComponent(b.dataset.ecRemover)}`); desenhar(); } catch (e) { avisar(e.message); }
     }));
     $$("[data-ec-editar]", corpo).forEach((b) => b.addEventListener("click", async () => {
@@ -2010,12 +2010,12 @@ ROTAS.ecommerce = async () => {
   }, 8000);
 };
 
-// ── Pedir ao Jarvis em cada ferramenta ─────────────────────────────────────
+// ── Pedir ao Atlas em cada ferramenta ─────────────────────────────────────
 const CHAT_TELAS = {
   googleads: { nome: "Google Ads", dica: "Ex.: “Cria uma campanha de pesquisa para a Loja X em São Paulo, R$ 50/dia, para a página…”",
     contexto: "Google Ads dos clientes. Veja contas e campanhas com googleads_painel. Ajuste em proposta existente: googleads_editar (não crie outra). Para criar campanha (pesquisa, YouTube/Demand Gen com vídeo ou imagem, Display) ou mudar algo, monte a proposta com googleads_propor; confira vídeos/imagens anexados com midia_info; pergunte o que faltar (conta, link da página, verba, cidades, oferta, logo). NÃO aprove: eu aprovo na tela Google Ads." },
   trafego: { nome: "Tráfego (Meta Ads)", dica: "Ex.: “Monta uma campanha de mensagens para a Clínica X com os criativos aprovados”",
-    contexto: "Meta Ads dos clientes. Use trafego_painel, trafego_relatorio, trafego_analisar, trafego_propor (inclusive estrutura de campanha nova) e trafego_subir_criativos. Se eu pedir ajuste numa proposta que já existe, use trafego_editar nela (não crie outra). Peças anexadas: passe o id do [anexo:ID]; o Jarvis envia as imagens/vídeos para a conta na hora de aplicar. NÃO aprove: eu aprovo na tela Tráfego." },
+    contexto: "Meta Ads dos clientes. Use trafego_painel, trafego_relatorio, trafego_analisar, trafego_propor (inclusive estrutura de campanha nova) e trafego_subir_criativos. Se eu pedir ajuste numa proposta que já existe, use trafego_editar nela (não crie outra). Peças anexadas: passe o id do [anexo:ID]; o Atlas envia as imagens/vídeos para a conta na hora de aplicar. NÃO aprove: eu aprovo na tela Tráfego." },
   ecommerce: { nome: "E-commerce", dica: "Ex.: “Cupom BLACK15 de 15% na loja X até domingo”",
     contexto: "Lojas Shopify/Tray dos clientes. Use ecommerce_painel, ecommerce_produtos e ecommerce_propor. NÃO aprove: eu aprovo na tela E-commerce." },
   social: { nome: "Social", dica: "Ex.: “Cria um carrossel sobre os 3 erros de marca para quinta”",
@@ -2035,9 +2035,9 @@ function chatDaTela(tela) {
   try { msgs = JSON.parse(sessionStorage.getItem(chave) || "[]"); } catch (_) { msgs = []; }
   const guardar = () => { try { sessionStorage.setItem(chave, JSON.stringify(msgs.slice(-30))); } catch (_) { /* sem armazenamento */ } };
   document.body.insertAdjacentHTML("beforeend", `<div id="doca-chat" data-tela="${tela}">
-    <button class="doca-botao" type="button" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg><span>Pedir ao Jarvis</span></button>
-    <section class="doca-painel" hidden aria-label="Conversa com o Jarvis sobre ${esc(def.nome)}">
-      <header><div><strong>Jarvis · ${esc(def.nome)}</strong><span class="sub">Mudanças viram propostas para você aprovar aqui.</span></div>
+    <button class="doca-botao" type="button" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg><span>Pedir ao Atlas</span></button>
+    <section class="doca-painel" hidden aria-label="Conversa com o Atlas sobre ${esc(def.nome)}">
+      <header><div><strong>Atlas · ${esc(def.nome)}</strong><span class="sub">Mudanças viram propostas para você aprovar aqui.</span></div>
         <button type="button" class="doca-fechar" aria-label="Fechar">×</button></header>
       <div class="doca-msgs"></div>
       <div class="doca-anexos"></div>
@@ -2053,7 +2053,7 @@ function chatDaTela(tela) {
     lista.scrollTop = lista.scrollHeight;
   };
   // A conversa desta tela vem do servidor: sair da página (ou fechar a aba) não perde a resposta,
-  // o Jarvis continua trabalhando e a resposta aparece aqui quando você voltar.
+  // o Atlas continua trabalhando e a resposta aparece aqui quando você voltar.
   const prefixo = `[Pedido feito na tela ${def.nome}.`;
   let esperando = null;
   const doServidor = async () => {
@@ -2102,7 +2102,7 @@ function chatDaTela(tela) {
     try {
       const r = await api("POST", "jarvis/mensagem", { texto: `[Pedido feito na tela ${def.nome}. ${def.contexto}]\n${texto}`, anexos: ids });
       msgs.push({ papel: "jarvis", texto: r.resposta, acoes: r.acoes });
-      if (r.confirmacao) msgs.push({ papel: "jarvis", texto: `Preciso da sua confirmação: ${r.confirmacao.titulo}. Abra a tela do Jarvis para confirmar.` });
+      if (r.confirmacao) msgs.push({ papel: "jarvis", texto: `Preciso da sua confirmação: ${r.confirmacao.titulo}. Abra a tela do Atlas para confirmar.` });
       if (location.hash.replace(/^#\/?/, "").split("/")[0] === tela && !$("#dialogo").open) ROTAS[tela]().catch(() => {});
     } catch (err) {
       msgs.push({ papel: "jarvis", texto: `Não consegui: ${err.message}` });
@@ -2514,13 +2514,13 @@ ROTAS.googleads = async (param) => {
     if (!dados.conectado) {
       corpo.innerHTML = `${erro}<section class="bloco traf-conectar"><h2>Conectar o Google Ads</h2>
         <p>Pela API oficial do Google. Desde setembro de 2026 não precisa mais de developer token: o acesso é pelo projeto do Google Cloud. Uma vez só:</p>
-        <ol><li>No <a href="https://console.cloud.google.com/" target="_blank" rel="noopener">Google Cloud Console</a>, use o mesmo projeto do Google Agenda do Jarvis (ou crie um). Em <strong>APIs e serviços → Biblioteca</strong>, ative a <strong>Google Ads API</strong>.</li>
+        <ol><li>No <a href="https://console.cloud.google.com/" target="_blank" rel="noopener">Google Cloud Console</a>, use o mesmo projeto do Google Agenda do Atlas (ou crie um). Em <strong>APIs e serviços → Biblioteca</strong>, ative a <strong>Google Ads API</strong>.</li>
           <li>Na página da Google Ads API, em <strong>Visão geral → Upgrade access level</strong>, peça o acesso <strong>Explorer</strong> (aprovação automática na maioria dos casos). Sem ele, o projeto só enxerga contas de teste.</li>
           <li>Em <strong>APIs e serviços → Credenciais</strong>, use (ou crie) um <strong>ID do cliente OAuth</strong> do tipo <strong>App para computador</strong> e copie o Client ID e o Client secret (ou cole o JSON baixado). Se a tela de consentimento estiver em "Teste", adicione o seu e-mail como usuário de teste.</li>
           <li>Cole abaixo, salve e clique em <strong>Conectar com o Google</strong>, neste computador, com a conta Google que acessa as contas dos clientes (ou a conta de administrador/MCC da agência).</li></ol>
         <div class="campos">${campo({ nome: "client_id", rotulo: "Client ID (ou o JSON inteiro)", largo: true })}${campo({ nome: "client_secret", rotulo: "Client secret", tipo: "password", largo: true })}</div>
         <div class="traf-botoes"><button class="botao" id="ga-salvar-cliente">Salvar</button><button class="botao" id="ga-conectar-sem"${dados.tem_cliente ? "" : " disabled"}>Conectar sem o YouTube</button><button class="botao primario" id="ga-conectar"${dados.tem_cliente ? "" : " disabled"}>Conectar com o Google</button></div>
-        <p class="sub">"Sem o YouTube" pede só o acesso ao Google Ads: tudo funciona, mas vídeo para anúncio precisa ser um link do YouTube (o Jarvis não envia o arquivo).</p></section>`;
+        <p class="sub">"Sem o YouTube" pede só o acesso ao Google Ads: tudo funciona, mas vídeo para anúncio precisa ser um link do YouTube (o Atlas não envia o arquivo).</p></section>`;
       $("#ga-salvar-cliente").addEventListener("click", async () => {
         try { await api("POST", "googleads/config", { client_id: $("[name=client_id]", corpo).value, client_secret: $("[name=client_secret]", corpo).value }); avisar("Salvo"); desenhar(); } catch (e) { avisar(e.message); }
       });
@@ -2541,7 +2541,7 @@ ROTAS.googleads = async (param) => {
     corpo.innerHTML = `${fazendo}${erro}${faixaAplicando}
       <section class="traf-secao"><h2>Esperando sua aprovação ${propostas.length ? `<span class="selo">${propostas.length}</span>` : ""}</h2>
         ${propostas.length ? `<div class="traf-acoes">${propostas.map(gaCartaoAcao).join("")}</div>` : '<p class="vazio">Nenhuma mudança pendente.</p>'}</section>
-      <section class="traf-secao"><h2>Contas analisadas</h2>${ativas.length ? `<div class="traf-contas">${ativas.map(gaCartaoConta).join("")}</div>` : '<p class="vazio">Marque abaixo as contas que o Jarvis deve analisar.</p>'}</section>
+      <section class="traf-secao"><h2>Contas analisadas</h2>${ativas.length ? `<div class="traf-contas">${ativas.map(gaCartaoConta).join("")}</div>` : '<p class="vazio">Marque abaixo as contas que o Atlas deve analisar.</p>'}</section>
       ${outras.length ? `<section class="traf-secao"><h2>Outras contas que o seu login acessa</h2><ul class="lista">${outras.map((c) => `<li><span>${esc(c.nome)} <span class="sub">${esc(c.id_formatado)}${c.cliente_nome ? ` · ${esc(c.cliente_nome)}` : ""}</span></span>
         <span class="hoje-botoes"><button class="botao pequeno" data-ga-editar="${esc(c.id)}">Cliente</button><button class="botao pequeno primario" data-ga-ligar="${esc(c.id)}">Analisar esta conta</button></span></li>`).join("")}</ul></section>` : ""}`;
     const todas = contas;
@@ -2691,7 +2691,7 @@ const META_PERMS = `<code>ads_management</code>, <code>ads_read</code>, <code>bu
 const META_PASSOS_TOKEN = `<ol><li>Primeiro, no <a href="https://developers.facebook.com/apps/" target="_blank" rel="noopener">painel do app</a> → <strong>Casos de uso</strong>, confira que estão adicionados "Gerenciar tudo na sua Página", "Gerenciar mensagens e conteúdo no Instagram" e "Criar e gerenciar anúncios". Em cada um, clique em <strong>Personalizar</strong> e adicione as permissões que faltarem (é isso que causa o erro "permission(s) … are not available").</li>
   <li>No <a href="https://business.facebook.com/settings/system-users" target="_blank" rel="noopener">Gerenciador de Negócios → Usuários do sistema</a>, crie um usuário do sistema <strong>Administrador</strong> (ou use o que já existe).</li>
   <li>Em <strong>Atribuir ativos</strong>, dê a ele a Página e o Instagram da HAIZEN e as contas de anúncios dos clientes, todos com <strong>controle total</strong>.</li>
-  <li>Clique em <strong>Gerar novo token</strong>, escolha o app do Jarvis, validade <strong>Nunca</strong> e marque: ${META_PERMS}.</li>
+  <li>Clique em <strong>Gerar novo token</strong>, escolha o app do Atlas, validade <strong>Nunca</strong> e marque: ${META_PERMS}.</li>
   <li>Cole aqui. O mesmo token passa a valer para a aba Social e para o Tráfego, criptografado só neste computador. Ele não vence: só para de valer se você apagar o usuário do sistema ou tirar o acesso dele.</li>
   <li>O token certo começa com <code>EAA</code> e é bem comprido. Não use o "Token do cliente" nem a "Chave secreta" das configurações do app.</li></ol>`;
 const SOC_PASSOS_TOKEN = `<p class="sub">O Instagram da HAIZEN precisa ser conta profissional ligada à Página do Facebook da HAIZEN.</p>${META_PASSOS_TOKEN}`;
@@ -2700,7 +2700,7 @@ function trocarTokenSocial(recarregar) {
   dialogo({
     titulo: "Trocar o token do Instagram",
     corpo: `${SOC_PASSOS_TOKEN}<div class="campos"><label class="largo">Token novo<input type="password" name="token" autocomplete="off" required></label></div>
-      <p class="sub">O Jarvis confere com a Meta antes de trocar: se o token novo não funcionar, o atual continua guardado.</p>`,
+      <p class="sub">O Atlas confere com a Meta antes de trocar: se o token novo não funcionar, o atual continua guardado.</p>`,
     acoes: [{ texto: "Cancelar", acao: () => {} }, { texto: "Conferir e trocar", classe: "primario", enviar: true, acao: async (v) => {
       const r = await api("POST", "social/conectar", { token: v.token.trim() });
       avisar(`Conectado: @${r.escolhida.username}`); recarregar();
@@ -2727,7 +2727,7 @@ ROTAS.social = async () => {
     const tokenRuim = /token|OAuth|venceu|revogad|permiss/i.test(estado.erro || "");
     const faltando = c.token_faltando || [];
     const faixaToken = dados.conectado && (tokenRuim || faltando.length || (diasVence !== null && diasVence <= 7))
-      ? `<div class="traf-faixa erro">${faltando.length ? `O token não tem a(s) permissão(ões) <strong>${faltando.map(esc).join(", ")}</strong>: sem elas ${faltando.includes("instagram_content_publish") || faltando.includes("pages_manage_posts") ? "o Jarvis não consegue publicar" : "parte da análise fica de fora"}.` : tokenRuim ? esc(estado.erro) : diasVence <= 0 ? "O token do Instagram venceu." : `O token do Instagram vence em ${diasVence} dia(s).`} <button class="botao" data-soc-token>Trocar token</button></div>` : "";
+      ? `<div class="traf-faixa erro">${faltando.length ? `O token não tem a(s) permissão(ões) <strong>${faltando.map(esc).join(", ")}</strong>: sem elas ${faltando.includes("instagram_content_publish") || faltando.includes("pages_manage_posts") ? "o Atlas não consegue publicar" : "parte da análise fica de fora"}.` : tokenRuim ? esc(estado.erro) : diasVence <= 0 ? "O token do Instagram venceu." : `O token do Instagram vence em ${diasVence} dia(s).`} <button class="botao" data-soc-token>Trocar token</button></div>` : "";
     if (!dados.conectado) {
       corpo.innerHTML = `${fazendo}${erro}<section class="bloco traf-conectar"><h2>Conectar o Instagram da HAIZEN</h2>
         <p>Pela API oficial da Meta, com o mesmo app que você criou para o Meta Ads. Uma vez só:</p>
@@ -2813,7 +2813,7 @@ ROTAS.escritorio = async () => {
       aprovar ? `${aprovar} ${aprovar === 1 ? "entrega esperando" : "entregas esperando"} você` : "",
       dados.agentes.reduce((s, a) => s + a.fila, 0) ? `${dados.agentes.reduce((s, a) => s + a.fila, 0)} na fila` : ""].filter(Boolean).join(" · ");
     $("#projetos").innerHTML = dados.projetos.length ? dados.projetos.map((p) => cartaoProjeto(p, cores)).join("")
-      : '<p class="vazio">Nenhum projeto ainda. Clique em Novo projeto, ou diga ao Jarvis: "abre um projeto para a Padaria Sol: site e campanha de lançamento".</p>';
+      : '<p class="vazio">Nenhum projeto ainda. Clique em Novo projeto, ou diga ao Atlas: "abre um projeto para a Padaria Sol: site e campanha de lançamento".</p>';
     $$("[data-agente]").forEach((b) => b.addEventListener("click", () => fichaAgente(dados.agentes.find((a) => a.nome === b.dataset.agente), desenhar)));
     $$("#projetos [data-trab]").forEach((b) => b.addEventListener("click", () => abrirTrabalho(+b.dataset.trab, desenhar)));
     $$("[data-abrir-proj]").forEach((b) => b.addEventListener("click", () =>
@@ -2831,7 +2831,7 @@ ROTAS.escritorio = async () => {
   navegar.timer = setInterval(() => { if (!$("#dialogo").open && !document.hidden) desenhar().catch(() => {}); }, 3000);
 };
 
-// ── Jarvis (conversa por texto e voz) ─────────────────────────────────────
+// ── Atlas (conversa por texto e voz) ─────────────────────────────────────
 const JARVIS_NOMES = {
   haizen: "agentes da HAIZEN", central: "central", lembrar: "memória", buscar_memoria: "memória",
   open_app: "abrir app", computer_settings: "ajustes do PC", web_search: "pesquisa na web",
@@ -2842,7 +2842,7 @@ const JARVIS_NOMES = {
   screen_task: "tarefa na tela", send_message: "mensagem", video_player: "vídeo",
   whatsapp_desktop_search: "contatos do WhatsApp", whatsapp_draft: "rascunho no WhatsApp",
   youtube_video: "YouTube",
-  // As ferramentas do Claude (cérebro do Jarvis).
+  // As ferramentas do Claude (cérebro do Atlas).
   painel: "painel", listar: "consulta", registrar: "registro", atualizar: "alteração", excluir_registro: "exclusão",
   ficha_cliente: "ficha do cliente", agenda_eventos: "agenda", agenda_criar: "agenda", agenda_editar: "agenda",
   agenda_excluir: "agenda", agenda_horarios_livres: "agenda", whatsapp_conversas: "WhatsApp", whatsapp_ler: "WhatsApp",
@@ -2900,7 +2900,7 @@ async function tocar(texto) {
 
 // ── Modo conversa: ouve sem parar, responde em voz e volta a ouvir ───────────
 // Detecta a fala pelo volume (com um piso de ruído que se ajusta ao ambiente).
-// Enquanto transcreve e enquanto o Jarvis fala, ignora o microfone, para não
+// Enquanto transcreve e enquanto o Atlas fala, ignora o microfone, para não
 // responder à própria voz.
 const CONVERSA = { ligada: false, estado: "parado", ctx: null, fluxo: null, antes: [], segmento: [],
                    fala: 0, silencio: 0, piso: 0.008, aoFrase: null, aoEstado: null };
@@ -3021,9 +3021,9 @@ const jarvisWeb = async () => {
   const voz = lembrar("central.voz", true);
   main.innerHTML = `
     <div class="jarvis">
-      <div class="topo"><div><h1>Jarvis</h1><p class="sub">${esc(estado.onde)}${estado.modelo ? `, ${esc(estado.modelo)}` : ""}</p></div>
+      <div class="topo"><div><h1>Atlas</h1><p class="sub">${esc(estado.onde)}${estado.modelo ? `, ${esc(estado.modelo)}` : ""}</p></div>
         <div class="jarvis-opcoes"><label class="voz-opcao"><input type="checkbox" id="voz"${voz ? " checked" : ""}${estado.voz ? "" : " disabled"}> Responder em voz</label>
-        <label class="voz-opcao" title="No modo conversa, só responde quando a frase tiver o nome dele"><input type="checkbox" id="chamar"${lembrar("central.chamar", false) ? " checked" : ""}> Só quando eu disser "Jarvis"</label>
+        <label class="voz-opcao" title="No modo conversa, só responde quando a frase tiver o nome dele"><input type="checkbox" id="chamar"${lembrar("central.chamar", false) ? " checked" : ""}> Só quando eu disser "Atlas"</label>
         <button class="botao" id="limpar">Limpar conversa</button></div></div>
       <div class="confirmacao" id="confirmacao" role="alert" hidden>
         <span><strong>Confirmar no PC:</strong> <span id="conf-titulo"></span></span>
@@ -3044,7 +3044,7 @@ const jarvisWeb = async () => {
         <button type="button" class="botao clipe" id="clipe" title="Enviar fotos, vídeos ou arquivos" aria-label="Anexar arquivos">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.5 6.5v10a4.5 4.5 0 0 1-9 0V5a3 3 0 0 1 6 0v10.5a1.5 1.5 0 0 1-3 0V6.5H9v9a3 3 0 0 0 6 0V5a4.5 4.5 0 0 0-9 0v11.5a6 6 0 0 0 12 0v-10h-1.5Z" fill="currentColor"/></svg></button>
         <div class="compositor-texto"><div id="anexos-chat" class="anexos-chat"></div>
-        <textarea id="entrada" rows="1" placeholder="Escreva para o Jarvis (pode arrastar ou colar fotos aqui)" aria-label="Mensagem para o Jarvis"></textarea></div>
+        <textarea id="entrada" rows="1" placeholder="Escreva para o Atlas (pode arrastar ou colar fotos aqui)" aria-label="Mensagem para o Atlas"></textarea></div>
         <button class="botao primario" type="submit" id="enviar">Enviar</button>
       </form>
     </div>`;
@@ -3216,7 +3216,7 @@ $("#versao-reiniciar").addEventListener("click", async () => {
   }
   botao.disabled = false;
   botao.textContent = "Reiniciar agora";
-  avisar("O Jarvis não voltou sozinho. Abra de novo pelo atalho ou com py jarvis_web.py.");
+  avisar("O Atlas não voltou sozinho. Abra de novo pelo atalho ou com py jarvis_web.py.");
 });
 
 // ── atualizações pelo GitHub e pacote de diagnóstico ───────────────────────
@@ -3245,8 +3245,8 @@ async function dialogoSistema() {
       <p>Versão instalada: <strong>${esc(a.atual || "")}</strong>${a.data ? ` · ${new Date(a.data).toLocaleString("pt-BR")}` : ""}</p>
       ${novidades.length ? `<p><strong>${novidades.length} ${novidades.length === 1 ? "novidade" : "novidades"} para instalar:</strong></p>
         <ul class="sis-novidades">${novidades.map((c) => `<li>${esc(c.titulo)} <span class="sub">${new Date(c.quando).toLocaleDateString("pt-BR")}</span></li>`).join("")}</ul>
-        <p class="sub">Antes de atualizar o Jarvis faz o backup do banco e espera os agentes terminarem. Depois reinicia sozinho (cerca de 1 minuto).</p>`
-        : "<p>Este Jarvis já está na versão mais nova.</p>"}
+        <p class="sub">Antes de atualizar o Atlas faz o backup do banco e espera os agentes terminarem. Depois reinicia sozinho (cerca de 1 minuto).</p>`
+        : "<p>Este Atlas já está na versão mais nova.</p>"}
       <p id="sis-etapa" class="sub" role="status">${a.rodando ? esc(a.etapa || "atualizando…") : ""}</p>`;
   const acoes = [{ texto: "Fechar", acao: () => {} }];
   acoes.push({ texto: "Baixar diagnóstico", acao: async () => {
@@ -3287,7 +3287,7 @@ const WA = { conversa: null, timer: null, auto: null, filtro: "todas", ocupado: 
 ROTAS.whatsapp = async () => {
   clearTimeout(WA.timer); clearInterval(WA.auto);
   main.innerHTML = `
-    <div class="topo"><div><h1>WhatsApp</h1><p class="sub">Suas conversas do WhatsApp, aqui no Jarvis. Abrir uma conversa a marca como lida. Nada é enviado sem o seu OK.</p></div>
+    <div class="topo"><div><h1>WhatsApp</h1><p class="sub">Suas conversas do WhatsApp, aqui no Atlas. Abrir uma conversa a marca como lida. Nada é enviado sem o seu OK.</p></div>
       <div class="wa-topo-acoes"><button class="botao" id="wa-janela">Mostrar o WhatsApp Web</button><button class="botao" id="wa-atualizar">Atualizar</button></div></div>
     <div class="wa">
       <section class="bloco wa-lista">
@@ -3408,7 +3408,7 @@ function desenharConversaWa() {
       <div class="wa-topo-acoes"><button class="botao pequeno" type="button" id="wa-resumir">Resumir conversa</button><button class="botao pequeno" type="button" id="wa-recarregar">Atualizar</button></div></header>
     <div class="wa-resumo" id="wa-resumo" hidden></div>
     <div class="wa-msgs" id="wa-msgs">${c.mensagens.length >= WA.n && WA.n < 80 ? '<button class="botao pequeno wa-mais" type="button" id="wa-mais">Carregar mensagens anteriores</button>' : ""}${c.mensagens.map(msgWa).join("") || '<p class="vazio">Sem mensagens.</p>'}</div>
-    ${c.mensagens.some((m) => m.tipo === "audio" && !m.transcricao) ? '<p class="wa-audios-aviso" id="wa-audios-aviso"><span class="traf-girando" aria-hidden="true"></span> <span class="sub">Transcrevendo os áudios aqui no PC para você (e o Jarvis) responder certo…</span></p>' : ""}
+    ${c.mensagens.some((m) => m.tipo === "audio" && !m.transcricao) ? '<p class="wa-audios-aviso" id="wa-audios-aviso"><span class="traf-girando" aria-hidden="true"></span> <span class="sub">Transcrevendo os áudios aqui no PC para você (e o Atlas) responder certo…</span></p>' : ""}
     <div class="wa-acoes">
       <button class="botao" type="button" id="wa-sugerir">Sugerir resposta</button>
       <button class="botao" type="button" id="wa-tarefa">Criar tarefa</button>
@@ -3556,7 +3556,7 @@ function disponibilidadeWa(contato, resumo) {
   });
 }
 
-// ── Ponte com a janela do Jarvis ──────────────────────────────────────────
+// ── Ponte com a janela do Atlas ──────────────────────────────────────────
 const ESTADOS = {
   LISTENING: ["ouvindo", "Ouvindo. Pode falar."],
   THINKING: ["pensando", "Pensando…"],
@@ -3567,7 +3567,7 @@ const ESTADOS = {
 const PONTE_ESTADO = { desde: 0, linhas: [], ultimo: null };
 
 function lerEstado(e) {
-  if (e.agente === false) return ["desligado", "Jarvis desligado"];
+  if (e.agente === false) return ["desligado", "Atlas desligado"];
   if (e.mudo) return ESTADOS.MUTED;
   if (e.dormindo) return ESTADOS.SLEEPING;
   return ESTADOS[e.estado] || ["ouvindo", "Pronto"];
@@ -3581,8 +3581,8 @@ function pintarSistema(e) {
   const bAg = $("#agente-jarvis");
   bAg.hidden = false;
   bAg.dataset.ligado = String(ligado);
-  $("#agente-rotulo").textContent = ligado ? "Desligar só o Jarvis" : "Ligar Jarvis";
-  bAg.title = ligado ? "Desliga a voz e a conversa do Jarvis; a central, a agenda, o WhatsApp e os agentes continuam" : "Liga de novo a voz e a conversa do Jarvis";
+  $("#agente-rotulo").textContent = ligado ? "Desligar só o Atlas" : "Ligar Atlas";
+  bAg.title = ligado ? "Desliga a voz e a conversa do Atlas; a central, a agenda, o WhatsApp e os agentes continuam" : "Liga de novo a voz e a conversa do Atlas";
   pilula.hidden = !ligado;
   const [classe, texto] = lerEstado(e);
   const ponto = $("#nav-estado");
@@ -3615,7 +3615,7 @@ $("#agente-jarvis").addEventListener("click", async () => {
   try {
     await api("POST", "janela/agente", { ligado: ligar });
     pintarSistema({ ...(PONTE_ESTADO.ultimo || {}), agente: ligar });
-    avisar(ligar ? "Ligando o Jarvis…" : "Jarvis desligado. O resto do sistema continua funcionando.");
+    avisar(ligar ? "Ligando o Atlas…" : "Atlas desligado. O resto do sistema continua funcionando.");
   } catch (e) { avisar(e.message); }
   finally { b.disabled = false; }
 });
@@ -3629,13 +3629,13 @@ $("#mic-global").addEventListener("click", async () => {
 });
 
 const AJUSTES = [
-  ["audio", "Áudio", "Microfone e alto-falante usados pelo Jarvis"],
-  ["memoria", "Memória", "O que o Jarvis guardou sobre você"],
+  ["audio", "Áudio", "Microfone e alto-falante usados pelo Atlas"],
+  ["memoria", "Memória", "O que o Atlas guardou sobre você"],
   ["motor", "Modelo e voz", "Qual modelo responde, como ele ouve e fala"],
   ["personalizar", "Aparência e nome", "Nome do assistente e cores do visual clássico"],
   ["plugins", "Plugins", "Ligar e desligar extensões"],
   ["plugins_ajustes", "Ajustes dos plugins", "Configurações de cada extensão"],
-  ["remoto", "Controle pelo celular", "Código para usar o Jarvis no celular"],
+  ["remoto", "Controle pelo celular", "Código para usar o Atlas no celular"],
   ["classico", "Visual clássico", "Volta ao visual antigo, com o avatar (F9 alterna)"],
 ];
 $("#abrir-ajustes").addEventListener("click", () => {
@@ -3653,10 +3653,10 @@ $("#abrir-ajustes").addEventListener("click", () => {
   });
 });
 
-// ── Tela Jarvis com a janela nativa ───────────────────────────────────────
+// ── Tela Atlas com a janela nativa ───────────────────────────────────────
 async function jarvisNativo() {
   const [e, hist] = await Promise.all([api("GET", "janela/estado"), api("GET", "jarvis/historico")]);
-  const nome = e.nome || "Jarvis";
+  const nome = e.nome || "Atlas";
   main.innerHTML = `
     <div class="jarvis nativo">
       <header class="jarvis-topo">
@@ -3670,7 +3670,7 @@ async function jarvisNativo() {
       </header>
       <div class="jarvis-corpo">
         <div class="conversa" id="conversa" aria-live="polite"></div>
-        <aside class="registro" id="registro" hidden aria-label="Registro do Jarvis"><ol id="registro-linhas"></ol></aside>
+        <aside class="registro" id="registro" hidden aria-label="Registro do Atlas"><ol id="registro-linhas"></ol></aside>
       </div>
       <form class="compositor" id="compositor">
         <textarea id="entrada" rows="1" placeholder="Fale ou escreva para o ${esc(nome)}" aria-label="Mensagem para o ${esc(nome)}"></textarea>
@@ -3744,7 +3744,7 @@ async function jarvisNativo() {
     } else if (aguardando && Date.now() - aguardando.quando > 240000) {
       aguardando = null;
       $(".pensando", conversa)?.remove();
-      avisar("O Jarvis não respondeu a tempo. Veja o Registro para saber o que aconteceu.");
+      avisar("O Atlas não respondeu a tempo. Veja o Registro para saber o que aconteceu.");
     }
   };
   NATIVO = pintar;
@@ -3754,7 +3754,7 @@ async function jarvisNativo() {
 $("#desligar-jarvis").addEventListener("click", async () => {
   const d = document.createElement("dialog");
   d.className = "confirmar";
-  d.innerHTML = `<p><strong>Desligar tudo?</strong></p><p class="sub">A janela, a voz, a central, o WhatsApp e os agentes param. Para desligar só a voz do Jarvis, use "Desligar só o Jarvis". O que um agente estiver fazendo volta para a fila quando você abrir de novo pelo atalho da área de trabalho.</p>
+  d.innerHTML = `<p><strong>Desligar tudo?</strong></p><p class="sub">A janela, a voz, a central, o WhatsApp e os agentes param. Para desligar só a voz do Atlas, use "Desligar só o Atlas". O que um agente estiver fazendo volta para a fila quando você abrir de novo pelo atalho da área de trabalho.</p>
     <div class="dialogo-acoes"><button class="botao" value="nao">Cancelar</button><button class="botao perigo" value="sim">Desligar</button></div>`;
   document.body.appendChild(d);
   const sim = await new Promise((ok) => {
@@ -3765,7 +3765,7 @@ $("#desligar-jarvis").addEventListener("click", async () => {
   if (!sim) return;
   try { await api("POST", "sistema/desligar"); } catch (e) { avisar(e.message); return; }
   clearInterval(navegar.timer);
-  document.body.innerHTML = `<main class="desligado"><div><h1>Jarvis desligado</h1><p>Para ligar de novo, use o atalho <strong>Jarvis HAIZEN</strong> na área de trabalho.</p></div></main>`;
+  document.body.innerHTML = `<main class="desligado"><div><h1>Atlas desligado</h1><p>Para ligar de novo, use o atalho <strong>Atlas HAIZEN</strong> na área de trabalho.</p></div></main>`;
 });
 
 // ── avisos: agentes, perguntas, erros, tráfego ──────────────────────────────
@@ -3802,7 +3802,7 @@ function mostrarAviso(a) {
   // No PC o Windows já toca o som; no celular (ou outro aparelho) toca aqui.
   if (!NO_PC) bip();
   if (document.hidden && "Notification" in window && Notification.permission === "granted") {
-    try { const n = new Notification(`Jarvis: ${a.titulo}`, { body: a.texto || "", tag: `haizen-${a.id}` }); n.onclick = () => { window.focus(); if (a.link) location.hash = a.link; }; } catch (_) { /* ignora */ }
+    try { const n = new Notification(`Atlas: ${a.titulo}`, { body: a.texto || "", tag: `haizen-${a.id}` }); n.onclick = () => { window.focus(); if (a.link) location.hash = a.link; }; } catch (_) { /* ignora */ }
   }
 }
 
@@ -3827,7 +3827,7 @@ document.addEventListener("click", () => {
 }, { once: false });
 
 // ── Uso do Claude ───────────────────────────────────────────────────────────
-const ORIGEM_USO = { jarvis: "Jarvis (conversa)", agente: "Agentes", trafego: "Gestor de tráfego", social: "Social (Instagram)" };
+const ORIGEM_USO = { jarvis: "Atlas (conversa)", agente: "Agentes", trafego: "Gestor de tráfego", social: "Social (Instagram)" };
 const fmtTokens = (n) => (n >= 1e6 ? `${(n / 1e6).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} mi` : n >= 1e3 ? `${Math.round(n / 1e3).toLocaleString("pt-BR")} mil` : String(n));
 const fmtUsd = (v) => `US$ ${(+v || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 

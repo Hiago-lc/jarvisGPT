@@ -3,27 +3,28 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Central HAIZEN</title>
+<title>Atlas · HAIZEN</title>
 <link rel="stylesheet" href="/app.css">
 <link rel="icon" href="/icone.svg" type="image/svg+xml">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/icone-192.png">
 <meta name="theme-color" content="#0B1D23">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Jarvis">
+<meta name="apple-mobile-web-app-title" content="Atlas">
 </head>
 <body>
 <aside class="trilho" aria-label="Navegação">
-  <a class="marca" href="#/painel" aria-label="Central HAIZEN, ir para o painel">
+  <a class="marca" href="#/painel" aria-label="Atlas, ir para o painel">
     <svg class="marca-icone" viewBox="0 0 32 32" aria-hidden="true">
-      <rect width="32" height="32" rx="5" fill="#16323B"/>
-      <path d="M7 27 10.5 9h4l-1.4 7h5.2L19.7 9h-2.5L22 3.5 26 9h-2.3L20 27h-4l1.5-7.4h-5.2L10.8 27z" fill="#F2F5F4"/>
-      <path d="M22 3.5 26 9h-2.3L20 27h-4" fill="#9BC53D"/>
+      <rect width="32" height="32" rx="6" fill="#16323B"/>
+      <g transform="rotate(-14 16 19.5)"><path d="M3.8 19.5a12.2 4 0 0 1 24.4 0" fill="none" stroke="#9BC53D" stroke-width="1.5" opacity=".45"/></g>
+      <path d="M8.6 26 16 8.2 23.4 26" fill="none" stroke="#F2F5F4" stroke-width="3.4" stroke-linejoin="round"/>
+      <g transform="rotate(-14 16 19.5)"><path d="M28.2 19.5a12.2 4 0 0 1-24.4 0" fill="none" stroke="#9BC53D" stroke-width="2.1"/></g>
     </svg>
-    <span class="marca-nome">HAIZEN</span>
+    <span class="marca-nome">ATLAS</span>
   </a>
   <nav aria-label="Telas">
-    <a href="#/jarvis" data-rota="jarvis" class="nav-jarvis"><svg class="nav-icone" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="3.2" fill="currentColor"/></svg><span>Jarvis</span><span class="nav-estado" id="nav-estado" hidden></span></a>
+    <a href="#/jarvis" data-rota="jarvis" class="nav-jarvis"><svg class="nav-icone" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="3.2" fill="currentColor"/></svg><span>Atlas</span><span class="nav-estado" id="nav-estado" hidden></span></a>
     <div class="nav-grupo">
       <a href="#/painel" data-rota="painel"><svg class="nav-icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13h6V4H4zM14 20h6v-9h-6zM4 20h6v-3H4zM14 7h6V4h-6z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Painel</span></a>
       <a href="#/agenda" data-rota="agenda"><svg class="nav-icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM4 10h16M8 3v4M16 3v4M8 14h3v3H8z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Agenda</span></a>
@@ -43,7 +44,7 @@
     </div>
   </nav>
   <div class="trilho-sistema" id="sistema" hidden>
-    <button type="button" class="trilho-botao" id="agente-jarvis" data-ligado="true" hidden><svg class="nav-icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span id="agente-rotulo">Desligar só o Jarvis</span></button>
+    <button type="button" class="trilho-botao" id="agente-jarvis" data-ligado="true" hidden><svg class="nav-icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span id="agente-rotulo">Desligar só o Atlas</span></button>
     <button type="button" class="mic-pilula" id="mic-global" aria-pressed="true"><span class="mic-ponto" aria-hidden="true"></span><span id="mic-global-rotulo">Microfone ligado</span></button>
     <button type="button" class="trilho-botao" id="abrir-ajustes" hidden><svg class="nav-icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Ajustes</span></button>
   </div>
@@ -53,7 +54,7 @@
 </aside>
 
 <div class="versao" id="versao" role="status" hidden>
-  <span>Há uma versão nova do Jarvis instalada neste PC. Reinicie para usar.</span>
+  <span>Há uma versão nova do Atlas instalada neste PC. Reinicie para usar.</span>
   <button class="botao primario" type="button" id="versao-reiniciar">Reiniciar agora</button>
 </div>
 

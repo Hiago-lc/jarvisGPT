@@ -444,7 +444,7 @@ TOOL_DECLARATIONS = [
         "description": (
             "Shuts down the assistant completely. "
             "Call this when the user expresses intent to end the conversation, "
-            "close the assistant, say goodbye, or stop Jarvis. "
+            "close the assistant, say goodbye, or stop Atlas. "
             "The user can say this in ANY language."
         ),
         "parameters": {
@@ -904,17 +904,17 @@ class JarvisLive:
             loop.call_soon_threadsafe(ev.set)
 
     def ligar_agente(self, ligado: bool) -> None:
-        """Botão "Desligar o Jarvis (só a voz)": fecha a conversa, o microfone e
+        """Botão "Desligar o Atlas (só a voz)": fecha a conversa, o microfone e
         tira o modelo da placa de vídeo; o resto do sistema segue. Ligar reabre."""
         if bool(ligado) == self._agente_ligado.is_set():
             return
         if ligado:
-            self.ui.write_log("SYS: Ligando o Jarvis…")
+            self.ui.write_log("SYS: Ligando o Atlas…")
             self._agente_ligado.set()
             return
         self._agente_ligado.clear()
-        self.ui.write_log("SYS: Jarvis desligado. A central, a agenda, o WhatsApp e os agentes continuam funcionando.")
-        self.request_reconnect(keep_context=True, reason="desligar o Jarvis")
+        self.ui.write_log("SYS: Atlas desligado. A central, a agenda, o WhatsApp e os agentes continuam funcionando.")
+        self.request_reconnect(keep_context=True, reason="desligar o Atlas")
         threading.Thread(target=self._liberar_modelo, daemon=True, name="liberar-modelo").start()
 
     def _liberar_modelo(self) -> None:
@@ -924,7 +924,7 @@ class JarvisLive:
         try:
             from start_local import liberar_outros
             if liberar_outros(""):
-                self.ui.write_log("SYS: Modelo do Jarvis retirado da placa de vídeo.")
+                self.ui.write_log("SYS: Modelo do Atlas retirado da placa de vídeo.")
         except Exception as e:  # noqa: BLE001
             print(f"[JARVIS] não liberei o modelo: {e}")
 
@@ -978,7 +978,7 @@ class JarvisLive:
 
     def _on_text_command(self, text: str):
         if not self._agente_ligado.is_set():
-            self.ui.write_log("SYS: O Jarvis está desligado. Use o botão Ligar Jarvis na barra lateral.")
+            self.ui.write_log("SYS: O Atlas está desligado. Use o botão Ligar Atlas na barra lateral.")
             return
         if not self._loop or not self.session:
             return
@@ -1602,7 +1602,7 @@ class JarvisLive:
                 det = self._wake_detector
                 if det is not None:
                     det.feed(indata)
-                _barrado("o Jarvis está dormindo: diga a palavra de ativação ou toque em WAKE NOW "
+                _barrado("o Atlas está dormindo: diga a palavra de ativação ou toque em WAKE NOW "
                          "(ou desligue a palavra de ativação no menu 🎛)", nivel)
                 return
             with self._speaking_lock:
@@ -1654,7 +1654,7 @@ class JarvisLive:
                          "(ou desligue o push-to-talk no menu 🎛)", nivel)
                 return
             if self.ui.muted:
-                _barrado("o microfone está desligado no Jarvis: aperte F4 ou o botão "
+                _barrado("o microfone está desligado no Atlas: aperte F4 ou o botão "
                          "Ligar microfone", nivel)
             
             if not self.ui.muted and not self._phone_active:

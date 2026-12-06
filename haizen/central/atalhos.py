@@ -288,9 +288,9 @@ def agenda_direta(texto: str) -> str | None:
 
 # ── Google Agenda: criar eventos com horário ────────────────────────────────
 # "agenda" sozinho é o substantivo ("da agenda", "na agenda"); só é o verbo
-# no começo da frase ou depois de "Jarvis,", "por favor", "me" ("agenda uma call...").
+# no começo da frase ou depois de "Atlas,", "por favor", "me" ("agenda uma call...").
 _CRIAR = re.compile(r"\b(?:colo[cq]u?|adicion|mar[cq]u?|agend(?!a\b)|cri[ae]|bot[ae]|inclu|anot|p[oõ]e|ponha|lan[cç]|lanqu)\w*"
-                    r"|(?:^|[,.!;:]|\bjarvis|\bfavor|\bme|\bvoc[eê])\s*agenda\b", re.I)
+                    r"|(?:^|[,.!;:]|\bjarvis|\batlas|\bfavor|\bme|\bvoc[eê])\s*agenda\b", re.I)
 # Pedido de mudar algo que já existe: nunca vira compromisso novo.
 _JA_EXISTE = re.compile(r"\b(?:ajust|alter|mud|remar[cq]|corri[gj]|modific|reagend|troc|renome|reprogram|acert|exclu|apag|remov|cancel)\w*", re.I)
 _HORA = r"(\d{1,2})(?:[:h](\d{2}))?\s*(?:h(?:oras?)?\b)?"
@@ -1106,12 +1106,12 @@ def responder_direto(texto: str) -> tuple[str, list[str]] | None:
     return _responder_um(texto)
 
 
-_DESLIGAR = re.compile(r"^\W*(?:jarvis\W+)?(?:pode\s+)?(?:desliga|desligar|desligue|encerra|encerrar|encerre|fecha|fechar|feche)"
-                       r"(?:\s+(?:o\s+|a\s+)?(?P<alvo>jarvis|sistema|tudo|programa|central|voc[eê]))?(?:\s+(?:por\s+favor|a[ií]|agora))?\W*$", re.I)
+_DESLIGAR = re.compile(r"^\W*(?:(?:jarvis|atlas)\W+)?(?:pode\s+)?(?:desliga|desligar|desligue|encerra|encerrar|encerre|fecha|fechar|feche)"
+                       r"(?:\s+(?:o\s+|a\s+)?(?P<alvo>jarvis|atlas|sistema|tudo|programa|central|voc[eê]))?(?:\s+(?:por\s+favor|a[ií]|agora))?\W*$", re.I)
 
 
 def desligar_direto(texto: str) -> str | None:
-    """"Jarvis, desliga": desliga só o assistente (a central e os agentes seguem).
+    """"Atlas, desliga": desliga só o assistente (a central e os agentes seguem).
     "Desliga tudo" / "fecha o sistema": encerra o programa inteiro."""
     m = _DESLIGAR.search(texto or "")
     if not m or (not m.group("alvo") and re.search(r"fecha|feche", texto, re.I)):
@@ -1125,15 +1125,15 @@ def desligar_direto(texto: str) -> str | None:
     from haizen.central import janela
     ponte = janela.ponte()
     if ponte is None or not hasattr(ponte, "agente"):
-        return "Aqui não há o Jarvis de voz para desligar. Para fechar tudo, diga \"desliga tudo\"."
+        return "Aqui não há o Atlas de voz para desligar. Para fechar tudo, diga \"desliga tudo\"."
 
     def _depois():
         import time as _t
         _t.sleep(3.5)                      # termina de falar antes
         ponte.agente(False)
     threading.Thread(target=_depois, daemon=True).start()
-    return ("Desligando o Jarvis. A central, a agenda, o WhatsApp e os agentes continuam funcionando; "
-            "para me ligar de novo, use o botão Ligar Jarvis.")
+    return ("Desligando o Atlas. A central, a agenda, o WhatsApp e os agentes continuam funcionando; "
+            "para me ligar de novo, use o botão Ligar Atlas.")
 
 
 def _responder_um(texto: str) -> tuple[str, list[str]] | None:

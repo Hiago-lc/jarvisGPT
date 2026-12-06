@@ -1,6 +1,6 @@
-# Jarvis sem API de créditos
+# Atlas sem API de créditos
 
-`start_local.py` inicia o Jarvis sem chamar o Gemini nem a OpenAI. Há dois perfis:
+`start_local.py` inicia o Atlas sem chamar o Gemini nem a OpenAI. Há dois perfis:
 
 | Perfil | Ouve | Pensa | Fala | Custo | Internet |
 | --- | --- | --- | --- | --- | --- |
@@ -27,7 +27,7 @@ python -m pip install faster-whisper piper-tts
 ### Perfil local: Ollama
 
 1. Instale o Ollama em https://ollama.com (use a versão mais recente: o suporte a placas AMD antigas como a RX 580 vem pelo Vulkan).
-2. O contexto é ajustado sozinho. As instruções e ferramentas do Jarvis passam de 7 mil tokens, e o Ollama abre modelos com 4 mil. Na primeira vez, o `start_local.py` cria um modelo derivado (`jarvis-…-12k`) com 12 mil tokens de contexto. Para mudar o tamanho: `$env:JARVIS_CONTEXT = "16384"`.
+2. O contexto é ajustado sozinho. As instruções e ferramentas do Atlas passam de 7 mil tokens, e o Ollama abre modelos com 4 mil. Na primeira vez, o `start_local.py` cria um modelo derivado (`jarvis-…-12k`) com 12 mil tokens de contexto. Para mudar o tamanho: `$env:JARVIS_CONTEXT = "16384"`.
 3. Baixe o modelo base:
 
    ```powershell
@@ -75,33 +75,33 @@ Variáveis opcionais: `JARVIS_LOCAL_MODEL`, `JARVIS_GROQ_MODEL` (padrão `openai
 py start_local.py --perfil local --iniciar-com-windows
 ```
 
-Ao ligar o PC, abre só a janela do Jarvis, com voz e controle do computador. Ela espera o Ollama subir (até 3 minutos). A central da HAIZEN (painel, financeiro e acesso pelo celular em `http://127.0.0.1:8765`) roda dentro dela, sem outro processo. Esse comando substitui o atalho do `jarvis_web.py`. Para desfazer: `py start_local.py --nao-iniciar-com-windows`.
+Ao ligar o PC, abre só a janela do Atlas, com voz e controle do computador. Ela espera o Ollama subir (até 3 minutos). A central da HAIZEN (painel, financeiro e acesso pelo celular em `http://127.0.0.1:8765`) roda dentro dela, sem outro processo. Esse comando substitui o atalho do `jarvis_web.py`. Para desfazer: `py start_local.py --nao-iniciar-com-windows`.
 
 Sem console, o que acontece fica em `%LOCALAPPDATA%\JarvisGPT\jarvis_janela.log`.
 
 O Whisper recebe uma lista de palavras esperadas (nomes de apps, HAIZEN e os clientes ativos da central), para errar menos nomes como "WhatsApp Business". Os nomes dos clientes ficam só na memória, nunca no arquivo de configuração.
 
-## Tudo dentro da janela do Jarvis
+## Tudo dentro da janela do Atlas
 
-O Jarvis abre na interface nova: barra lateral com Jarvis, Painel, Financeiro, Clientes, Tarefas, Pipeline e Agentes, e no rodapé o microfone e os Ajustes.
+O Atlas abre na interface nova: barra lateral com Atlas, Painel, Financeiro, Clientes, Tarefas, Pipeline e Agentes, e no rodapé o microfone e os Ajustes.
 
-- **Jarvis**: a conversa (por voz ou escrita) com o mesmo Jarvis que ouve e controla o PC. O círculo no topo mostra o que ele está fazendo: ouvindo, pensando, respondendo, microfone desligado ou em espera. **Registro** mostra o que acontece por dentro, e **Interromper** para uma resposta ou tarefa.
+- **Atlas**: a conversa (por voz ou escrita) com o mesmo Atlas que ouve e controla o PC. O círculo no topo mostra o que ele está fazendo: ouvindo, pensando, respondendo, microfone desligado ou em espera. **Registro** mostra o que acontece por dentro, e **Interromper** para uma resposta ou tarefa.
 - **Microfone** (na barra lateral): liga e desliga, como o F4.
 - **Ajustes**: áudio, memória, modelo e voz, plugins, controle pelo celular e o **visual clássico** (o avatar antigo). F9 alterna entre os dois visuais.
 
-Na primeira vez, instale o componente que desenha a interface (uma vez só, com o Jarvis fechado):
+Na primeira vez, instale o componente que desenha a interface (uma vez só, com o Atlas fechado):
 
 ```powershell
 py -m pip install PyQt6-WebEngine
 ```
 
-Sem ele, o Jarvis abre no visual clássico, como antes. Para preferir sempre o clássico: `setx JARVIS_VISUAL_CLASSICO 1`.
+Sem ele, o Atlas abre no visual clássico, como antes. Para preferir sempre o clássico: `setx JARVIS_VISUAL_CLASSICO 1`.
 
 ## WhatsApp
 
-Na agenda, o Jarvis cria, remarca, muda nome, horário de início ou fim, duração, descrição e local, e exclui na hora quando você pede ("exclui o Estudos de amanhã", "remove elas", "exclui os das 14h"), sem tela de confirmação.
+Na agenda, o Atlas cria, remarca, muda nome, horário de início ou fim, duração, descrição e local, e exclui na hora quando você pede ("exclui o Estudos de amanhã", "remove elas", "exclui os das 14h"), sem tela de confirmação.
 
-A tela **WhatsApp** (na barra lateral) usa o WhatsApp Web rodando escondido, sem janela nem aba: tudo aparece só dentro do Jarvis. Na primeira vez, o **QR Code aparece na própria tela do Jarvis**: escaneie pelo celular (WhatsApp, Aparelhos conectados, Conectar um aparelho). O login fica guardado. Só para diagnóstico, `setx JARVIS_WHATSAPP_VISIVEL 1` mostra a janela do navegador.
+A tela **WhatsApp** (na barra lateral) usa o WhatsApp Web rodando escondido, sem janela nem aba: tudo aparece só dentro do Atlas. Na primeira vez, o **QR Code aparece na própria tela do Atlas**: escaneie pelo celular (WhatsApp, Aparelhos conectados, Conectar um aparelho). O login fica guardado. Só para diagnóstico, `setx JARVIS_WHATSAPP_VISIVEL 1` mostra a janela do navegador.
 
 - **Não lidas**: lista quem mandou mensagem e a prévia, sem abrir as conversas (nada é marcado como lido).
 - Ao **abrir uma conversa**, ela é marcada como lida e você vê as últimas mensagens. Se o contato estiver nos clientes da central, aparece o vínculo.

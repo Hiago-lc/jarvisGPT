@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Instala o Jarvis HAIZEN num VPS Ubuntu 24.04 (Hostinger ou outro).
+# Instala o Atlas HAIZEN num VPS Ubuntu 24.04 (Hostinger ou outro).
 #
 #   curl -fsSL https://raw.githubusercontent.com/Hiago-lc/jarvisGPT/main/servidor/instalar.sh -o instalar.sh
 #   sudo bash instalar.sh
@@ -33,8 +33,8 @@ if [ -f "$ENVF" ]; then
   DOMINIO="${HAIZEN_URL_PUBLICA#https://}"; EMAIL="${HAIZEN_EMAILS:-}"
 fi
 
-passo "Dados do seu Jarvis"
-perguntar DOMINIO "Domínio do Jarvis (ex.: jarvis.haizen.com.br)"
+passo "Dados do seu Atlas"
+perguntar DOMINIO "Domínio do Atlas (ex.: jarvis.haizen.com.br)"
 perguntar EMAIL "Seu e-mail do Google (o único que poderá entrar)"
 [ -n "${DOMINIO:-}" ] && [ -n "${EMAIL:-}" ] || { echo "Domínio e e-mail são obrigatórios."; exit 1; }
 
@@ -62,7 +62,7 @@ mkdir -p "$DADOS" "$DRIVE" "$ETC" /var/cache/jarvis-rclone
 chown -R jarvis:jarvis "$CASA" "$DRIVE" /var/cache/jarvis-rclone
 chmod 750 "$CASA"; chmod 700 "$ETC"; chown jarvis:jarvis "$ETC"
 
-passo "Código do Jarvis"
+passo "Código do Atlas"
 if [ -d "$APP/.git" ]; then
   sudo -u jarvis git -C "$APP" pull --ff-only
 else
@@ -89,7 +89,7 @@ fi
 chown jarvis:jarvis "$ETC/chave"; chmod 600 "$ETC/chave"
 if [ ! -f "$ENVF" ]; then
   cat > "$ENVF" <<EOF
-# Configuração do Jarvis no servidor. Depois de mudar: sudo jarvis reiniciar
+# Configuração do Atlas no servidor. Depois de mudar: sudo jarvis reiniciar
 HAIZEN_URL_PUBLICA=https://$DOMINIO
 HAIZEN_EMAILS=$EMAIL
 # Cliente OAuth "Aplicativo da Web" do Google Cloud (login): veja servidor/LEIA-ME.md

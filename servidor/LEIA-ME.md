@@ -1,6 +1,6 @@
-# Jarvis HAIZEN no servidor (Hostinger VPS)
+# Atlas HAIZEN no servidor (Hostinger VPS)
 
-O Jarvis roda 24 h num VPS Ubuntu 24.04, abre em `https://seu-dominio` de qualquer lugar (PC,
+O Atlas roda 24 h num VPS Ubuntu 24.04, abre em `https://seu-dominio` de qualquer lugar (PC,
 notebook, celular) e só entra quem fizer login com o e-mail Google autorizado. As pastas dos
 clientes continuam no seu Google Drive (o servidor monta o Drive em `/srv/drive`).
 
@@ -14,9 +14,9 @@ clientes continuam no seu Google Drive (o servidor monta o Drive em `/srv/drive`
 
 1. [console.cloud.google.com](https://console.cloud.google.com) → o mesmo projeto do Google Ads
    (ou um novo) → **APIs e serviços → Credenciais → Criar credenciais → ID do cliente OAuth**.
-2. Tipo: **Aplicativo da Web**. Nome: `Jarvis servidor`.
+2. Tipo: **Aplicativo da Web**. Nome: `Atlas servidor`.
 3. **URIs de redirecionamento autorizados**, adicione os dois:
-   - `https://SEU-DOMINIO/auth/google/retorno`  (login no Jarvis)
+   - `https://SEU-DOMINIO/auth/google/retorno`  (login no Atlas)
    - `https://SEU-DOMINIO/oauth/google-ads`      (reconectar o Google Ads pelo servidor, se precisar)
 4. Copie o **ID do cliente** e a **Chave secreta**.
 5. Se a tela de consentimento estiver em "Teste", adicione o seu e-mail em **Usuários de teste**.
@@ -50,19 +50,19 @@ sudo jarvis iniciar
 
 Abra `https://SEU-DOMINIO` e entre com o Google.
 
-Depois de importar, **desligue o início automático do Jarvis no PC** (ou deixe o PC só com a
-janela de voz ligada ao servidor): dois Jarvis com o mesmo banco rodariam as rotinas em dobro.
+Depois de importar, **desligue o início automático do Atlas no PC** (ou deixe o PC só com a
+janela de voz ligada ao servidor): dois Atlas com o mesmo banco rodariam as rotinas em dobro.
 
 ## Dia a dia
 
 | Comando | Para quê |
 |---|---|
-| `sudo jarvis status` | ver se está rodando (Jarvis, Drive e HTTPS) |
+| `sudo jarvis status` | ver se está rodando (Atlas, Drive e HTTPS) |
 | `sudo jarvis logs` | últimas linhas do registro |
 | `sudo jarvis reiniciar` | reiniciar |
 | `sudo jarvis atualizar` | baixar a versão nova do GitHub e reiniciar |
 
-Também dá para atualizar pela própria central: **Sistema → Atualizar Jarvis**.
+Também dá para atualizar pela própria central: **Sistema → Atualizar Atlas**.
 
 ## Onde fica cada coisa
 

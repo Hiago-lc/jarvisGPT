@@ -21,8 +21,8 @@ def connect(client_file):
     # Desktop OAuth uses a loopback listener, PKCE and the user's own browser.
     credentials = flow.run_local_server(port=0, open_browser=True,
         access_type='offline', prompt='consent', include_granted_scopes='true',
-        authorization_prompt_message='Autorize o Jarvis no navegador aberto.',
-        success_message='Google Agenda conectado ao Jarvis. Pode fechar esta aba.')
+        authorization_prompt_message='Autorize o Atlas no navegador aberto.',
+        success_message='Google Agenda conectado ao Atlas. Pode fechar esta aba.')
     granted = getattr(credentials, 'granted_scopes', None)
     if isinstance(granted, (list, tuple, set)) and not set(SCOPES).issubset(granted):
         raise CalendarSetupError('O Google não concedeu a permissão para eventos. Repita a conexão e aceite o acesso ao Google Agenda.')

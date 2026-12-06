@@ -1,6 +1,6 @@
-"""Login pelo Google quando o Jarvis roda num servidor (modo servidor).
+"""Login pelo Google quando o Atlas roda num servidor (modo servidor).
 
-No PC o Jarvis só aceita pedidos do próprio computador e não precisa de login. No servidor ele
+No PC o Atlas só aceita pedidos do próprio computador e não precisa de login. No servidor ele
 fica na internet, então toda página e toda chamada exigem uma sessão aberta pelo login do Google
 de um e-mail autorizado.
 
@@ -84,9 +84,9 @@ def _gravar(d: dict) -> None:
     tmp.replace(p)
 
 
-# ── chave interna (as peças do próprio Jarvis no mesmo servidor) ────────────
-# O chat do Jarvis (servidores MCP), a exportação de indicadores e o lançador chamam a central
-# por 127.0.0.1 sem o cookie do navegador. Eles provam que são do Jarvis com esta chave, que
+# ── chave interna (as peças do próprio Atlas no mesmo servidor) ────────────
+# O chat do Atlas (servidores MCP), a exportação de indicadores e o lançador chamam a central
+# por 127.0.0.1 sem o cookie do navegador. Eles provam que são do Atlas com esta chave, que
 # fica num arquivo só do usuário do serviço e nunca sai do servidor.
 CABECALHO_INTERNO = "X-Central-Chave"
 _CHAVE: str | None = None
@@ -209,12 +209,12 @@ def concluir(state: str, code: str) -> tuple[str, str]:
         raise ValueError(f"o Google não confirmou o login ({e})") from None
     email = str(info.get("email") or "").lower()
     if not info.get("email_verified") or email not in emails_permitidos():
-        raise PermissionError(f"o e-mail {email or '(sem e-mail)'} não tem acesso a este Jarvis")
+        raise PermissionError(f"o e-mail {email or '(sem e-mail)'} não tem acesso a este Atlas")
     return criar_sessao(email), p["volta"]
 
 
 PAGINA_LOGIN = """<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>Entrar · Jarvis HAIZEN</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Entrar · Atlas HAIZEN</title>
 <link rel="icon" href="/icone.svg"><style>
 :root{--bg:#F3F5F4;--fg:#16201F;--sub:#5B6766;--card:#fff;--linha:#DCE3E1;--acento:#0F3B3A}
 @media (prefers-color-scheme:dark){:root{--bg:#0E1515;--fg:#E8EEEC;--sub:#9AA7A5;--card:#162020;--linha:#263332;--acento:#7FD1C7}}
@@ -225,7 +225,7 @@ img{width:56px;height:56px}h1{font-size:22px;margin:14px 0 6px}p{color:var(--sub
 a.botao{display:inline-flex;gap:10px;align-items:center;justify-content:center;width:100%;padding:11px 16px;border-radius:10px;
 border:1px solid var(--linha);background:var(--card);color:var(--fg);text-decoration:none;font-weight:600}
 a.botao:hover{border-color:var(--acento)}.erro{color:#B4442F;margin-top:16px;font-size:14px}</style></head>
-<body><main><img src="/icone.svg" alt=""><h1>Jarvis HAIZEN</h1><p>Entre com a conta Google autorizada.</p>
+<body><main><img src="/icone.svg" alt=""><h1>Atlas HAIZEN</h1><p>Entre com a conta Google autorizada.</p>
 <a class="botao" href="/auth/google{volta}"><svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.6l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.6 13.2l7.8 6.1C12.3 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.6c0-1.6-.1-3.1-.4-4.6H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.4 5.8c4.3-4 6.9-9.9 6.9-17.1z"/><path fill="#FBBC05" d="M10.4 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.2.8-4.7l-7.8-6.1C.9 16.6 0 20.2 0 24s.9 7.4 2.6 10.8l7.8-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.8c-2.1 1.4-4.8 2.3-8.5 2.3-6.3 0-11.7-4.1-13.6-9.8l-7.8 6.1C6.6 42.6 14.6 48 24 48z"/></svg>Entrar com o Google</a>
 {erro}</main></body></html>"""
 
