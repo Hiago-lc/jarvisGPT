@@ -262,7 +262,7 @@ class ServidorTests(_Base):
     def test_static_page_and_no_path_escape(self):
         s, t = self.pedir('GET', '/', cab={})
         self.assertEqual(s, 200)
-        self.assertIn('Central HAIZEN', t)
+        self.assertIn('Atlas', t)
         s, t = self.pedir('GET', '/../../haizen/store.py', cab={})
         self.assertNotIn('import sqlite3', t)
 
