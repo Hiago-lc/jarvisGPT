@@ -46,7 +46,7 @@ case "$comando" in
     echo "Instalando o que as skills precisam (Node, Pandoc, LibreOffice, Poppler). Leva alguns minutos..."
     DEBIAN_FRONTEND=noninteractive apt-get install -y -qq nodejs npm pandoc poppler-utils \
       libreoffice-writer libreoffice-calc libreoffice-impress >/dev/null
-    sudo -u jarvis "$APP/.venv/bin/pip" install -q python-docx python-pptx openpyxl pypdf pdfplumber reportlab markitdown
+    sudo -u jarvis "$APP/.venv/bin/pip" install -q python-docx python-pptx openpyxl pypdf pdfplumber "reportlab>=4,<5" markitdown
     sudo -u jarvis -H bash -c 'mkdir -p ~/.npm-global && npm config set prefix ~/.npm-global >/dev/null && npm install -g -s docx pptxgenjs >/dev/null 2>&1' || true
     # os pacotes do Node instalados acima ficam visíveis para os scripts das skills
     grep -q '^NODE_PATH=' "$ENVF" || echo "NODE_PATH=/var/lib/jarvis/.npm-global/lib/node_modules" >> "$ENVF"

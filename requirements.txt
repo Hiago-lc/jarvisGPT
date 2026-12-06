@@ -46,6 +46,7 @@ pyperclip
 
 # ── Vision & media ────────────────────────────────────────────────────────────
 pillow>=10,<13
+reportlab>=4,<5   # o 5.x exige pillow 13, que ainda não usamos
 opencv-python>=4.8,<5
 mss>=9,<11
 
