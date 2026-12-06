@@ -14,6 +14,7 @@ from pathlib import Path
 
 _CACHE: dict[str, str] = {}
 _TRAVA = threading.Lock()
+ULTIMO_ERRO = {"texto": ""}
 
 
 def ativo() -> bool:
@@ -34,9 +35,14 @@ def _id(rel: str) -> tuple[str, bool] | None:
            _remoto() + rel]
     try:
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=40, stdin=subprocess.DEVNULL)
-    except (OSError, subprocess.TimeoutExpired):
+    except (OSError, subprocess.TimeoutExpired) as e:
+        ULTIMO_ERRO["texto"] = f"rclone não rodou: {e}"
+        print(f"[HAIZEN] link do Drive: {ULTIMO_ERRO['texto']}")
         return None
     if r.returncode != 0:
+        ULTIMO_ERRO["texto"] = (r.stderr or r.stdout or "").strip().splitlines()[-1:] and \
+            (r.stderr or r.stdout).strip().splitlines()[-1][:300]
+        print(f"[HAIZEN] link do Drive ({rel}): {ULTIMO_ERRO['texto']}")
         return None
     try:
         d = json.loads(r.stdout or "{}")
@@ -71,5 +77,7 @@ def link(caminho: str | Path) -> str:
                     _CACHE[str(p)] = url
             return url
         if alvo == raiz or not rel:
-            return "https://drive.google.com/drive/my-drive"
+            # nada achado no caminho inteiro: é erro do rclone, não pasta faltando
+            raise RuntimeError("não consegui achar a pasta no Google Drive"
+                               + (f" ({ULTIMO_ERRO['texto']})" if ULTIMO_ERRO["texto"] else ""))
         alvo = alvo.parent

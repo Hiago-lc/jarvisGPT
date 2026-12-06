@@ -77,6 +77,11 @@ class DriveLinkTests(unittest.TestCase):
                 self.assertEqual(drive_link.link(novo), "https://drive.google.com/drive/folders/PASTA123")
                 with self.assertRaises(ValueError):
                     drive_link.link("/etc")
+                ids.clear()
+                drive_link._CACHE.clear()
+                with self.assertRaises(RuntimeError) as e:
+                    drive_link.link(raiz / "CLIENTES" / "79 - Match Jobs")
+                self.assertIn("not found", str(e.exception))
 
 
 if __name__ == "__main__":
