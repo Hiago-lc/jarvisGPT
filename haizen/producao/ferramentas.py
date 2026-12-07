@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import os
 import shutil
 import subprocess
@@ -120,6 +121,8 @@ def _posicionar(page, t: float, com_video: bool = True) -> None:
     """Põe a página no instante t (ms) e espera os clipes de vídeo chegarem ao quadro."""
     if page.evaluate(f"t => ({_TEMPO_JS})(t, {'true' if com_video else 'false'})", t):
         _esperar_pagina(page, "() => !window.__seeks", 5)
+        if not _esperar_pagina(page, "() => !window.__pintar", 0.6):
+            page.evaluate("() => { window.__pintar = 0; }")   # navegador sem o aviso de quadro pintado
     page.evaluate("async () => { if (document.fonts) await document.fonts.ready; }")
     # Imagens grandes do Drive podem demorar: espera todas carregarem.
     page.evaluate("""async () => { await Promise.all([...document.images].map(i => i.complete ? 0 :
@@ -477,19 +480,61 @@ _TEMPO_JS = """(t, comVideo = true) => {
   const videos = [...document.querySelectorAll('video')];
   for (const v of videos) {
     if (v.__tocando === undefined) {                      // autoplay conta como play no 1º quadro em que aparece
-      v.__tocando = v.autoplay || v.hasAttribute('autoplay'); v.__inicio = t; v.__base = 0;
+      // o ponto de partida que o script definiu (currentTime = 12) vale: antes era zerado aqui e o clipe
+      // começava do início, com a boca fora da fala.
+      v.__tocando = v.autoplay || v.hasAttribute('autoplay'); v.__inicio = t; v.__base = v.__base || 0;
     }
+  }
+  // Clipe com quadros em arquivo (preparados pelo render): o <video> fica vazio e o quadro certo é
+  // pintado como fundo dele, com o mesmo enquadramento (object-fit/position viram background-size/position).
+  const mapa = window.__quadrosClipe || {};
+  const fonte = v => v.getAttribute('src') || ((v.querySelector('source') || {}).getAttribute || (() => ''))
+      .call(v.querySelector('source'), 'src') || '';
+  for (const v of videos) {
+    if (v.__quadros !== undefined) continue;
+    const f = fonte(v); const info = mapa[f] || mapa[v.currentSrc] || null;
+    v.__quadros = info;
+    if (!info) continue;
+    const cs = getComputedStyle(v);
+    const ajuste = { cover: 'cover', contain: 'contain', fill: '100% 100%', none: 'auto', 'scale-down': 'contain' };
+    v.style.backgroundSize = ajuste[cs.objectFit] || 'contain';
+    v.style.backgroundPosition = cs.objectPosition || '50% 50%';
+    v.style.backgroundRepeat = 'no-repeat';
+    v.removeAttribute('src'); v.querySelectorAll('source').forEach(x => x.remove());
+    try { v.load(); } catch (e) {}
   }
   if (!comVideo) return 0;
   for (const v of videos) {
+    if (v.__quadros) {
+      const q = v.__quadros, dur = q.n / 30;
+      let alvo = (v.__base || 0) + (v.__tocando ? (t - v.__inicio) / 1000 * (v.playbackRate || 1) : 0);
+      alvo = v.loop ? alvo % dur : Math.min(alvo, dur);
+      const n = Math.min(q.n, Math.max(1, Math.floor(alvo * 30 + 1e-6) + 1));
+      const url = q.dir + 'f' + String(n).padStart(5, '0') + '.jpg';
+      if (v.__quadroAtual === url) continue;
+      v.__quadroAtual = url;
+      window.__seeks++;
+      const img = new Image(); img.src = url;
+      const pinta = () => { v.style.backgroundImage = 'url("' + url + '")'; window.__seeks--; };
+      (img.decode ? img.decode() : Promise.resolve()).then(pinta, pinta);
+      continue;
+    }
     const dur = v.duration;
     if (!(dur > 0)) continue;
     let alvo = (v.__base || 0) + (v.__tocando ? (t - v.__inicio) / 1000 * (v.playbackRate || 1) : 0);
     alvo = v.loop ? alvo % dur : Math.min(alvo, Math.max(0, dur - 0.04));
+    // Mira o MEIO do quadro do clipe (os clipes vão para o render em 30 fps): na fronteira exata o
+    // navegador escolhe ora o quadro de antes, ora o de depois, e a imagem repete e pula.
+    alvo = Math.min(Math.floor(alvo * 30 + 1e-6) / 30 + 1 / 60, Math.max(0, dur - 0.02));
     const atual = ct ? ct.get.call(v) : v.currentTime;
     if (Math.abs(atual - alvo) < 0.002) continue;
     window.__seeks++;
-    const fim = () => { v.removeEventListener('seeked', fim); v.removeEventListener('error', fim); window.__seeks--; };
+    // 'seeked' chega antes do quadro ser pintado: espera também o quadro aparecer (requestVideoFrameCallback),
+    // senão a captura pega o quadro anterior e a pessoa no vídeo parece travar.
+    const fim = (ev) => { v.removeEventListener('seeked', fim); v.removeEventListener('error', fim); window.__seeks--;
+      if (ev && ev.type === 'seeked' && v.requestVideoFrameCallback) {
+        window.__pintar = (window.__pintar || 0) + 1;
+        v.requestVideoFrameCallback(() => { window.__pintar--; }); } };
     v.addEventListener('seeked', fim); v.addEventListener('error', fim);
     if (ct) ct.set.call(v, alvo); else v.currentTime = alvo;
   }
@@ -729,10 +774,77 @@ def _processos_render(total: int) -> int:
     return max(1, min(4, (os.cpu_count() or 2) - 1, total // 45))
 
 
+_CLIPE_RE = re.compile(r"""(["'(])([^"'()<>\n]+?\.(?:mp4|mov|m4v|webm|mkv))(?=["')?#])""", re.I)
+
+
+def _quadros_do_clipe(origem: Path) -> tuple[Path, int]:
+    """Os quadros do clipe em JPG (30 por segundo), num cache local fora do Drive.
+    O navegador sem placa de vídeo nem sempre pinta o quadro do <video> antes da captura: ora repete o
+    anterior, ora volta um — a pessoa "trava" enquanto a fala segue. Com os quadros em arquivo, cada
+    instante do render mostra exatamente o quadro certo."""
+    import hashlib
+    st = origem.stat()
+    chave = hashlib.sha1(f"{origem.resolve()}|{st.st_size}|{st.st_mtime_ns}".encode()).hexdigest()[:16]
+    pasta = Path(tempfile.gettempdir()) / "haizen-clipes" / chave
+    pronto = pasta / "pronto"
+    if not pronto.is_file():
+        shutil.rmtree(pasta, ignore_errors=True)
+        pasta.mkdir(parents=True, exist_ok=True)
+        subprocess.run([ffmpeg(), "-y", "-loglevel", "error", "-i", str(origem), "-map", "0:v:0", "-an",
+                        "-vf", "fps=30,scale='min(1080,iw)':-2", "-q:v", "3", str(pasta / "f%05d.jpg")],
+                       check=True, stdin=subprocess.DEVNULL)
+        pronto.write_text(str(len(list(pasta.glob("f*.jpg")))))
+    return pasta, int(pronto.read_text() or 0)
+
+
+def _html_com_clipes_intra(html: Path) -> Path | None:
+    """Cópia do HTML (na mesma pasta, para os caminhos relativos continuarem valendo) com o mapa
+    clipe -> pasta de quadros; o _TEMPO_JS pinta o quadro certo no lugar do <video>. None se não há
+    clipe local."""
+    texto = html.read_text(encoding="utf-8", errors="replace")
+    mapa: dict[str, dict] = {}
+    from urllib.parse import unquote, urlparse
+    for m in _CLIPE_RE.finditer(texto):
+        ref = m.group(2).strip()
+        if ref in mapa or re.match(r"^[a-z]+://", ref, re.I) and not ref.lower().startswith("file://"):
+            continue
+        caminho = Path(unquote(urlparse(ref).path)) if ref.lower().startswith("file://") else (html.parent / unquote(ref))
+        if not caminho.is_file():
+            continue
+        try:
+            pasta, n = _quadros_do_clipe(caminho)
+        except Exception as e:  # noqa: BLE001 - sem os quadros, o <video> segue como antes
+            print(f"[aviso] não preparei {caminho.name} para o render: {e}")
+            continue
+        if n:
+            info = {"dir": pasta.resolve().as_uri() + "/", "n": n}
+            mapa[ref] = info
+            mapa[caminho.resolve().as_uri()] = info
+    if not mapa:
+        return None
+    script = f"<script>window.__quadrosClipe = {json.dumps(mapa)};</script>"
+    novo = re.sub(r"(<head[^>]*>)", lambda m: m.group(1) + script, texto, count=1, flags=re.I)
+    if novo == texto:
+        novo = script + texto
+    copia = html.with_name(f".render-{html.stem}.html")
+    copia.write_text(novo, encoding="utf-8")
+    return copia
+
+
 def animar(a) -> None:
     """HTML com animações CSS -> MP4, quadro a quadro (sem perder quadros). Em vídeos mais longos,
     vários navegadores gravam trechos em paralelo."""
-    html, saida = Path(a.html), Path(a.saida)
+    original = Path(a.html)
+    copia = _html_com_clipes_intra(original) if original.is_file() else None
+    try:
+        _animar(a, copia or original)
+    finally:
+        if copia:
+            copia.unlink(missing_ok=True)
+
+
+def _animar(a, html: Path) -> None:
+    saida = Path(a.saida)
     total = int(a.segundos * a.fps)
     n = _processos_render(total)
     with tempfile.TemporaryDirectory() as tmp:
