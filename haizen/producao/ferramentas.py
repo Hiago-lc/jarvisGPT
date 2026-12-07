@@ -241,6 +241,98 @@ def cores(a) -> None:
         print(f"#{r:02X}{g:02X}{b:02X}  {100 * c / total:4.1f}%")
 
 
+# Medidas objetivas da composição de uma peça estática (post, banner, story). O olho do agente se
+# acostuma com a própria peça; números não: quantos blocos disputam atenção, se existe UM herói,
+# quantas fontes e efeitos, se os textos seguem uma grade e se há coisa cortada pela borda.
+_COMPOSICAO_JS = r"""([W, H]) => {
+  const visivel = el => { let o = 1; for (let e = el; e && e !== document.documentElement; e = e.parentElement) {
+      const cs = getComputedStyle(e); if (cs.display === 'none' || cs.visibility === 'hidden') return 0;
+      o *= parseFloat(cs.opacity || '1'); } return o; };
+  const proprio = el => [...el.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim();
+  const cls = el => (typeof el.className === 'string' ? el.className : (el.className && el.className.baseVal) || '');
+  const decor = el => /(^|\s)(foto|fundo|bg|veu|grao|textura|guias|decor|confete|particula)/i.test(cls(el));
+  const textos = [];
+  for (const el of document.body.querySelectorAll('*')) {
+    if (!proprio(el) || visivel(el) < 0.3) continue;
+    const r = el.getBoundingClientRect();
+    if (r.width < 4 || r.height < 4 || r.right <= 0 || r.bottom <= 0 || r.left >= W || r.top >= H) continue;
+    const cs = getComputedStyle(el);
+    textos.push({ el, r, cs, tam: parseFloat(cs.fontSize) || 0, txt: el.textContent.trim().replace(/\s+/g, ' ').slice(0, 30) });
+  }
+  // Bloco = o texto agrupado pelo elemento "de layout" mais próximo (um parágrafo com <b> dentro é um bloco só).
+  const blocoDe = el => { for (let a = el; a && a !== document.body; a = a.parentElement) {
+      const d = getComputedStyle(a).display; if (!/inline/.test(d)) return a; } return el; };
+  const blocos = new Map();
+  for (const t of textos) { const b = blocoDe(t.el); if (!blocos.has(b)) blocos.set(b, []); blocos.get(b).push(t); }
+  const lista = [...blocos.entries()].map(([b, ts]) => ({ r: b.getBoundingClientRect(), tam: Math.max(...ts.map(t => t.tam)),
+      txt: b.textContent.trim().replace(/\s+/g, ' ').slice(0, 40) })).filter(b => b.tam >= W * 0.012);
+  const porTam = [...lista].sort((a, b) => b.tam - a.tam);
+  const familias = new Set(textos.map(t => t.cs.fontFamily.split(',')[0].replace(/["']/g, '').trim().toLowerCase()));
+  const efeitos = new Set();
+  for (const t of textos) {
+    const cs = t.cs;
+    if ((cs.webkitBackgroundClip || cs.backgroundClip || '').includes('text')) efeitos.add('texto com gradiente/metal');
+    const sombras = (cs.textShadow && cs.textShadow !== 'none') ? cs.textShadow.split(/,(?![^(]*\))/).length : 0;
+    if (sombras >= 3) efeitos.add('texto 3D / sombras empilhadas');
+    else if (sombras) efeitos.add('sombra em texto');
+    if (parseFloat(cs.webkitTextStrokeWidth || '0') > 0) efeitos.add('contorno em texto');
+    if (cs.transform && cs.transform !== 'none' && t.tam >= W * 0.03) {
+      const m = cs.transform.match(/matrix\(([^)]+)\)/); if (m) { const [a, b] = m[1].split(',').map(Number);
+        if (Math.abs(Math.atan2(b, a)) > 0.03) efeitos.add('texto inclinado'); } }
+  }
+  // Grade: bordas esquerdas / centros / direitas dos blocos; um eixo = blocos alinhados a ±1% da largura.
+  const eixos = vals => { const v = [...vals].sort((a, b) => a - b), g = []; for (const x of v) {
+      if (!g.length || x - g[g.length - 1] > W * 0.01) g.push(x); } return g.length; };
+  const tol = W * 0.01;
+  const alinhado = b => lista.filter(o => o !== b).some(o => Math.abs(o.r.left - b.r.left) < tol ||
+      Math.abs(o.r.right - b.r.right) < tol || Math.abs((o.r.left + o.r.right) / 2 - (b.r.left + b.r.right) / 2) < tol);
+  const soltos = lista.filter(b => !alinhado(b)).map(b => b.txt);
+  const margem = Math.min(W, H) * 0.045;
+  const colados = lista.filter(b => b.r.left < margem || b.r.top < margem || W - b.r.right < margem || H - b.r.bottom < margem).map(b => b.txt);
+  let cortados = 0;
+  for (const el of document.body.querySelectorAll('img, svg, div, span, i')) {
+    if (el.closest('svg') && el.tagName !== 'svg') continue;
+    const r = el.getBoundingClientRect();
+    if (r.width < W * 0.04 || r.height < H * 0.03 || (r.width >= W * 0.9 && r.height >= H * 0.9) || decor(el) || visivel(el) < 0.3) continue;
+    const fora = r.left < -2 || r.top < -2 || r.right > W + 2 || r.bottom > H + 2;
+    const dentro = r.right > 0 && r.bottom > 0 && r.left < W && r.top < H;
+    if (fora && dentro && getComputedStyle(el).position !== 'static') cortados++;
+  }
+  return { blocos: lista.length, herois: porTam.slice(0, 3).map(b => ({ txt: b.txt, tam: Math.round(b.tam) })),
+           razao_heroi: porTam.length > 1 ? +(porTam[0].tam / porTam[1].tam).toFixed(2) : 9,
+           niveis: eixos(lista.map(b => b.tam * W / 100)), familias: [...familias], efeitos: [...efeitos],
+           soltos, colados, cortados };
+}"""
+
+
+def avisos_de_composicao(m: dict) -> list[str]:
+    """Traduz as medidas em problemas de composição (vazio = a peça passou nas regras objetivas)."""
+    av = []
+    if not m:
+        return av
+    if m.get("blocos", 0) > 8:
+        av.append(f"{m['blocos']} blocos de texto disputando atenção (o limite é 8; o ideal, 4 a 6): corte ou junte "
+                  "informações — o que não decide a compra vai para a legenda do post.")
+    if m.get("blocos", 0) > 1 and m.get("razao_heroi", 9) < 1.5:
+        h = m.get("herois") or [{}, {}]
+        av.append(f"sem um herói claro: \"{h[0].get('txt', '')}\" ({h[0].get('tam')}px) e \"{h[1].get('txt', '')}\" "
+                  f"({h[1].get('tam')}px) têm quase o mesmo peso. Escolha UM dominante e reduza o outro (≥1,6x de diferença).")
+    if len(m.get("familias") or []) > 2:
+        av.append(f"{len(m['familias'])} famílias de fonte ({', '.join(m['familias'])}): use no máximo 2.")
+    if len(m.get("efeitos") or []) > 1:
+        av.append(f"efeitos demais no texto ({', '.join(m['efeitos'])}): fique com no máximo 1, ou nenhum.")
+    if "texto 3D / sombras empilhadas" in (m.get("efeitos") or []) or "texto com gradiente/metal" in (m.get("efeitos") or []):
+        av.append("letra 3D/metalizada envelhece a peça e briga com a foto: prefira cor sólida, peso e escala.")
+    if len(m.get("soltos") or []) >= 2:
+        av.append("blocos fora da grade (não alinham com nenhum outro): " + "; ".join(f'"{t}"' for t in m["soltos"][:4])
+                  + ". Defina 1–2 eixos (ex.: margem esquerda e centro) e alinhe tudo a eles.")
+    if m.get("colados"):
+        av.append("texto colado na borda (margem < 4,5%): " + "; ".join(f'"{t}"' for t in m["colados"][:3]))
+    if m.get("cortados", 0) >= 3:
+        av.append(f"{m['cortados']} elementos cortados pela borda: sangrar 1 elemento é intenção; vários é bagunça.")
+    return av
+
+
 def render(a) -> None:
     """HTML -> PNG/JPG (tamanho exato) ou PDF."""
     from playwright.sync_api import sync_playwright
@@ -307,8 +399,32 @@ def render(a) -> None:
             else:
                 extra = {"quality": 95} if tipo == "jpeg" else {}
                 page.screenshot(path=str(saida), type=tipo, full_page=a.pagina_inteira, clip=clip, **extra)
+            if not a.pagina_inteira:
+                _conferir_composicao(page, saida, a.largura, a.altura)
         b.close()
     print(f"OK {saida} ({a.largura}x{a.altura}{' x' + str(a.escala) if a.escala != 1 else ''})")
+
+
+def _conferir_composicao(page, saida: Path, largura: int, altura: int) -> None:
+    """Mede a composição, guarda as medidas ao lado (a checagem de qualidade lê) e avisa o agente."""
+    try:
+        m = page.evaluate(_COMPOSICAO_JS, [largura, altura])
+    except Exception:  # noqa: BLE001 - medir nunca impede a imagem
+        return
+    av = avisos_de_composicao(m)
+    m["avisos"] = av
+    try:
+        pasta = saida.parent / "fontes" / "medidas"
+        if saida.parent.name == "fontes" or "fontes" in saida.parent.parts:
+            pasta = saida.parent / "medidas"
+        pasta.mkdir(parents=True, exist_ok=True)
+        (pasta / f"{saida.stem}.json").write_text(json.dumps(m, ensure_ascii=False, indent=1), encoding="utf-8")
+    except OSError:
+        pass
+    if av:
+        print("CONFERIR - composição (corrija no HTML e gere de novo antes de entregar):")
+        for x in av:
+            print(f"  - {x}")
 
 
 # Controla o relógio de tudo o que anima na página: CSS/Web Animations, GSAP

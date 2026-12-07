@@ -614,7 +614,20 @@ anúncio de marca grande. "Correto" não basta; parecer template é reprovação
   do produto, movimento) e o link/arquivo dela.
   Inspire-se na linguagem; NUNCA copie layout, texto, foto ou marca de terceiros.
 
-### 2. Base técnica
+### 2. Conceito ANTES de abrir o HTML (sem ele a entrega é reprovada)
+Escreva no topo de `fontes/direcao.md`, exatamente com estes itens:
+- **Ideia** (1 frase): o ângulo criativo, não a descrição da oferta. Ruim: "post de excursão com preço".
+  Bom: "o bloco já saiu de Moc: a peça é o ingresso do Carnaval".
+- **Herói** (1 só): o elemento que se vê em 1 s (foto, número OU título). Todo o resto é subordinado.
+- **Hierarquia 1-2-3**: o que é lido em 1º, 2º e 3º. **Sai da arte** (vai para a legenda): tudo que não está no 1-2-3
+  nem é obrigatório (marca, CTA).
+- **Grade**: margem e 1–2 eixos de alinhamento (ex.: "tudo à esquerda na margem de 86 px").
+- **Orçamento**: no máximo 6 blocos de texto, 2 fontes, 1 efeito (nenhum é melhor), 1 cor de destaque.
+O padrão do cliente vale para MARCA (logo, cores, tom), não para repetir excesso: se as peças antigas são poluídas
+(selos, confete, letra 3D, 10 informações), a sua é a versão organizada e premium delas.
+O `render` mede a composição e imprime `CONFERIR - composição`: corrija TODOS os itens antes de entregar.
+
+### 3. Base técnica
 - `kit_de_design()`: use o CSS do kit (escala tipográfica forte, texturas, selos, CTA, zonas seguras) e parta do modelo
   de layout mais próximo do conceito — e então transforme com a marca do cliente. Cada série com cara própria.
 - Fotos do cliente: `tratar_foto` com o MESMO estilo em toda a série; produto/pessoa em destaque → `recortar` e compor
@@ -622,7 +635,7 @@ anúncio de marca grande. "Correto" não basta; parecer template é reprovação
 - Fontes: Google Fonts com personalidade e coerentes com a marca (ex.: Inter Tight, Space Grotesk, Sora, Manrope,
   Fraunces, Instrument Serif, DM Serif Display). Máx. 2 famílias.
 
-### 3. Princípios de design moderno (aplique, não cite)
+### 4. Princípios de design moderno (aplique, não cite)
 - Hierarquia brutal: 1 elemento dominante (foto, número ou título gigante), o resto subordinado. Título 2,5–4x o texto.
 - Tipografia como imagem: tamanhos grandes, entrelinha apertada (0,9–1,0), tracking negativo em títulos, quebras de
   linha intencionais, uma palavra-chave destacada (cor, itálico, marca-texto).
@@ -633,11 +646,11 @@ anúncio de marca grande. "Correto" não basta; parecer template é reprovação
   contorno em texto pequeno, 5 elementos competindo.
 - Stories/reels: nada importante nos 250 px de cima nem nos 350 px de baixo.
 
-### 4. Exploração e escolha
+### 5. Exploração e escolha
 - Peça principal: faça 2 direções diferentes de verdade (ex.: tipográfica x foto protagonista), exporte as duas,
   `prancha` lado a lado junto da prancha de referências e escolha a mais forte (ou combine). Depois desdobre a série.
 
-### 5. Vídeo (motion design)
+### 6. Vídeo (motion design)
 - Pesquisa com `referencias(..., video=true)`; roteiro em cenas com tempo (gancho forte em 0–1,5 s; cenas de 2,5 a 4 s
   trocando no fim da frase; dentro da cena, movimento contínuo: Ken Burns, texto entrando, destaque).
 - Use `fontes/kit/motion.js` (M.palavras, M.mascara, M.kenburns, M.contador, M.destaque, M.trocar) ou GSAP com
@@ -646,7 +659,7 @@ anúncio de marca grande. "Correto" não basta; parecer template é reprovação
   só se o pedido pedir).
 - Confira SEMPRE com `folha_de_contato`: ritmo, legibilidade, cortes e zonas seguras.
 
-### 6. Autocrítica e melhoria antes de entregar
+### 7. Autocrítica e melhoria antes de entregar
 Faça `prancha` com a sua peça final AO LADO das 3 melhores referências e olhe. Nota 1–10 em: impacto em 1 s,
 hierarquia, tipografia, acabamento (recorte, sombra, nitidez), fidelidade à marca, "parece anúncio de marca grande?".
 Escreva em `fontes/direcao.md` 3 melhorias concretas que as referências fazem melhor que a sua peça (ex.: "o produto
@@ -1152,6 +1165,33 @@ def referencias_para_qa(pasta: Path) -> Path | None:
     return alvo if _visual("prancha", str(alvo), *map(str, imgs), "--colunas", "3") and alvo.is_file() else None
 
 
+_CHECKLIST_QA = """
+CHECKLIST (responda cada item com true/false no campo "checklist"; qualquer false reprova):
+- "conceito_visivel": dá para dizer a Ideia da peça olhando só para ela, e não é só "oferta + foto"?
+- "um_heroi": existe UM elemento dominante; nada mais disputa com ele?
+- "leitura_1s": a oferta/mensagem principal é entendida em 1 segundo?
+- "grade": os blocos seguem 1–2 eixos de alinhamento, com margens iguais e respiro?
+- "contencao": no máximo 6 blocos de texto, 2 fontes e 1 efeito; sem selo, confete, letra 3D/metal ou enfeite
+  que não serve ao conceito?
+- "nivel_referencias": ao lado da prancha de referências, a peça está no mesmo nível de acabamento?
+- "marca": logo, cores e tom do cliente aplicados sem descaracterizar?
+"""
+
+
+def medidas_de_composicao(pasta: Path, arquivos: list[Path]) -> dict[str, str]:
+    """Os avisos que o render mediu nas peças finais (fontes/medidas/<peça>.json)."""
+    out: dict[str, str] = {}
+    for a in arquivos:
+        f = pasta / "fontes" / "medidas" / f"{a.stem}.json"
+        try:
+            av = json.loads(f.read_text(encoding="utf-8")).get("avisos") or []
+        except (OSError, ValueError):
+            continue
+        if av:
+            out[a.name] = " | ".join(av)[:900]
+    return out
+
+
 def _json_do_texto(texto: str) -> dict:
     m = re.search(r"\{.*\}", texto or "", re.S)
     try:
@@ -1177,6 +1217,7 @@ def checar_qualidade(t: dict, pasta: Path, r: dict, modelo_agente: str = "", ant
     refs = referencias_para_qa(pasta)
     direcao = pasta / "fontes" / "direcao.md"
     direcao_txt = direcao.read_text(encoding="utf-8", errors="replace")[:1500] if direcao.is_file() else ""
+    medidas = medidas_de_composicao(pasta, arquivos)
     prompt = (
         "Você é o diretor de criação de uma agência premiada revisando peças ANTES de irem ao dono da HAIZEN. Abra cada "
         "arquivo abaixo com Read e seja exigente como num portfólio: impacto em 1 segundo, hierarquia, tipografia "
@@ -1187,10 +1228,14 @@ def checar_qualidade(t: dict, pasta: Path, r: dict, modelo_agente: str = "", ant
         + (f"\nREFERÊNCIAS que o agente pesquisou (a peça precisa estar NO NÍVEL delas): {refs.as_posix()}\n" if refs
            else "\nO agente NÃO deixou referências em fontes/referencias: aponte isso como problema (faltou pesquisa "
                 "visual com a ferramenta referencias).\n")
-        + (f"\nDireção escolhida pelo agente:\n{direcao_txt}\n" if direcao_txt else "")
+        + (f"\nDireção escolhida pelo agente:\n{direcao_txt}\n" if direcao_txt else
+           "\nO agente NÃO escreveu o conceito em fontes/direcao.md: reprove (falta Ideia, Herói, Hierarquia, Grade).\n")
+        + (("\nMEDIDAS objetivas da composição (feitas no HTML; cada item é reprovação até ser corrigido):\n"
+            + "\n".join(f"- {k}: {v}" for k, v in medidas.items()) + "\n") if medidas else "")
+        + _CHECKLIST_QA
         + f"{checagem.strip()}\n\nPedido original:\n{t['pedido'][:2500]}\n\nArquivos:\n"
         + "\n".join(f"- {a.as_posix()}" for a in arquivos)
-        + '\n\nResponda SÓ com JSON: {"nota": 1-10, "aprovado": true|false, "problemas": ["arquivo: problema → como '
+        + '\n\nResponda SÓ com JSON: {"nota": 1-10, "aprovado": true|false, "checklist": {"conceito_visivel": true|false, ...}, "problemas": ["arquivo: problema → como '
           'corrigir de forma concreta (tamanho, posição, fonte, cor, corte)", ...]}. Aprove só com nota ≥ 8: pronta '
           'para um cliente exigente e no nível das referências. Problemas: só os que mudam o resultado, no máximo 8.')
     try:
@@ -1206,6 +1251,10 @@ def checar_qualidade(t: dict, pasta: Path, r: dict, modelo_agente: str = "", ant
     nota = veredito.get("nota")
     problemas = [str(p) for p in (veredito.get("problemas") or [])][:10]
     aprovado = (isinstance(nota, (int, float)) and nota >= 8) or (nota is None and bool(veredito.get("aprovado")))
+    falhas = [f"checklist: {k}" for k, v in (veredito.get("checklist") or {}).items() if v is False]
+    if falhas or medidas:
+        aprovado = False                      # um "não" ou uma medida estourada reprova, qualquer que seja a nota
+        problemas = (problemas + [f"{k}: {v}" for k, v in medidas.items()] + falhas)[:14]
     if not veredito or aprovado or not r.get("session_id"):
         r["result"] = (r.get("result") or "") + (f"\n\n_Checagem de qualidade: nota {nota}/10._" if nota else "")
         return r
