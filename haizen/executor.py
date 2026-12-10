@@ -252,6 +252,9 @@ PERMISSOES = ("Read", "Write", "Edit", "MultiEdit", "Glob", "Grep", "LS", "TodoW
               "mcp__producao",
               # Skills (frontend-design, docx, pptx...): o agente carrega quando o caso pede.
               "Skill", "Bash(soffice:*)", "Bash(libreoffice:*)", "Bash(pandoc:*)", "Bash(pdftoppm:*)")
+# Comandos que mandariam material de cliente para fora (HyperFrames share/publish/cloud) ou exigem login.
+BLOQUEADOS = tuple(f"Bash({pre}hyperframes {c}:*)" for pre in ("npx ", "npx -y ", "npx --yes ", "")
+                   for c in ("share", "publish", "cloud", "lambda", "cloudrun", "auth", "feedback", "events"))
 MCP_PRODUCAO = Path(__file__).resolve().parent / "producao" / "mcp_producao.py"
 RECEITAS = Path(__file__).resolve().parent / "producao" / "receitas"
 
@@ -421,9 +424,16 @@ def executar_producao(prompt: str, pasta: Path, leitura: list[Path], *, modelo: 
     if _remotion.pronto():
         _remotion.trabalhos().mkdir(parents=True, exist_ok=True)
         extras.append(_remotion.trabalhos())       # o agente escreve o código do vídeo lá (fora do Drive)
+    from haizen.producao import hyperframes as _hf
+    if _hf.pronto():
+        _hf.trabalhos().mkdir(parents=True, exist_ok=True)
+        extras.append(_hf.trabalhos())
     for d in [*leitura, RECEITAS, *extras]:
         args += ["--add-dir", str(d)]
-    args += ["--allowedTools", ",".join(PERMISSOES)]
+    args += ["--allowedTools", ",".join(PERMISSOES), "--disallowedTools", ",".join(BLOQUEADOS)]
+    # HyperFrames: sem telemetria nem checagem de versão (e as skills dele não pedem "nota de uso")
+    env.update(HYPERFRAMES_NO_TELEMETRY="1", DO_NOT_TRACK="1", HYPERFRAMES_NO_UPDATE_CHECK="1",
+               HYPERFRAMES_SKIP_SKILLS="1")
     return rodar_claude(args, prompt, pasta, timeout or PRODUCAO_TIMEOUT, env, origem="agente", referencia=referencia)
 
 
@@ -623,6 +633,9 @@ Escreva no topo de `fontes/direcao.md`, exatamente com estes itens:
   nem é obrigatório (marca, CTA).
 - **Grade**: margem e 1–2 eixos de alinhamento (ex.: "tudo à esquerda na margem de 86 px").
 - **Orçamento**: no máximo 6 blocos de texto, 2 fontes, 1 efeito (nenhum é melhor), 1 cor de destaque.
+- **Técnica-assinatura** (1, a que serve à Ideia): foto mascarada na forma da marca ou numa letra; tipografia
+  gigante cortada pela borda; produto recortado sobrepondo o título; mockup realista em cena; grade editorial
+  com foto sangrada; cor da marca em blocos chapados. É ela que faz a peça parecer de agência, não os enfeites.
 O padrão do cliente vale para MARCA (logo, cores, tom), não para repetir excesso: se as peças antigas são poluídas
 (selos, confete, letra 3D, 10 informações), a sua é a versão organizada e premium delas.
 O `render` mede a composição e imprime `CONFERIR - composição`: corrija TODOS os itens antes de entregar.
@@ -651,6 +664,33 @@ O `render` mede a composição e imprime `CONFERIR - composição`: corrija TODO
   `prancha` lado a lado junto da prancha de referências e escolha a mais forte (ou combine). Depois desdobre a série.
 
 ### 6. Vídeo (motion design)
+**Referência em vídeo** (anexada, link ou achada na pesquisa): rode `decupar_referencia` em CADA uma, abra a prancha e
+escreva `fontes/decupagem.md` cena a cena: o que acontece, a técnica, o tamanho do elemento principal na tela, a
+transição e a duração. O seu roteiro (`fontes/roteiro-motion.md`) segue essa estrutura e esse ritmo, com a marca do
+cliente; ao lado de cada cena sua, escreva qual técnica da referência ela usa. Sem referência, pesquise 2 antes.
+
+**Vídeo de marca / identidade / institucional / lançamento** = linguagem de filme, não de apresentação:
+- ABERTURA que prende: escuro ou cor da marca, linhas finas de grade/construção se desenhando, uma frase curta.
+- A LOGO É CONSTRUÍDA na tela: formas básicas (círculo, linha, grade de construção) viram o símbolo — DrawSVG nos
+  traços do SVG, partes entrando uma a uma, a grade sumindo no fim. Nunca só "aparece com fade".
+- UM elemento por tela e GRANDE: o símbolo ocupando 40–70% da altura; palavra-conceito gigante, até cortada pela borda
+  ("ilumin…"), entrando letra a letra; cor da paleta em tela cheia (blocos que deslizam), não bolinhas com código.
+- MÁSCARA: foto real dentro da forma do símbolo ou de uma letra; foto revelada por cortina/forma da marca.
+- MARCA NO MUNDO: mockups (papelaria, embalagem, camiseta, sacola, fachada, telas) em tela cheia com câmera lenta
+  (push-in/parallax 3–6%), um por vez ou em grade que se monta; posts do Instagram como telas de celular.
+- CÂMERA E RITMO: nada parado — todo plano tem movimento contínuo sutil; easing expo/power4 (entra rápido, assenta
+  devagar); cenas de 1,5–4 s alternando rápido/respiro; transições casadas (a forma de uma cena vira a da próxima,
+  match cut, máscara que abre), não fade genérico.
+- FECHO: logo completa assentada, assinatura curta, segura 1,5–2 s.
+- PROIBIDO (é linguagem de slide/infográfico): ícones dentro de círculos com legenda pequena; texto pequeno
+  centralizado em fundo branco vazio; bolinhas de cor com código hex; listas de tópicos; logo pequena ao lado de
+  parágrafo; telas que só fazem fade entre si.
+- Ferramenta: HyperFrames (`hyperframes_projeto`, skills hyperframes + gsap-*). Procure no `hyperframes_catalogo`
+  antes de construir efeito à mão (logo reveal, kinetic type, transições, grão, câmera 3D). Confira com
+  `hyperframes_checar` (zero erros/avisos de layout e craft) e `hyperframes_quadros` — com `referencia=` o vídeo de
+  referência, para comparar o mesmo instante lado a lado. Rascunho em qualidade "draft"; entrega em "delivery".
+
+**Vídeo com clipes/fotos do cliente** (comercial, provas sociais, reels):
 - Pesquisa com `referencias(..., video=true)`; roteiro em cenas com tempo (gancho forte em 0–1,5 s; cenas de 2,5 a 4 s
   trocando no fim da frase; dentro da cena, movimento contínuo: Ken Burns, texto entrando, destaque).
 - Use `fontes/kit/motion.js` (M.palavras, M.mascara, M.kenburns, M.contador, M.destaque, M.trocar) ou GSAP com
@@ -1029,11 +1069,13 @@ def instrucoes_da_pasta(pasta: Path, marca: Path | None, projeto: Path | None, a
         "vez, cortando na pontuação, e sem títulos competindo no mesmo lugar.",
         "- Transições: suaves e de 0,4 a 0,8 s (fade, deslize, zoom leve, máscara). Nada de cortes em flash, "
         "blocos de cor tapando a tela ou efeitos glitch, salvo se o pedido pedir.",
-        "- Motion graphics (tipografia cinética, logo animado, produto girando, telas de app, números e gráficos, "
-        "transições elaboradas): se as skills remotion-* estiverem disponíveis, faça em Remotion: `remotion_projeto`, "
-        "carregue `remotion-best-practices` e siga, confira quadros com `remotion_quadro`, exporte com "
-        "`remotion_render`, e depois `mixar`/`legendar` como sempre. Vídeo de clipes/fotos do cliente com títulos "
-        "simples continua no `animar`/`video`.",
+        "- Motion graphics (vídeo de marca/identidade, tipografia cinética, logo animado, mockups, telas de app, "
+        "números e gráficos, transições elaboradas): faça em HyperFrames — `hyperframes_projeto`, carregue a skill "
+        "`hyperframes` (e as gsap-*) e siga o ciclo dela, mas rodando pelas ferramentas hyperframes_* (nunca `npx "
+        "hyperframes`, nunca share/publish/cloud, sem aviso de telemetria). Confira com `hyperframes_checar` e "
+        "`hyperframes_quadros`, exporte com `hyperframes_render`, e depois `mixar`/`legendar` como sempre. Se o "
+        "HyperFrames não estiver instalado, use Remotion (`remotion_projeto`, skill `remotion-best-practices`). Vídeo "
+        "de clipes/fotos do cliente com títulos simples continua no `animar`/`video`.",
         "- Ritmo das cenas: cada cena dura no mínimo 2,5 s (o gancho pode ter cortes de 1,5 s). Troque de cena "
         "no FIM de uma frase da narração, nunca no meio; a legenda é independente das cenas e nunca dita os "
         "cortes. Uma ideia por cena: a imagem combina com o que a voz está dizendo naquele trecho. Monte a "
@@ -1141,7 +1183,15 @@ def arquivos_para_qa(pasta: Path) -> list[Path]:
     for v in sorted(pasta.glob("*.mp4"))[:2]:
         folha = pasta / "fontes" / "quadros-qa" / f"{v.stem}-contato.jpg"
         folha.parent.mkdir(parents=True, exist_ok=True)
-        if _visual("contato", str(v), str(folha), "--quadros", "12") and folha.is_file():
+        cenas = pasta / "fontes" / "quadros-qa" / f"{v.stem}-cenas.jpg"
+        try:                                         # cena a cena (início e meio), como a decupagem da referência
+            from haizen.producao import decupagem
+            decupagem.decupar(v, cenas, max_cenas=24)
+        except Exception:  # noqa: BLE001
+            pass
+        if cenas.is_file():
+            imgs.append(cenas)
+        elif _visual("contato", str(v), str(folha), "--quadros", "12") and folha.is_file():
             imgs.append(folha)                       # o vídeo inteiro numa imagem: ritmo e cortes
         else:
             imgs += _quadros_para_qa(v, pasta / "fontes" / "quadros-qa")
@@ -1163,6 +1213,25 @@ def referencias_para_qa(pasta: Path) -> Path | None:
     alvo = pasta / "fontes" / "quadros-qa" / "referencias.jpg"
     alvo.parent.mkdir(parents=True, exist_ok=True)
     return alvo if _visual("prancha", str(alvo), *map(str, imgs), "--colunas", "3") and alvo.is_file() else None
+
+
+def referencias_em_video(pasta: Path) -> list[Path]:
+    """As decupagens que o agente fez dos vídeos de referência (decupar_referencia)."""
+    d = pasta / "fontes" / "decupagem"
+    return sorted(d.glob("*.jpg"))[:3] if d.is_dir() else []
+
+
+_CHECKLIST_VIDEO = """
+CHECKLIST DE VÍDEO (some ao "checklist"; qualquer false reprova):
+- "linguagem_de_filme": nenhuma cena parece slide/infográfico (ícone em círculo com legenda, texto pequeno centralizado
+  em fundo vazio, bolinhas de cor com código, listas)?
+- "escala": cada cena tem UM elemento grande e dominante (símbolo, palavra, foto, mockup), não vários pequenos?
+- "movimento": toda cena tem movimento/câmera e as transições são desenhadas (forma vira forma, máscara), não só fade?
+- "logo_construida": em vídeo de marca/identidade, a logo é construída na tela (formas/traços), não só aparece?
+  (true se o vídeo não é de marca)
+- "nivel_referencia_video": comparando a prancha de cenas do vídeo com a decupagem da referência, mesmo nível de
+  direção de arte, ritmo e técnica? (se não houver decupagem e o pedido trouxe referência em vídeo: false)
+"""
 
 
 _CHECKLIST_QA = """
@@ -1218,6 +1287,7 @@ def checar_qualidade(t: dict, pasta: Path, r: dict, modelo_agente: str = "", ant
     direcao = pasta / "fontes" / "direcao.md"
     direcao_txt = direcao.read_text(encoding="utf-8", errors="replace")[:1500] if direcao.is_file() else ""
     medidas = medidas_de_composicao(pasta, arquivos)
+    refs_video = referencias_em_video(pasta)
     prompt = (
         "Você é o diretor de criação de uma agência premiada revisando peças ANTES de irem ao dono da HAIZEN. Abra cada "
         "arquivo abaixo com Read e seja exigente como num portfólio: impacto em 1 segundo, hierarquia, tipografia "
@@ -1233,6 +1303,9 @@ def checar_qualidade(t: dict, pasta: Path, r: dict, modelo_agente: str = "", ant
         + (("\nMEDIDAS objetivas da composição (feitas no HTML; cada item é reprovação até ser corrigido):\n"
             + "\n".join(f"- {k}: {v}" for k, v in medidas.items()) + "\n") if medidas else "")
         + _CHECKLIST_QA
+        + ((_CHECKLIST_VIDEO + (f"\nDECUPAGEM das referências em vídeo (cena a cena): "
+                                + ", ".join(x.as_posix() for x in refs_video) + "\n" if refs_video else ""))
+           if any(a.stem.endswith(("-cenas", "-contato")) for a in arquivos) else "")
         + f"{checagem.strip()}\n\nPedido original:\n{t['pedido'][:2500]}\n\nArquivos:\n"
         + "\n".join(f"- {a.as_posix()}" for a in arquivos)
         + '\n\nResponda SÓ com JSON: {"nota": 1-10, "aprovado": true|false, "checklist": {"conceito_visivel": true|false, ...}, "problemas": ["arquivo: problema → como '

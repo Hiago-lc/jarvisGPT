@@ -9,6 +9,7 @@ comoJarvis() { sudo -u jarvis -H bash -c 'cd /var/lib/jarvis; set -a; . /etc/jar
 # Fontes que os vídeos e artes usam e que o Ubuntu não traz (no Windows elas já existiam).
 # Sem elas o navegador troca a letra, o texto muda de tamanho e quebra o layout.
 VERSAO_FONTES=2
+VERSAO_HYPERFRAMES=0.10.29
 instalarFontes() {
   [ "$(cat /usr/local/share/fonts/haizen/.versao 2>/dev/null)" = "$VERSAO_FONTES" ] && return 0
   echo "Instalando fontes (1 a 3 minutos)..."
@@ -44,8 +45,16 @@ case "$comando" in
   fontes) instalarFontes ;;
   skills)
     echo "Instalando o que as skills precisam (Node, Pandoc, LibreOffice, Poppler). Leva alguns minutos..."
-    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq nodejs npm pandoc poppler-utils \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq pandoc poppler-utils curl ca-certificates \
       libreoffice-writer libreoffice-calc libreoffice-impress >/dev/null
+    # Node 22+ (o HyperFrames exige; o do Ubuntu 24.04 é o 18). O nodejs do NodeSource já traz o npm.
+    if [ "$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)" -lt 22 ]; then
+      echo "Atualizando o Node para a versão 22..."
+      DEBIAN_FRONTEND=noninteractive apt-get remove -y -qq npm >/dev/null 2>&1 || true
+      curl -fsSL https://deb.nodesource.com/setup_22.x | bash - >/dev/null
+      DEBIAN_FRONTEND=noninteractive apt-get install -y -qq nodejs >/dev/null
+    fi
+    echo "Node $(node --version)"
     sudo -u jarvis "$APP/.venv/bin/pip" install -q python-docx python-pptx openpyxl pypdf pdfplumber "reportlab>=4,<5" markitdown
     sudo -u jarvis -H bash -c 'mkdir -p ~/.npm-global && npm config set prefix ~/.npm-global >/dev/null && npm install -g -s docx pptxgenjs >/dev/null 2>&1' || true
     # os pacotes do Node instalados acima ficam visíveis para os scripts das skills
@@ -57,6 +66,13 @@ case "$comando" in
       [ -f base/package.json ] || npx --yes create-video@latest --yes --blank --no-tailwind base >/dev/null
       cd base && npm install --silent >/dev/null && npx remotion browser ensure >/dev/null 2>&1 || true' \
       && echo "Remotion pronto." || echo "AVISO: o Remotion não instalou; os vídeos seguem pelo animar."
+    echo "Preparando o HyperFrames (motion de marca em HTML + GSAP)..."
+    sudo -u jarvis -H bash -c 'set -e; mkdir -p ~/hyperframes/trabalhos; cd ~/hyperframes
+      [ -f package.json ] || echo "{\"private\": true}" > package.json
+      npm install --silent hyperframes@'"$VERSAO_HYPERFRAMES"' >/dev/null
+      HYPERFRAMES_NO_TELEMETRY=1 DO_NOT_TRACK=1 ./node_modules/.bin/hyperframes browser ensure >/dev/null 2>&1 || true
+      HYPERFRAMES_NO_TELEMETRY=1 DO_NOT_TRACK=1 ./node_modules/.bin/hyperframes doctor >/dev/null 2>&1 || true' \
+      && echo "HyperFrames pronto." || echo "AVISO: o HyperFrames não instalou; os vídeos seguem pelo Remotion/animar."
     systemctl restart jarvis.service; echo "Skills prontas. Veja na central: Skills."
     ;;
   drive)

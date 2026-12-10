@@ -23,8 +23,13 @@ FONTES = {
                   "https://github.com/anthropics/skills.git"),
     "remotion": ("https://codeload.github.com/remotion-dev/skills/zip/refs/heads/main",
                  "https://github.com/remotion-dev/skills.git"),
+    "hyperframes": ("https://codeload.github.com/heygen-com/hyperframes/zip/refs/heads/main",
+                    "https://github.com/heygen-com/hyperframes.git"),
+    "gsap": ("https://codeload.github.com/greensock/gsap-skills/zip/refs/heads/main",
+             "https://github.com/greensock/gsap-skills.git"),
 }
 REPO_ZIP, REPO_GIT = FONTES["anthropic"]
+SO_PASTA_SKILLS = {"hyperframes"}   # o repositório inteiro tem ~400 MB
 
 # nome → (para que serve, em português, agentes que usam por padrão)
 CATALOGO: dict[str, dict] = {
@@ -80,6 +85,28 @@ CATALOGO: dict[str, dict] = {
     "remotion-render": {"fonte": "remotion", "descricao": "Remotion: exportar o vídeo (MP4) ou quadros.",
                         "uso": "para conferir quadros e exportar (prefira a ferramenta `remotion_render`)",
                         "agentes": ["video"]},
+    # HyperFrames (HeyGen, Apache 2.0): vídeo em HTML + GSAP, feito para agentes. Motor principal de motion.
+    "hyperframes": {"fonte": "hyperframes", "descricao": "HyperFrames: porta de entrada (contrato do vídeo, ciclo de trabalho, o que cada tipo de vídeo pede).",
+                    "uso": "SEMPRE que for fazer motion/vídeo de marca com HyperFrames, antes de escrever o HTML",
+                    "agentes": ["video"]},
+    "hyperframes-cli": {"fonte": "hyperframes", "descricao": "HyperFrames: checar, ver quadros e renderizar.",
+                        "uso": "para entender checagem/quadros/render (rode pelas ferramentas hyperframes_*, nunca npx)",
+                        "agentes": ["video"]},
+    "hyperframes-registry": {"fonte": "hyperframes", "descricao": "HyperFrames: ~450 blocos prontos (transições, tipografia cinética, 3D, câmera).",
+                             "uso": "antes de construir à mão qualquer efeito com nome (use hyperframes_catalogo/adicionar)",
+                             "agentes": ["video"]},
+    # GSAP (oficiais, MIT): a biblioteca de animação usada no HyperFrames.
+    "gsap-core": {"fonte": "gsap", "descricao": "GSAP: animação básica, easing, transformações.",
+                  "uso": "ao animar elementos no HyperFrames", "agentes": ["video"]},
+    "gsap-timeline": {"fonte": "gsap", "descricao": "GSAP: timelines, sequência e sobreposição de animações.",
+                      "uso": "ao coreografar as cenas (ritmo, sobreposição, labels)", "agentes": ["video"]},
+    "gsap-plugins": {"fonte": "gsap", "descricao": "GSAP: SplitText, DrawSVG, MorphSVG, MotionPath e outros (todos grátis).",
+                     "uso": "para tipografia letra a letra, logo se desenhando (DrawSVG) e morph de formas",
+                     "agentes": ["video"]},
+    "gsap-utils": {"fonte": "gsap", "descricao": "GSAP: utilitários (interpolar, mapear, distribuir).",
+                   "uso": "para distribuir e escalonar muitos elementos", "agentes": ["video"]},
+    "gsap-performance": {"fonte": "gsap", "descricao": "GSAP: animação leve e sem engasgo.",
+                         "uso": "quando o vídeo tiver muitos elementos animados", "agentes": ["video"]},
 }
 
 _TRAVA = threading.Lock()
@@ -105,7 +132,16 @@ def config() -> dict:
         salvo = json.loads(_arq_config().read_text(encoding="utf-8"))
     except (OSError, ValueError):
         salvo = {}
-    return {**padrao, **{k: list(v) for k, v in salvo.items() if isinstance(v, list)}}
+    # skills que entraram no catálogo depois que você salvou a escolha de um agente: entram no padrão dele
+    conhecidas = set(salvo.get("_catalogo") or [n for n, i in CATALOGO.items()
+                                                 if i.get("fonte") not in {"hyperframes", "gsap"}])
+    out = dict(padrao)
+    for ag, v in salvo.items():
+        if ag.startswith("_") or not isinstance(v, list):
+            continue
+        novas = [n for n in padrao.get(ag, []) if n not in conhecidas and n not in v]
+        out[ag] = list(v) + novas
+    return out
 
 
 def definir(agente: str, nomes: list[str]) -> dict:
@@ -114,6 +150,7 @@ def definir(agente: str, nomes: list[str]) -> dict:
     except (OSError, ValueError):
         salvo = {}
     salvo[agente] = [n for n in dict.fromkeys(nomes) if n]
+    salvo["_catalogo"] = list(CATALOGO)
     _arq_config().write_text(json.dumps(salvo, ensure_ascii=False, indent=1), encoding="utf-8")
     return config()
 
@@ -155,6 +192,15 @@ def _baixar_repo(destino: Path, fonte: str = "anthropic") -> Path:
     destino = destino / fonte
     destino.mkdir(parents=True, exist_ok=True)
     arq = destino / "skills.zip"
+    if fonte in SO_PASTA_SKILLS:                  # repositório enorme: baixa só a pasta skills/
+        raiz = destino / "git"
+        cmds = [["git", "clone", "-q", "--depth", "1", "--filter=blob:none", "--sparse", git_url, str(raiz)],
+                ["git", "-C", str(raiz), "sparse-checkout", "set", "skills"]]
+        for c in cmds:
+            r = subprocess.run(c, capture_output=True, text=True, timeout=300, stdin=subprocess.DEVNULL)
+            if r.returncode != 0:
+                raise RuntimeError(f"não consegui baixar as skills de {fonte} ({(r.stderr or '').strip()[:200]})")
+        return raiz / "skills"
     try:
         req = urllib.request.Request(zip_url, headers={"User-Agent": "JarvisHAIZEN"})
         with urllib.request.urlopen(req, timeout=180) as r, open(arq, "wb") as f:
@@ -176,7 +222,7 @@ def instalar(nomes: list[str] | None = None) -> dict:
     para ~/.claude/skills. Atualiza as que já existem."""
     nomes = [n for n in (nomes or list(CATALOGO)) if n in CATALOGO]
     with _TRAVA:
-        _ESTADO.update(instalando=True, mensagem="Baixando as skills (Anthropic e Remotion)…")
+        _ESTADO.update(instalando=True, mensagem="Baixando as skills (Anthropic, Remotion, HyperFrames e GSAP)…")
     try:
         with tempfile.TemporaryDirectory() as tmp:
             origens = {f: _baixar_repo(Path(tmp), f)
@@ -186,7 +232,8 @@ def instalar(nomes: list[str] | None = None) -> dict:
             feitas, faltam = [], []
             for n in nomes:
                 origem = origens[CATALOGO[n].get("fonte", "anthropic")]
-                src = next((p for p in (origem / n, origem / "document-skills" / n) if (p / "SKILL.md").is_file()), None)
+                src = next((p for p in (origem / n, origem / "document-skills" / n, origem / "skills" / n)
+                            if (p / "SKILL.md").is_file()), None)
                 if not src:
                     faltam.append(n)
                     continue

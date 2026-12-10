@@ -174,6 +174,97 @@ def remotion_render(projeto: str, composicao: str, saida: str) -> str:
 
 
 @mcp.tool()
+def decupar_referencia(video: str, saida: str = "") -> str:
+    """Decupa um vídeo de referência: acha cada cena/beat (também em fusões e morphs), monta uma prancha
+    com início e meio de cada cena e os tempos. Use em TODO vídeo de referência antes de roteirizar."""
+    from haizen.producao import decupagem
+    v = _dentro(video, gravar=False)
+    alvo = _dentro(saida or f"fontes/decupagem/{v.stem[:40]}.jpg")
+    return decupagem.decupar(v, alvo)
+
+
+@mcp.tool()
+def hyperframes_projeto(nome: str, formato: str = "16:9", arquivos: list[str] | None = None) -> str:
+    """Cria (ou reabre) um projeto HyperFrames deste trabalho, fora do Drive: o vídeo é o index.html com
+    GSAP (data-start/data-duration nas cenas). formato: "16:9", "9:16", "1:1" ou "4:5". `arquivos`: logos,
+    fotos, clipes e trilhas do cliente/trabalho a copiar para assets/ (use "assets/<nome>" no HTML).
+    Siga a skill `hyperframes` (carregue antes), troque `npx hyperframes ...` pelas ferramentas
+    hyperframes_* e NUNCA use share/publish/cloud."""
+    from haizen.producao import hyperframes as hf
+    arqs = [_dentro(a, gravar=False) for a in (arquivos or [])[:60]]
+    p = hf.criar_projeto(f"{_pasta().name}-{nome}", formato, arqs)
+    assets = sorted(x.name for x in (p / "assets").iterdir()) if (p / "assets").is_dir() else []
+    return f"Projeto: {p}\nHTML: {p / 'index.html'}\nassets/: {', '.join(assets) or '(vazio)'}"
+
+
+@mcp.tool()
+def hyperframes_arquivos(projeto: str, arquivos: list[str]) -> str:
+    """Copia mais arquivos (do cliente ou do trabalho) para assets/ do projeto HyperFrames."""
+    from haizen.producao import hyperframes as hf
+    feitos = hf.copiar_arquivos(hf.projeto(projeto), [_dentro(a, gravar=False) for a in arquivos[:60]])
+    return "Copiados: " + (", ".join(feitos) or "nada (arquivo não existe?)")
+
+
+@mcp.tool()
+def hyperframes_checar(projeto: str) -> str:
+    """lint + check do HyperFrames: erros de estrutura, layout (texto vazando/cortado), contraste e o
+    passe de craft (trechos mortos, cenas vazias, texto que não dá tempo de ler). Corrija tudo."""
+    from haizen.producao import hyperframes as hf
+    try:
+        return hf.checar(hf.projeto(projeto))
+    except RuntimeError as e:
+        return f"ERRO: {e}"
+
+
+@mcp.tool()
+def hyperframes_quadros(projeto: str, segundos: list[float] | None = None, referencia: str = "",
+                        pasta: str = "fontes/quadros-motion") -> str:
+    """Fotos do vídeo nos segundos pedidos (sem segundos: o conjunto de revisão, início e meio de cada
+    cena). Com `referencia` (um vídeo), salva também o quadro da referência no mesmo instante, para
+    comparar. Abra os PNGs com Read: é assim que você VÊ o vídeo."""
+    from haizen.producao import hyperframes as hf
+    try:
+        fotos = hf.quadros(hf.projeto(projeto), list(segundos or []), _dentro(pasta),
+                           _dentro(referencia, gravar=False) if referencia else None)
+    except RuntimeError as e:
+        return f"ERRO: {e}"
+    return "\n".join(str(f) for f in fotos) or "nenhum quadro gerado"
+
+
+@mcp.tool()
+def hyperframes_catalogo(busca: str = "", tag: str = "") -> str:
+    """Busca nos ~450 blocos prontos do HyperFrames (transições, tipografia cinética, títulos, 3D,
+    movimentos de câmera, grão, máscaras...). Use ANTES de construir à mão qualquer efeito com nome."""
+    from haizen.producao import hyperframes as hf
+    try:
+        return hf.catalogo(busca, tag)
+    except RuntimeError as e:
+        return f"ERRO: {e}"
+
+
+@mcp.tool()
+def hyperframes_adicionar(projeto: str, bloco: str) -> str:
+    """Instala um bloco do catálogo no projeto (código editável) e devolve o trecho para incluir no HTML."""
+    from haizen.producao import hyperframes as hf
+    try:
+        return hf.adicionar(hf.projeto(projeto), bloco)
+    except (RuntimeError, ValueError) as e:
+        return f"ERRO: {e}"
+
+
+@mcp.tool()
+def hyperframes_render(projeto: str, saida: str, qualidade: str = "looks", fps: int = 30) -> str:
+    """Exporta o vídeo em MP4 para a pasta do trabalho. qualidade: "draft" (rascunho rápido, para
+    conferir), "looks" (padrão) ou "delivery" (entrega final). Depois dá para `mixar` e `legendar`."""
+    from haizen.producao import hyperframes as hf
+    try:
+        alvo = hf.render(hf.projeto(projeto), _dentro(saida), qualidade, fps)
+    except RuntimeError as e:
+        return f"ERRO: {e}"
+    return f"OK {alvo}"
+
+
+@mcp.tool()
 def baixar_video(url: str, pasta: str = "fontes/videos", perfil: str = "") -> str:
     """Baixa o vídeo (ou as fotos) de um link do pedido: Instagram (reel, post, carrossel), YouTube,
     TikTok e outros. Instagram vai pela API da Meta da agência: acha posts das contas ligadas e, com
