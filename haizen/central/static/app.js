@@ -155,12 +155,22 @@ let PONTE = false;          // a janela do Atlas está aberta e respondendo
 let NATIVO = null;          // quem, na tela atual, quer saber do estado da janela
 
 // Modo exportação (PDF/JPG dos indicadores): a página sai sem menu, botões e chat.
-if (new URLSearchParams(location.search).has("exportar")) document.documentElement.classList.add("exportando");
+const EXPORTANDO = new URLSearchParams(location.search).has("exportar");
+if (EXPORTANDO) document.documentElement.classList.add("exportando");
+
+// Visual: "pixel" (padrão: prédio como central, telas em janelas) ou "classico". A janela do
+// Atlas no PC (?app=1), a central embutida e a exportação continuam no visual clássico.
+const TEMA = (() => { try { return localStorage.getItem("tema") || "pixel"; } catch (e) { return "pixel"; } })();
+const TEMA_PIXEL = TEMA === "pixel" && !APP && !EXPORTANDO;
+const SEDE_ATIVA = TEMA_PIXEL && !EMBUTIDO && typeof EscritorioIso !== "undefined";
+if (TEMA_PIXEL) document.body.classList.add("tema-pixel");
+if (SEDE_ATIVA) document.body.classList.add("sede");
 
 async function navegar() {
-  const [rota, param] = (location.hash.replace(/^#\/?/, "") || (PONTE ? "jarvis" : "painel")).split("/");
-  const padrao = PONTE ? "jarvis" : "painel";
+  const padrao = SEDE_ATIVA ? "sede" : PONTE ? "jarvis" : "painel";
+  const [rota, param] = (location.hash.replace(/^#\/?/, "") || padrao).split("/");
   const tela = ROTAS[rota] && !(EMBUTIDO && !PONTE && rota === "jarvis") ? rota : padrao;
+  if (SEDE_ATIVA) abrirJanela(tela);
   $$(".trilho nav a").forEach((a) => {
     if (a.dataset.rota === tela) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
   });
@@ -216,6 +226,7 @@ async function atualizarSelo() {
     s.textContent = n;
     s.title = `${n} post(s) esperando você (aprovar ou publicar)`;
   } catch (_) { /* silencioso */ }
+  sedeSelos();
 }
 
 // ── período ───────────────────────────────────────────────────────────────
@@ -2794,7 +2805,158 @@ ROTAS.social = async () => {
   }, 10000);
 };
 
+// ── Sede: o prédio é a central; as telas abrem em janelas por cima dele ─────────────────
+const NOMES_TELA = { sede: "Prédio", escritorio: "Projetos e equipe" };
+function abrirJanela(tela) {
+  document.body.classList.toggle("janela-aberta", tela !== "sede");
+  const link = $(`.trilho nav a[data-rota="${tela}"] span`);
+  $("#janela-titulo").textContent = NOMES_TELA[tela] || link?.textContent.trim() || "Atlas";
+  if (tela !== "sede") main.scrollTop = 0;
+}
+ROTAS.sede = async () => { main.innerHTML = ""; sedeAtualizar().catch(() => {}); };
+
+// Equipe e atividade: usados no prédio (sede) e na tela Escritório em pixel art.
+function novoFeed() {
+  const itens = [];
+  const nomeDe = (a) => a.titulo || a.nome;
+  const evento = (ts, cor, texto, id) => {
+    if (itens.some((e) => e.texto === texto)) return;
+    itens.push({ ts: ts || Date.now() / 1000, cor, texto, id });
+    itens.sort((a, b) => b.ts - a.ts); itens.length = Math.min(itens.length, 30);
+  };
+  const titulo = (t) => t.titulo || (t.pedido || "").slice(0, 60);
+  return {
+    semear(d) {                               // o que já está acontecendo quando a tela abre
+      for (const a of d.agentes) {
+        if (a.atual) evento(a.atual.criado_em || a.atual.atualizado_em, "#9BC53D", `${nomeDe(a)} começou: ${titulo(a.atual)}`, a.atual.id);
+        for (const t of a.aprovar || []) evento(t.atualizado_em, "#E8B23A", `${nomeDe(a)} entregou: ${titulo(t)} — aguardando você`, t.id);
+        if (a.erro) evento(a.erro.atualizado_em, "#C2483B", `${nomeDe(a)} teve um erro em ${a.erro.titulo || "um trabalho"}`, a.erro.id);
+        if (a.ultimo && !(a.aprovar || []).some((t) => t.id === a.ultimo.id)) evento(a.ultimo.atualizado_em, "#2F7F94", `${nomeDe(a)} concluiu: ${titulo(a.ultimo)}`, a.ultimo.id);
+      }
+    },
+    comparar(velho, novo) {                   // o que mudou desde a última olhada
+      const v = Object.fromEntries(velho.agentes.map((a) => [a.nome, a]));
+      for (const a of novo.agentes) {
+        const o = v[a.nome];
+        if (!o) continue;
+        if (a.atual && a.atual.id !== o.atual?.id) evento(null, "#9BC53D", `${nomeDe(a)} começou: ${titulo(a.atual)}`, a.atual.id);
+        if (a.atual && o.atual && a.atual.id === o.atual.id && a.atual.atividade !== o.atual.atividade && a.atual.atividade !== "trabalhando")
+          evento(null, "#9AA6A4", `${nomeDe(a)} está ${a.atual.atividade}`, a.atual.id);
+        for (const t of a.aprovar || []) if (!(o.aprovar || []).some((x) => x.id === t.id)) evento(null, "#E8B23A", `${nomeDe(a)} entregou: ${titulo(t)} — aguardando você`, t.id);
+        if (a.erro && a.erro.id !== o.erro?.id) evento(null, "#C2483B", `${nomeDe(a)} teve um erro em ${a.erro.titulo || "um trabalho"}`, a.erro.id);
+        if (a.estado === "livre" && o.estado !== "livre") evento(null, "#9AA6A4", `${nomeDe(a)} terminou e foi para a copa`);
+      }
+    },
+    html() {
+      const quando = (ts) => {
+        const m = Math.max(0, Math.round((Date.now() / 1000 - ts) / 60));
+        return m < 1 ? "agora" : m < 60 ? `há ${m} min` : m < 1440 ? `há ${Math.round(m / 60)} h` : `há ${Math.round(m / 1440)} d`;
+      };
+      return itens.length ? itens.map((e) => `<li>${e.id ? `<a href="#" data-trab="${e.id}">` : "<span>"}
+        <span class="esc-ponto" style="background:${e.cor}"></span><span>${esc(e.texto)}<small>${quando(e.ts)}</small></span>${e.id ? "</a>" : "</span>"}</li>`).join("")
+        : '<li class="vazio">Sem novidades ainda.</li>';
+    },
+  };
+}
+function htmlEquipe(d) {
+  const ordem = { trabalhando: 0, esperando_voce: 1, erro: 2, na_fila: 3, livre: 4 };
+  const nomeDe = (a) => a.titulo || a.nome;
+  return [...d.agentes].sort((x, y) => ordem[x.estado] - ordem[y.estado] || nomeDe(x).localeCompare(nomeDe(y))).map((a) => `<li><button type="button" data-agente="${esc(a.nome)}">
+      <span class="esc-ponto" style="background:${EscritorioIso.COR_ESTADO[a.estado] || "#9AA6A4"}"></span>
+      <span class="esc-nome">${esc(nomeDe(a))}</span>
+      <span class="esc-estado">${esc(a.estado === "trabalhando" && a.atual?.atividade ? a.atual.atividade : EscritorioIso.ROTULO[a.estado] || a.estado)}${a.fila ? ` · ${a.fila} na fila` : ""}</span></button></li>`).join("");
+}
+function resumoEscritorio(d) {
+  const n = (e) => d.agentes.filter((a) => a.estado === e).length;
+  const aprovar = d.agentes.reduce((s, a) => s + a.aprovar.length, 0);
+  const fila = d.agentes.reduce((s, a) => s + a.fila, 0);
+  return [n("trabalhando") ? `${n("trabalhando")} trabalhando` : "Ninguém trabalhando agora",
+    aprovar ? `${aprovar} ${aprovar === 1 ? "entrega esperando" : "entregas esperando"} você` : "", fila ? `${fila} na fila` : ""].filter(Boolean).join(" · ");
+}
+function suaMesa(d, recarregar) {
+  const pend = (d?.agentes || []).flatMap((a) => (a.aprovar || []).map((t) => ({ ...t, quem: a.titulo || a.nome })));
+  if (pend.length === 1) return abrirTrabalho(pend[0].id, recarregar);
+  dialogo({
+    titulo: "Sua mesa",
+    corpo: pend.length ? `<p class="sub" style="margin-top:0">Entregas esperando a sua aprovação:</p>
+      <ul class="lista">${pend.map((t) => `<li><a href="#" data-abrir="${t.id}">${esc(t.titulo || t.pedido.slice(0, 70))}</a><span class="meta">${esc(t.quem)}</span></li>`).join("")}</ul>`
+      : '<p class="vazio">Nada esperando você agora. Bom trabalho!</p>',
+    acoes: [{ texto: "Fechar", classe: "primario", acao: () => {} }],
+    aoAbrir: (corpo) => $$("[data-abrir]", corpo).forEach((l) => l.addEventListener("click", (e) => { e.preventDefault(); abrirTrabalho(+l.dataset.abrir, recarregar); })),
+  });
+}
+
+const SEDE = { esc: null, dados: null, feed: null, timer: null };
+function iniciarSede() {
+  if (!SEDE_ATIVA || SEDE.esc) return;
+  SEDE.feed = novoFeed();
+  SEDE.esc = EscritorioIso.criar($("#sede-canvas"), {
+    aoAgente: (nome) => { const a = SEDE.dados?.agentes.find((x) => x.nome === nome); if (a) fichaAgente(a, sedeAtualizar); },
+    aoVoce: () => suaMesa(SEDE.dados, sedeAtualizar),
+    aoAtlas: () => { location.hash = "#/jarvis"; },
+    aoArea: (rota) => { location.hash = `#/${rota}`; },
+    fonte: '"Pixelify Sans", system-ui, sans-serif',
+    margem: () => {                       // o prédio se enquadra no espaço que os painéis e a doca deixam
+      const celular = matchMedia("(max-width: 760px)").matches;
+      const aberto = (id) => !$(`#${id}`).classList.contains("min");
+      if (celular) return { topo: 44, baixo: 80 + (aberto("sede-equipe") || aberto("sede-atividade") ? 120 : 40) };
+      return { esq: aberto("sede-equipe") ? 276 : 0, dir: aberto("sede-atividade") ? 306 : 0, topo: 52, baixo: 96 };
+    },
+  });
+  $$("#sede [data-zoom]").forEach((b) => b.addEventListener("click", () => (+b.dataset.zoom ? SEDE.esc.zoom(+b.dataset.zoom) : SEDE.esc.centralizar())));
+  $$("#sede [data-min]").forEach((b) => b.addEventListener("click", () => {
+    const painel = b.closest(".sede-painel"); painel.classList.toggle("min");
+    b.textContent = painel.classList.contains("min") ? "□" : "_";
+    try { localStorage.setItem(`min-${painel.id}`, painel.classList.contains("min") ? "1" : ""); } catch (e) {}
+    SEDE.esc.centralizar();
+  }));
+  $$("#sede .sede-painel").forEach((painel) => {
+    let min = matchMedia("(max-width: 760px)").matches;
+    try { const v = localStorage.getItem(`min-${painel.id}`); if (v !== null) min = v === "1"; } catch (e) {}
+    if (min) { painel.classList.add("min"); $("[data-min]", painel).textContent = "□"; }
+  });
+  SEDE.esc.centralizar();
+  $("#sede-equipe-lista").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-agente]"); if (!b) return;
+    fichaAgente(SEDE.dados.agentes.find((a) => a.nome === b.dataset.agente), sedeAtualizar);
+  });
+  $("#sede-feed").addEventListener("click", (e) => {
+    const l = e.target.closest("[data-trab]"); if (!l) return;
+    e.preventDefault(); abrirTrabalho(+l.dataset.trab, sedeAtualizar);
+  });
+  const fechar = () => { location.hash = "#/sede"; };
+  $("#janela-fechar").addEventListener("click", fechar);
+  $("#janela-predio").addEventListener("click", fechar);
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && document.body.classList.contains("janela-aberta") && !document.querySelector("dialog[open]")) fechar();
+  });
+  const marca = $(".trilho .marca"); marca.href = "#/sede"; marca.setAttribute("aria-label", "Atlas, voltar ao prédio");
+  SEDE.timer = setInterval(() => { if (!document.hidden) sedeAtualizar().catch(() => {}); }, 4000);
+  sedeAtualizar().catch(() => {});
+}
+async function sedeAtualizar() {
+  if (!SEDE.esc) return;
+  const novo = await api("GET", "escritorio");
+  if (SEDE.dados) SEDE.feed.comparar(SEDE.dados, novo); else SEDE.feed.semear(novo);
+  SEDE.dados = novo;
+  SEDE.esc.atualizar(novo);
+  $("#sede-equipe-lista").innerHTML = htmlEquipe(novo);
+  $("#sede-feed").innerHTML = SEDE.feed.html();
+  $("#sede-resumo").textContent = resumoEscritorio(novo);
+}
+// Selos do menu também aparecem em cima do objeto de cada área no prédio
+function sedeSelos() {
+  if (!SEDE.esc) return;
+  const m = {};
+  $$(".trilho nav a[data-rota]").forEach((a) => {
+    const s = $(".selo", a);
+    if (s && !s.hidden && +s.textContent) m[a.dataset.rota] = +s.textContent;
+  });
+  SEDE.esc.selos(m);
+}
+
 ROTAS.escritorio = async () => {
+  if (SEDE_ATIVA) return escritorioMesas();       // no prédio, esta janela mostra projetos e mesas
   let vista = "pixel";
   try { vista = localStorage.getItem("esc-vista") || "pixel"; } catch (e) {}
   if (vista === "mesas" || typeof EscritorioIso === "undefined") return escritorioMesas();
@@ -2945,7 +3107,11 @@ async function escritorioMesas() {
     atualizarSelo();
   };
   $("#novo-projeto").addEventListener("click", () => novoProjeto(desenhar));
-  $("#esc-vista").addEventListener("click", () => { try { localStorage.setItem("esc-vista", "pixel"); } catch (e) {} navegar(); });
+  if (SEDE_ATIVA) $("#esc-vista").textContent = "Ver o prédio";
+  $("#esc-vista").addEventListener("click", () => {
+    if (SEDE_ATIVA) { location.hash = "#/sede"; return; }
+    try { localStorage.setItem("esc-vista", "pixel"); } catch (e) {} navegar();
+  });
   await desenhar();
   clearInterval(navegar.timer);
   navegar.timer = setInterval(() => { if (!$("#dialogo").open && !document.hidden) desenhar().catch(() => {}); }, 3000);
@@ -4038,6 +4204,18 @@ ROTAS.uso = async () => {
 };
 
 async function iniciar() {
+  // Doca do tema pixel: o nome de cada área aparece ao passar o mouse
+  $$(".trilho nav a").forEach((a) => { if (!a.title) a.title = $("span", a)?.textContent.trim() || ""; });
+  const tema = $("#trocar-tema");
+  if (tema) {
+    $("span", tema).textContent = TEMA_PIXEL ? "Visual clássico" : "Visual novo";
+    tema.hidden = APP || EXPORTANDO;
+    tema.addEventListener("click", () => {
+      try { localStorage.setItem("tema", TEMA_PIXEL ? "classico" : "pixel"); } catch (e) {}
+      location.reload();
+    });
+  }
+  iniciarSede();
   lacoAvisos();
   try { await api("GET", "janela/estado"); PONTE = true; } catch (_) { PONTE = false; }
   if (PONTE) {

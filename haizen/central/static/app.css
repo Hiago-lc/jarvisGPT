@@ -939,3 +939,6 @@ html.exportando .ind-resultado { display: none; }
   .esc-lado { max-height: 300px; }
   .esc-dica { display: none; }
 }
+
+/* A janela das telas só existe no tema pixel com a sede; no visual clássico ela não ocupa lugar. */
+#janela { display: contents; }

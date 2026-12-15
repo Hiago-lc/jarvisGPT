@@ -8,8 +8,8 @@
   "use strict";
 
   const TW = 32, TH = 16;                 // losango do piso (pixels no buffer)
-  const W = 24, H = 18;                   // tamanho do prédio em ladrilhos
-  const BW = 760, BH = 520;               // buffer de baixa resolução (ampliado sem suavizar)
+  const W = 30, H = 18;                   // tamanho do prédio em ladrilhos
+  const BW = 860, BH = 540;               // buffer de baixa resolução (ampliado sem suavizar)
   const OX = 316, OY = 118;               // onde fica o ladrilho (0,0) no buffer
   const ALT_PAREDE = 78;
 
@@ -98,9 +98,13 @@
     { nome: "Copa", x0: 17, y0: 0, x1: 23, y1: 6, piso: C.pisoCopa },
     { nome: "Recepção", x0: 0, y0: 8, x1: 6, y1: 17, piso: C.pisoRecep },
     { nome: "Estúdio", x0: 8, y0: 8, x1: 23, y1: 17, piso: C.pisoOpen },
+    { nome: "Mídia", x0: 25, y0: 0, x1: 29, y1: 8, piso: ["#3D3A5C", "#383552"] },
+    { nome: "Loja", x0: 25, y0: 10, x1: 29, y1: 17, piso: ["#E4CDA4", "#DBC398"] },
   ];
-  const PORTAS = new Set(["3,7", "12,7", "20,7", "7,3", "7,12", "16,3", "7,7"]);
-  const parede = (x, y) => !PORTAS.has(`${x},${y}`) && (y === 7 || x === 7 || (x === 16 && y < 7));
+  const PORTAS = new Set(["3,7", "12,7", "20,7", "7,3", "7,12", "16,3", "7,7", "24,4", "24,13", "27,9"]);
+  const horiz = (x, y) => (y === 7 && x < 24) || (y === 9 && x > 24);
+  const vert = (x, y) => !horiz(x, y) && (x === 7 || x === 24 || (x === 16 && y < 7));
+  const parede = (x, y) => !PORTAS.has(`${x},${y}`) && (horiz(x, y) || vert(x, y));
   function pisoDe(x, y) {
     for (const s of SALAS) if (x >= s.x0 && x <= s.x1 && y >= s.y0 && y <= s.y1) return s.piso;
     return C.pisoOpen;                       // corredores/portas
@@ -112,8 +116,10 @@
     const add = (o) => (m.push(o), o);
     // Sua sala: mesa de frente para a câmera, estante, planta, poltrona
     add({ x: 2, y: 2, sx: 2, sy: 1, tipo: "mesaChefe" });
-    add({ x: 0, y: 0, sx: 2, sy: 0.6, tipo: "estante" });
-    add({ x: 5, y: 0, sx: 1, sy: 1, tipo: "planta" });
+    add({ x: 0, y: 0, sx: 2, sy: 0.6, tipo: "estante", rota: "skills", nome: "Skills" });
+    add({ x: 5, y: 0, sx: 1, sy: 1, tipo: "cofre", rota: "financeiro", nome: "Financeiro" });
+    add({ x: 2.3, y: 0, sx: 2.4, sy: 0.1, tipo: "tv", parede: "y", z: 30, h: 26, rota: "painel", nome: "Painel" });
+    add({ x: 0, y: 2.1, sx: 0.1, sy: 1.8, tipo: "calendario", parede: "x", z: 28, h: 28, rota: "agenda", nome: "Agenda" });
     add({ x: 0, y: 5, sx: 1, sy: 1, tipo: "planta" });
     add({ x: 5, y: 5, sx: 1, sy: 1, tipo: "poltrona" });
     // Reunião: mesa longa, cadeiras, quadro na parede do fundo
@@ -121,7 +127,9 @@
     for (const [cx, cy] of [[10, 1.25], [12, 1.25], [10, 4.15], [12, 4.15], [11, 4.15], [13, 4.15], [11, 1.25], [13, 1.25]])
       add({ x: cx + 0.2, y: cy, sx: 0.6, sy: 0.6, tipo: "cadeirinha", bloqueia: false });
     add({ x: 8, y: 0, sx: 1, sy: 1, tipo: "planta" });
-    add({ x: 15, y: 5, sx: 1, sy: 1, tipo: "planta" });
+    add({ x: 9.2, y: 0, sx: 3.6, sy: 0.1, tipo: "quadroProjetos", parede: "y", z: 24, h: 38, rota: "escritorio", nome: "Projetos e equipe" });
+    add({ x: 13.2, y: 0, sx: 2.4, sy: 0.1, tipo: "cortica", parede: "y", z: 24, h: 34, rota: "tarefas", nome: "Tarefas" });
+    add({ x: 15, y: 5, sx: 1, sy: 1, tipo: "flip", rota: "pipeline", nome: "Pipeline" });
     // Copa: sofá, mesinha, balcão com café, geladeira, plantas
     add({ x: 18, y: 1, sx: 3, sy: 1, tipo: "sofa" });
     add({ x: 18.5, y: 3, sx: 2, sy: 1, tipo: "mesinha" });
@@ -133,10 +141,22 @@
     add({ x: 0, y: 14, sx: 1, sy: 3, tipo: "sofaEspera" });
     add({ x: 6, y: 9, sx: 1, sy: 1, tipo: "planta" });
     add({ x: 6, y: 17, sx: 1, sy: 1, tipo: "planta" });
+    add({ x: 3, y: 16.2, sx: 2, sy: 0.8, tipo: "arquivo", rota: "clientes", nome: "Clientes" });
+    add({ x: 5.9, y: 14, sx: 1, sy: 1, tipo: "orelhao", rota: "whatsapp", nome: "WhatsApp" });
     // Estúdio: plantas e bebedouro
-    add({ x: 23, y: 8, sx: 1, sy: 1, tipo: "planta" });
+    add({ x: 23, y: 8, sx: 1, sy: 1, tipo: "rack", rota: "uso", nome: "Uso do Claude" });
     add({ x: 8, y: 17, sx: 1, sy: 1, tipo: "planta" });
+    add({ x: 8.1, y: 14.6, sx: 0.7, sy: 0.7, tipo: "totem", rota: "agentes", nome: "Agentes" });
     add({ x: 23, y: 17, sx: 1, sy: 1, tipo: "bebedouro" });
+    // Mídia: telão de tráfego, mesa do Google Ads, cantinho do social (luz e câmera)
+    add({ x: 25.3, y: 0, sx: 3.6, sy: 0.1, tipo: "telao", parede: "y", z: 22, h: 40, rota: "trafego", nome: "Tráfego (Meta Ads)" });
+    add({ x: 25.4, y: 4.4, sx: 2, sy: 1, tipo: "mesaAds", rota: "googleads", nome: "Google Ads" });
+    add({ x: 28.2, y: 6.6, sx: 1, sy: 1, tipo: "estudioSocial", rota: "social", nome: "Social" });
+    add({ x: 29, y: 1, sx: 0.9, sy: 0.9, tipo: "planta" });
+    // Loja: prateleira de produtos, caixa e encomendas
+    add({ x: 25.2, y: 10, sx: 3.4, sy: 0.7, tipo: "prateleira", rota: "ecommerce", nome: "E-commerce" });
+    add({ x: 26.4, y: 14, sx: 2, sy: 1, tipo: "caixaLoja", rota: "ecommerce", nome: "E-commerce" });
+    add({ x: 28.6, y: 16.2, sx: 1.2, sy: 1.2, tipo: "encomendas", rota: "ecommerce", nome: "E-commerce" });
     return m;
   }
 
@@ -223,6 +243,72 @@
         caixa(x, y, sx, sy, 8, 0, "#2F7F94");
         caixa(x, y, 0.25, sy, 16, 8, "#2F7F94");
         break;
+      case "cofre":
+        caixa(x + 0.1, y + 0.15, 0.8, 0.75, 26, 0, "#4A5558", { topo: "#5E6B6E" });
+        caixa(x + 0.35, y + 0.88, 0.3, 0.04, 8, 9, "#9BC53D", { contorno: false });          // segredo
+        break;
+      case "arquivo":
+        caixa(x, y, sx, sy, 30, 0, "#8C9A98", { topo: "#A7B3B1" });
+        for (let i = 0; i < 3; i++) caixa(x + 0.15, y + sy, 0.7, 0.02, 1, 6 + i * 8, "#3A4446", { contorno: false });
+        for (let i = 0; i < 3; i++) caixa(x + 1.15, y + sy, 0.7, 0.02, 1, 6 + i * 8, "#3A4446", { contorno: false });
+        caixa(x + 0.3, y + 0.2, 0.5, 0.4, 3, 30, C.pasta, { contorno: false });
+        break;
+      case "orelhao":
+        caixa(x + 0.15, y + 0.15, 0.7, 0.7, 44, 0, "#2F7F94", { topo: "#3FA7C0", esq: "rgba(190,228,236,0.55)" });
+        caixa(x + 0.35, y + 0.8, 0.3, 0.06, 10, 20, "#1C1C1C", { contorno: false });         // telefone
+        caixa(x + 0.1, y + 0.1, 0.8, 0.8, 3, 44, "#9BC53D", { contorno: false });
+        break;
+      case "flip":
+        caixa(x + 0.25, y + 0.45, 0.06, 0.06, 26, 0, "#5A4630", { contorno: false });
+        caixa(x + 0.75, y + 0.45, 0.06, 0.06, 26, 0, "#5A4630", { contorno: false });
+        caixa(x + 0.15, y + 0.4, 0.8, 0.06, 22, 14, "#FFFFFF", { contorno: false, esq: "#FFFFFF" });
+        { const a = P(x + 0.3, y + 0.46, 32), c = P(x + 0.8, y + 0.46, 32), d = P(x + 0.6, y + 0.46, 22), e = P(x + 0.5, y + 0.46, 22);
+          poligono([a, c, d, e], "#C2483B"); poligono([P(x + 0.5, y + 0.46, 22), P(x + 0.6, y + 0.46, 22), P(x + 0.58, y + 0.46, 17), P(x + 0.52, y + 0.46, 17)], "#C2483B"); }
+        break;
+      case "rack": {
+        caixa(x + 0.15, y + 0.15, 0.7, 0.7, 50, 0, "#1E2528", { topo: "#2B3438" });
+        for (let i = 0; i < 6; i++) {
+          const on = (Math.floor(t / 250) + i * 3) % 5 !== 0;
+          const a = P(x + 0.25, y + 0.85, 8 + i * 7);
+          px(a[0], a[1], 2, 1, on ? (i % 2 ? "#9BC53D" : "#3FA7C0") : "#25302F");
+          px(a[0] + 4, a[1] + 2, 2, 1, (Math.floor(t / 400) + i) % 3 ? "#E8B23A" : "#25302F");
+        }
+        break;
+      }
+      case "totem":
+        caixa(x + 0.1, y + 0.1, 0.5, 0.5, 34, 0, "#16323B", { topo: "#2A5562" });
+        caixa(x + 0.12, y + 0.58, 0.46, 0.03, 14, 14, "#9BC53D", { contorno: false });
+        break;
+      case "mesaAds":
+        caixa(x, y, sx, sy, 13, 0, C.mesa);
+        caixa(x + 0.55, y + 0.25, 0.9, 0.14, 13, 13, C.monitor, { esq: "#F2F5F4", contorno: false });
+        { const cores = ["#4285F4", "#EA4335", "#FBBC05", "#34A853"];
+          for (let i = 0; i < 4; i++) { const h = 3 + ((Math.floor(t / 600) + i) % 4) * 2, a = P(x + 0.7 + i * 0.16, y + 0.39, 15); px(a[0], a[1] - h, 3, h, cores[i]); } }
+        caixa(x + 0.62, y + 1.3, 0.5, 0.5, 6, 0, C.cadeira, { contorno: false });
+        break;
+      case "estudioSocial": {
+        // tripé com celular e o anel de luz
+        caixa(x + 0.45, y + 0.45, 0.06, 0.06, 30, 0, "#2B2B2B", { contorno: false });
+        const c = P(x + 0.48, y + 0.48, 40);
+        for (let a = 0; a < 24; a++) { const ang = a / 24 * Math.PI * 2; px(c[0] + Math.cos(ang) * 7, c[1] + Math.sin(ang) * 9, 2, 2, "#FFF6D8"); }
+        px(c[0] - 2, c[1] - 3, 4, 7, "#1C1C1C");
+        break;
+      }
+      case "prateleira":
+        caixa(x, y, sx, sy, 38, 0, "#C9A26A", { topo: "#D9B47C" });
+        for (let i = 0; i < 3; i++) for (let k = 0; k < 5; k++)
+          caixa(x + 0.15 + k * 0.64, y + sy - 0.05, 0.4, 0.05, 7, 5 + i * 11, ["#C2483B", "#2F7F94", "#E8B23A", "#9BC53D", "#7A4FA3"][(i * 2 + k) % 5], { contorno: false });
+        break;
+      case "caixaLoja":
+        caixa(x, y, sx, sy, 16, 0, "#16323B", { topo: "#9BC53D" });
+        caixa(x + 0.3, y + 0.2, 0.6, 0.5, 8, 16, "#2B3438");
+        caixa(x + 1.2, y + 0.25, 0.5, 0.4, 2, 16, "#FFFFFF", { contorno: false });
+        break;
+      case "encomendas":
+        caixa(x, y, 0.6, 0.6, 12, 0, "#B98A52", { topo: "#C99A63" });
+        caixa(x + 0.6, y + 0.1, 0.5, 0.5, 10, 0, "#B98A52", { topo: "#C99A63" });
+        caixa(x + 0.15, y + 0.1, 0.45, 0.45, 9, 12, "#B98A52", { topo: "#D3A974" });
+        break;
       case "bebedouro":
         caixa(x + 0.3, y + 0.3, 0.4, 0.4, 22, 0, "#E6ECEC");
         caixa(x + 0.35, y + 0.35, 0.3, 0.3, 10, 22, "rgba(120,190,230,0.75)");
@@ -230,11 +316,65 @@
     }
   }
 
+  // Objetos presos na parede (plano y = 0 ou x = 0): quadros, TV, calendário, telão.
+  function quadNaParede(o, z0, z1, a0 = 0, a1 = 1) {
+    if (o.parede === "y") return [P(o.x + o.sx * a0, 0, z1), P(o.x + o.sx * a1, 0, z1), P(o.x + o.sx * a1, 0, z0), P(o.x + o.sx * a0, 0, z0)];
+    return [P(0, o.y + o.sy * a0, z1), P(0, o.y + o.sy * a1, z1), P(0, o.y + o.sy * a1, z0), P(0, o.y + o.sy * a0, z0)];
+  }
+  function desenharNaParede(o, t) {
+    const z0 = o.z, z1 = o.z + o.h;
+    const moldura = (cor, fundo) => { poligono(quadNaParede(o, z0 - 2, z1 + 2, -0.02, 1.02), cor); poligono(quadNaParede(o, z0, z1), fundo); };
+    switch (o.tipo) {
+      case "tv": {
+        moldura("#111417", "#16323B");
+        for (let i = 0; i < 6; i++) {                       // barras do painel, mexendo devagar
+          const alt = 4 + ((Math.floor(t / 900) + i * 3) % 5) * 3;
+          poligono(quadNaParede(o, z0 + 3, z0 + 3 + alt, 0.1 + i * 0.13, 0.19 + i * 0.13), i % 2 ? "#9BC53D" : "#3FA7C0");
+        }
+        break;
+      }
+      case "calendario":
+        moldura("#C9D3D2", "#FFFFFF");
+        poligono(quadNaParede(o, z1 - 7, z1), "#C2483B");
+        for (let i = 0; i < 3; i++) for (let k = 0; k < 4; k++)
+          poligono(quadNaParede(o, z0 + 3 + i * 6, z0 + 6 + i * 6, 0.1 + k * 0.22, 0.24 + k * 0.22), (i * 4 + k) % 5 ? "#DCE3E2" : "#9BC53D");
+        break;
+      case "quadroProjetos":
+        moldura("#8C9A98", C.quadro);
+        break;
+      case "cortica": {
+        moldura("#7A5230", "#C9A06B");
+        const cores = ["#FFE27A", "#9BE3F2", "#FFB3C1", "#C9F29B"];
+        for (let i = 0; i < 3; i++) for (let k = 0; k < 4; k++)
+          poligono(quadNaParede(o, z0 + 4 + i * 9, z0 + 10 + i * 9, 0.06 + k * 0.235, 0.22 + k * 0.235), cores[(i + k * 2) % 4]);
+        break;
+      }
+      case "telao": {
+        moldura("#0E1114", "#0B1D23");
+        const pts = [];                                      // linha de desempenho, andando
+        for (let i = 0; i <= 12; i++) {
+          const v = 0.35 + 0.25 * Math.sin(i * 0.9 + t / 1400) + i * 0.025;
+          pts.push([i / 12, v]);
+        }
+        for (let i = 0; i < 12; i++) {
+          const [a0, v0] = pts[i], [a1, v1] = pts[i + 1];
+          const p0 = P(o.x + o.sx * (0.06 + a0 * 0.88), 0, z0 + 4 + v0 * (o.h - 10));
+          const p1 = P(o.x + o.sx * (0.06 + a1 * 0.88), 0, z0 + 4 + v1 * (o.h - 10));
+          linha(p0[0], p0[1], p1[0], p1[1], "#9BC53D");
+          linha(p0[0], p0[1] + 1, p1[0], p1[1] + 1, "#9BC53D");
+        }
+        poligono(quadNaParede(o, z1 - 7, z1 - 3, 0.06, 0.3), "#3FA7C0");
+        poligono(quadNaParede(o, z1 - 7, z1 - 3, 0.36, 0.5), "#E8B23A");
+        break;
+      }
+    }
+  }
+
   // ── Paredes externas (fundo) e divisórias de vidro ─────────────────────────────────────────
   function desenharParedes() {
     for (let x = 0; x < W; x++) {           // parede do fundo (ao longo de x, em y = 0)
       caixa(x, -0.3, 1, 0.3, ALT_PAREDE, 0, C.parede, { topo: C.paredeTopo, contorno: false, esq: (x % 2 ? "#1F414C" : "#204550") });
-      const j = x % 3 === 1;
+      const j = x % 3 === 1 && !((x >= 2 && x <= 4) || (x >= 9 && x <= 15) || (x >= 25 && x <= 28));
       if (j) {
         const a = P(x + 0.15, 0, 26), c = P(x + 0.85, 0, 26), d = P(x + 0.85, 0, 62), e = P(x + 0.15, 0, 62);
         poligono([e, d, c, a], C.janela);
@@ -245,7 +385,7 @@
     }
     for (let y = 0; y < H; y++) {           // parede da esquerda (ao longo de y, em x = 0)
       caixa(-0.3, y, 0.3, 1, ALT_PAREDE, 0, C.parede, { topo: C.paredeTopo, contorno: false, dir: (y % 2 ? "#18353F" : "#1A3843") });
-      if (y % 3 === 1 && !(y >= 9 && y <= 12)) {
+      if (y % 3 === 1 && !(y >= 9 && y <= 12) && !(y >= 2 && y <= 3)) {
         const a = P(0, y + 0.15, 26), c = P(0, y + 0.85, 26), d = P(0, y + 0.85, 62), e = P(0, y + 0.15, 62);
         poligono([e, d, c, a], C.janela);
       }
@@ -262,10 +402,11 @@
     const pecas = [];
     for (let x = 0; x < W; x++) for (let y = 0; y < H; y++) {
       if (!parede(x, y)) continue;
+      const v = vert(x, y), gx = x + (v ? 0.4 : 0), gy = y + (v ? 0 : 0.4), sx = v ? 0.2 : 1, sy = v ? 1 : 0.2;
       pecas.push({ chave: x + y + 0.5, desenhar() {
-        caixa(x + (x === 7 || x === 16 ? 0.4 : 0), y + (y === 7 ? 0.4 : 0), x === 7 || x === 16 ? 0.2 : 1, y === 7 ? 0.2 : 1, 4, 0, C.vidroAro, { contorno: false });
-        caixa(x + (x === 7 || x === 16 ? 0.4 : 0), y + (y === 7 ? 0.4 : 0), x === 7 || x === 16 ? 0.2 : 1, y === 7 ? 0.2 : 1, 26, 4, C.vidro);
-        caixa(x + (x === 7 || x === 16 ? 0.4 : 0), y + (y === 7 ? 0.4 : 0), x === 7 || x === 16 ? 0.2 : 1, y === 7 ? 0.2 : 1, 2, 30, C.vidroAro, { contorno: false });
+        caixa(gx, gy, sx, sy, 4, 0, C.vidroAro, { contorno: false });
+        caixa(gx, gy, sx, sy, 26, 4, C.vidro);
+        caixa(gx, gy, sx, sy, 2, 30, C.vidroAro, { contorno: false });
       } });
     }
     return pecas;
@@ -354,7 +495,7 @@
     BLOQ = Array.from({ length: W }, () => new Array(H).fill(false));
     for (let x = 0; x < W; x++) for (let y = 0; y < H; y++) if (parede(x, y)) BLOQ[x][y] = true;
     for (const o of moveis) {
-      if (o.bloqueia === false) continue;
+      if (o.bloqueia === false || o.parede) continue;
       for (let x = Math.floor(o.x); x < Math.ceil(o.x + o.sx); x++)
         for (let y = Math.floor(o.y); y < Math.ceil(o.y + o.sy); y++) if (x >= 0 && y >= 0 && x < W && y < H) BLOQ[x][y] = true;
     }
@@ -390,6 +531,7 @@
 
   function criar(canvas, cb = {}) {
     const tela = canvas.getContext("2d");
+    const FONTE = cb.fonte || "system-ui, sans-serif";
     const buf = document.createElement("canvas");
     buf.width = BW; buf.height = BH;
     b = buf.getContext("2d");
@@ -397,7 +539,7 @@
     const divisorias = pecasDivisoria();
     const fundo = document.createElement("canvas");          // piso + paredes: desenha uma vez
     fundo.width = BW; fundo.height = BH;
-    let dados = null, mesas = new Map(), pessoas = new Map(), hover = null;
+    let dados = null, mesas = new Map(), pessoas = new Map(), hover = null, hoverArea = null, selos = {};
     let zoom = 0, panX = 0, panY = 0, ajustado = false, rodando = true, ultimo = 0;
     const chefe = fixos.find((o) => o.tipo === "mesaChefe");
     const balcao = fixos.find((o) => o.tipo === "balcao");
@@ -412,10 +554,14 @@
       const r = canvas.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
       canvas.width = Math.max(1, Math.round(r.width * dpr)); canvas.height = Math.max(1, Math.round(r.height * dpr));
       if (!ajustado || !zoom) {
-        // o prédio ocupa ~ x 20..720 e y 40..480 do buffer: enquadra isso
-        const caber = Math.min(canvas.width / 680, canvas.height / 440);
+        // o prédio ocupa ~ x 20..800 e y 40..510 do buffer: enquadra isso no espaço livre
+        // (descontando painéis e barras que ficam por cima do canvas, se quem chama informar)
+        const f = canvas.width / Math.max(1, r.width);
+        const m = Object.assign({ esq: 0, dir: 0, topo: 0, baixo: 0 }, cb.margem?.() || {});
+        const lw = Math.max(200, canvas.width - (m.esq + m.dir) * f), lh = Math.max(160, canvas.height - (m.topo + m.baixo) * f);
+        const caber = Math.min(lw / 790, lh / 480);
         zoom = Math.max(0.5, Math.min(4, Math.floor((caber + 0.02) * 4) / 4));
-        panX = Math.round(canvas.width / 2 - 370 * zoom); panY = Math.round(canvas.height / 2 - 262 * zoom);
+        panX = Math.round(m.esq * f + lw / 2 - 412 * zoom); panY = Math.round(m.topo * f + lh / 2 - 274 * zoom);
       }
     }
 
@@ -493,7 +639,8 @@
       b.clearRect(0, 0, BW, BH);
       b.drawImage(fundo, 0, 0);
       const itens = [];
-      for (const o of fixos) itens.push({ chave: o.x + o.sx / 2 + o.y + o.sy / 2, desenhar: () => desenharMovel(o, t) });
+      for (const o of fixos) if (o.parede) desenharNaParede(o, t);
+      for (const o of fixos) if (!o.parede) itens.push({ chave: o.x + o.sx / 2 + o.y + o.sy / 2, desenhar: () => desenharMovel(o, t) });
       for (const o of mesas.values()) {
         itens.push({ chave: o.x + 1 + o.y + 0.5, desenhar: () => desenharMovel(o, t) });
         itens.push({ chave: o.x + 0.85 + o.y + 1.8, desenhar: () => caixa(o.x + 0.62, o.y + 1.78, 0.5, 0.1, 11, 6, C.cadeira, { contorno: false }) });
@@ -518,28 +665,26 @@
     const naTela = (bx, by) => [panX + bx * zoom, panY + by * zoom];
     const dpr = () => canvas.width / Math.max(1, canvas.getBoundingClientRect().width);
     // tamanho dos rótulos: acompanha o zoom (afastado, letras menores e balão de uma linha)
-    const esc = () => dpr() * Math.max(0.68, Math.min(1, zoom / dpr() / 1.6));
+    const esc = () => dpr() * Math.max(0.86, Math.min(1.05, zoom / dpr() / 1.5));
     const compacto = () => zoom / dpr() < 1.4;
 
     // Quadro de projetos na parede da reunião (texto inclinado no plano da parede)
     function desenharQuadro() {
       const projs = (dados?.projetos || []).filter((p) => p.progresso).slice(0, 3);
-      const [x0, y0] = naTela(...P(9.4, 0, 62));
+      const [x0, y0] = naTela(...P(9.2, 0, 62));
       const u = 16 * zoom, f = dpr();
       tela.save();
       tela.setTransform(u / 16, u / 32, 0, zoom, x0, y0);
-      tela.fillStyle = C.quadro; tela.fillRect(0, 0, 16 * 5.2, 40);
-      tela.strokeStyle = "#8C9A98"; tela.lineWidth = 1; tela.strokeRect(0, 0, 16 * 5.2, 40);
-      tela.fillStyle = "#0B1D23"; tela.font = "bold 5px sans-serif"; tela.fillText("PROJETOS", 4, 7);
+      tela.fillStyle = "#0B1D23"; tela.font = "bold 4.6px sans-serif"; tela.fillText("PROJETOS", 3, 6.5);
       projs.forEach((p, i) => {
-        const [feito, total] = p.progresso, y = 12 + i * 9.5;
-        tela.fillStyle = "#33464B"; tela.font = "3.6px sans-serif";
-        tela.fillText(String(p.titulo || "").slice(0, 30), 4, y);
-        tela.fillStyle = "#DCE3E2"; tela.fillRect(4, y + 1.5, 70, 2.6);
-        tela.fillStyle = "#9BC53D"; tela.fillRect(4, y + 1.5, total ? 70 * feito / total : 0, 2.6);
-        tela.fillStyle = "#33464B"; tela.fillText(`${feito}/${total}`, 76, y + 4);
+        const [feito, total] = p.progresso, y = 12 + i * 8.5;
+        tela.fillStyle = "#33464B"; tela.font = "3.2px sans-serif";
+        tela.fillText(String(p.titulo || "").slice(0, 24), 3, y);
+        tela.fillStyle = "#DCE3E2"; tela.fillRect(3, y + 1.3, 42, 2.4);
+        tela.fillStyle = "#9BC53D"; tela.fillRect(3, y + 1.3, total ? 42 * feito / total : 0, 2.4);
+        tela.fillStyle = "#33464B"; tela.fillText(`${feito}/${total}`, 47, y + 3.6);
       });
-      if (!projs.length) { tela.fillStyle = "#8C9A98"; tela.font = "3.6px sans-serif"; tela.fillText("Nenhum projeto em andamento", 4, 16); }
+      if (!projs.length) { tela.fillStyle = "#8C9A98"; tela.font = "3.2px sans-serif"; tela.fillText("Nenhum projeto agora", 3, 15); }
       tela.restore();
       void f;
     }
@@ -565,7 +710,7 @@
     }
     function pilula(x, y, texto, cor, forte) {
       const f = esc();
-      tela.font = `${forte ? 600 : 500} ${Math.round(11 * f)}px system-ui, sans-serif`;
+      tela.font = `${forte ? 600 : 500} ${Math.round(11 * f)}px ${FONTE}`;
       const w = tela.measureText(texto).width + 20 * f, h = 18 * f;
       const rx = Math.round(x - w / 2), ry = livre(Math.round(x - w / 2), Math.round(y - h), w, h);
       tela.fillStyle = "rgba(11,29,35,0.86)"; tela.beginPath(); tela.roundRect(rx, ry, w, h, 9 * f); tela.fill();
@@ -575,7 +720,7 @@
     }
     function balao(x, y, linhas, cor) {
       const f = esc();
-      tela.font = `${Math.round(11 * f)}px system-ui, sans-serif`;
+      tela.font = `${Math.round(11 * f)}px ${FONTE}`;
       const w = Math.min(300 * f, Math.max(...linhas.map((l) => tela.measureText(l).width)) + 16 * f), h = (linhas.length * 14 + 10) * f;
       const rx = Math.round(x - w / 2), y0 = Math.round(y - h - 8 * f), ry = livre(rx, y0, w, h);
       if (ry < y0) { tela.strokeStyle = cor; tela.lineWidth = 1.2 * f; tela.beginPath(); tela.moveTo(x, ry + h); tela.lineTo(x, y); tela.stroke(); }
@@ -584,7 +729,7 @@
       if (ry === y0) { tela.beginPath(); tela.moveTo(x - 5 * f, ry + h); tela.lineTo(x, ry + h + 7 * f); tela.lineTo(x + 5 * f, ry + h); tela.fill(); }
       linhas.forEach((l, i) => {
         tela.fillStyle = i === 0 ? "#0E1A1E" : "#5E6E72";
-        tela.font = `${i === 0 ? 600 : 400} ${Math.round(11 * f)}px system-ui, sans-serif`;
+        tela.font = `${i === 0 ? 600 : 400} ${Math.round(11 * f)}px ${FONTE}`;
         let s = l; while (tela.measureText(s).width > w - 14 * f && s.length > 4) s = s.slice(0, -2);
         tela.fillText(s === l ? s : s + "…", rx + 8 * f, ry + (16 + i * 14) * f);
       });
@@ -594,12 +739,30 @@
       const f = esc();
       ocupados = [];
       // nomes das salas
-      tela.font = `600 ${Math.round(10 * f)}px system-ui, sans-serif`;
+      tela.font = `600 ${Math.round(10 * f)}px ${FONTE}`;
       for (const s of SALAS) {
         const [sx, sy] = naTela(...P(s.x0 + 0.3, s.y1 + 0.85));
         tela.fillStyle = "rgba(14,26,30,0.55)"; tela.fillText(s.nome.toUpperCase(), sx, sy + 12 * f);
       }
 
+      // selos (aprovações pendentes) sobre o objeto da área, e o nome de quem está sob o mouse
+      const feitos = new Set();
+      for (const o of fixos) {
+        if (!o.rota || feitos.has(o.rota)) continue;
+        const n = selos[o.rota] || 0;
+        if (!n) continue;
+        feitos.add(o.rota);
+        const [x0, y0, x1] = areaDe(o), cx = (x0 + x1) / 2, r = 9 * f;
+        tela.fillStyle = "#C2483B"; tela.strokeStyle = "#FFFFFF"; tela.lineWidth = 2 * f;
+        tela.beginPath(); tela.arc(cx, y0 - r, r, 0, Math.PI * 2); tela.fill(); tela.stroke();
+        tela.fillStyle = "#FFFFFF"; tela.font = `700 ${Math.round(11 * f)}px ${FONTE}`; tela.textAlign = "center";
+        tela.fillText(String(n), cx, y0 - r + 4 * f); tela.textAlign = "left";
+        ocupados.push([cx - r, y0 - 2 * r, 2 * r, 2 * r]);
+      }
+      if (hoverArea) {
+        const [x0, y0, x1] = areaDe(hoverArea);
+        pilula((x0 + x1) / 2, y0 - 6 * f, hoverArea.nome, "#9BC53D", true);
+      }
       // de frente para trás: quem está mais perto da câmera fica com o lugar natural do rótulo
       const lista = [...pessoas.values()].sort((a, c) => (c.x + c.y) - (a.x + a.y));
       for (const p of lista) {
@@ -630,16 +793,34 @@
     const cap = (s) => String(s).charAt(0).toUpperCase() + String(s).slice(1);
 
     // ── Interação: arrastar, zoom, clique ──
+    function areaDe(o) {                     // retângulo (na tela) de um objeto com rota
+      let pts;
+      if (o.parede) pts = quadNaParede(o, o.z, o.z + o.h);
+      else {
+        const h = { cofre: 28, arquivo: 32, orelhao: 46, flip: 38, rack: 52, totem: 36, mesaAds: 30, estudioSocial: 52, prateleira: 40, caixaLoja: 26, encomendas: 22, estante: 42 }[o.tipo] || 24;
+        pts = [P(o.x, o.y, 0), P(o.x + o.sx, o.y, 0), P(o.x + o.sx, o.y + o.sy, 0), P(o.x, o.y + o.sy, 0), P(o.x, o.y, h), P(o.x + o.sx, o.y, h)];
+      }
+      const t = pts.map((q) => naTela(q[0], q[1]));
+      const xs = t.map((q) => q[0]), ys = t.map((q) => q[1]);
+      return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+    }
     function emQuem(ex, ey) {
       const lista = [...pessoas.values()].sort((a, c) => (c.x + c.y) - (a.x + a.y));
       for (const p of lista) {
         const [sx, sy] = naTela(...P(p.x, p.y));
         if (ex > sx - 8 * zoom && ex < sx + 8 * zoom && ey > sy - 30 * zoom && ey < sy + 2 * zoom) return { tipo: "pessoa", p };
       }
-      const alvos = [
-        { tipo: "voce", o: chefe }, { tipo: "atlas", o: balcao },
-        { tipo: "quadro", o: { x: 9.4, y: -0.2, sx: 5.2, sy: 0.4, h: 70 } },
-      ];
+      for (const o of fixos) {                 // objetos que abrem uma área do sistema (os da frente primeiro)
+        if (!o.rota) continue;
+        const [x0, y0, x1, y1] = areaDe(o);
+        if (ex >= x0 && ex <= x1 && ey >= y0 && ey <= y1 && !o.parede) return { tipo: "area", o };
+      }
+      for (const o of fixos) {
+        if (!o.rota || !o.parede) continue;
+        const [x0, y0, x1, y1] = areaDe(o);
+        if (ex >= x0 && ex <= x1 && ey >= y0 && ey <= y1) return { tipo: "area", o };
+      }
+      const alvos = [{ tipo: "voce", o: chefe }, { tipo: "atlas", o: balcao }];
       for (const m of mesas.values()) alvos.push({ tipo: "mesa", o: m });
       for (const a of alvos) {
         const o = a.o, hh = o.h || 30;
@@ -657,7 +838,7 @@
         else cb.aoAgente?.(alvo.p.id);
       } else if (alvo.tipo === "voce") cb.aoVoce?.();
       else if (alvo.tipo === "atlas") cb.aoAtlas?.();
-      else if (alvo.tipo === "quadro") cb.aoQuadro?.();
+      else if (alvo.tipo === "area") (cb.aoArea ? cb.aoArea(alvo.o.rota) : alvo.o.rota === "escritorio" && cb.aoQuadro?.());
       else if (alvo.tipo === "mesa") cb.aoAgente?.(alvo.o.dono);
     }
 
@@ -673,6 +854,7 @@
       }
       const a = emQuem(x, y);
       hover = a?.tipo === "pessoa" ? a.p.id : a?.tipo === "mesa" ? a.o.dono : null;
+      hoverArea = a?.tipo === "area" ? a.o : null;
       canvas.style.cursor = a ? "pointer" : "grab";
     };
     const onUp = (e) => {
@@ -703,6 +885,13 @@
     }
     return {
       atualizar, destruir,
+      selos: (m) => { selos = { ...(m || {}) }; },
+      areas: () => fixos.filter((o) => o.rota).map((o) => ({ rota: o.rota, nome: o.nome })),
+      pontoDaArea: (rota) => {                 // para testes: centro (px de CSS) do objeto de uma área
+        const o = fixos.find((x) => x.rota === rota); if (!o) return null;
+        const [x0, y0, x1, y1] = areaDe(o), f = dpr();
+        return [(x0 + x1) / 2 / f, (y0 * 0.4 + y1 * 0.6) / f];
+      },
       zoom: (d) => mudarZoom(d),
       centralizar: () => { ajustado = false; zoom = 0; tamanho(); },
       quadro: (t) => desenhar(t || 0),       // para testes: desenha um quadro já

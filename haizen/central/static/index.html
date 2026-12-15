@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Atlas · HAIZEN</title>
 <link rel="stylesheet" href="/app.css">
+<link rel="stylesheet" href="/tema-pixel.css">
 <link rel="icon" href="/icone.svg" type="image/svg+xml">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/icone-192.png">
@@ -49,6 +50,7 @@
     <button type="button" class="trilho-botao" id="abrir-ajustes" hidden><svg class="nav-icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Ajustes</span></button>
   </div>
   <button type="button" class="trilho-botao" id="abrir-sistema"><svg class="nav-icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-4-4m4 4 4-4M5 17v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Atualizações e diagnóstico</span></button>
+  <button type="button" class="trilho-botao" id="trocar-tema"><svg class="nav-icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4z" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M13 13h7v7h-7z" fill="currentColor"/></svg><span>Visual</span></button>
   <button type="button" class="trilho-botao desligar" id="desligar-jarvis"><svg class="nav-icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v8M6.3 6.3a8 8 0 1 0 11.4 0" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Desligar tudo</span></button>
   <p class="trilho-rodape">Dados neste computador</p>
 </aside>
@@ -58,9 +60,27 @@
   <button class="botao primario" type="button" id="versao-reiniciar">Reiniciar agora</button>
 </div>
 
-<main id="conteudo" tabindex="-1">
-  <p class="carregando">Carregando…</p>
-</main>
+<div id="sede" aria-label="Sede da HAIZEN">
+  <canvas id="sede-canvas" aria-label="Prédio da HAIZEN: clique num lugar para abrir a área, ou num agente para ver o trabalho dele"></canvas>
+  <p class="sede-resumo" id="sede-resumo" role="status"></p>
+  <section class="sede-painel esq" id="sede-equipe"><header><h2>Equipe</h2><button type="button" data-min aria-label="Recolher">_</button></header>
+    <div class="corpo"><ul class="esc-equipe" id="sede-equipe-lista"></ul></div></section>
+  <section class="sede-painel dir" id="sede-atividade"><header><h2>Atividade</h2><button type="button" data-min aria-label="Recolher">_</button></header>
+    <div class="corpo"><ol class="esc-feed" id="sede-feed"></ol></div></section>
+  <div class="sede-zoom"><button type="button" data-zoom="0.5" aria-label="Aproximar">+</button><button type="button" data-zoom="-0.5" aria-label="Afastar">−</button><button type="button" data-zoom="0" aria-label="Enquadrar o prédio">⤢</button></div>
+  <p class="sede-dica">Clique nos objetos para abrir cada área · arraste para andar · role para aproximar</p>
+</div>
+
+<section id="janela" aria-labelledby="janela-titulo">
+  <header class="janela-topo">
+    <h2 id="janela-titulo">Atlas</h2>
+    <button type="button" class="janela-predio" id="janela-predio" title="Voltar ao prédio">Prédio</button>
+    <button type="button" class="janela-fechar" id="janela-fechar" aria-label="Fechar e voltar ao prédio">✕</button>
+  </header>
+  <main id="conteudo" tabindex="-1">
+    <p class="carregando">Carregando…</p>
+  </main>
+</section>
 
 <dialog id="dialogo">
   <form method="dialog" id="dialogo-form">
