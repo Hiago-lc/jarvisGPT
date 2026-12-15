@@ -2795,9 +2795,128 @@ ROTAS.social = async () => {
 };
 
 ROTAS.escritorio = async () => {
+  let vista = "pixel";
+  try { vista = localStorage.getItem("esc-vista") || "pixel"; } catch (e) {}
+  if (vista === "mesas" || typeof EscritorioIso === "undefined") return escritorioMesas();
+  return escritorioPixel();
+};
+
+// Escritório em pixel art (escritorio.js): a mesma informação das mesas, como um escritório vivo.
+// Usa só GET /api/escritorio e as ações que já existem (ficha do agente, abrir trabalho, novo projeto).
+async function escritorioPixel() {
   main.innerHTML = `
     <div class="topo"><div><h1>Escritório</h1><p class="sub" id="esc-resumo">Sua equipe da HAIZEN trabalhando agora.</p></div>
-      <button class="botao primario" id="novo-projeto">Novo projeto</button></div>
+      <div class="acoes-topo"><button class="botao" id="esc-vista">Ver em mesas</button>
+      <button class="botao primario" id="novo-projeto">Novo projeto</button></div></div>
+    <div class="esc-pixel">
+      <aside class="esc-lado" aria-label="Equipe"><h2>Equipe</h2><ul id="esc-equipe" class="esc-equipe"></ul></aside>
+      <div class="esc-palco">
+        <canvas id="esc-canvas" aria-label="Escritório da HAIZEN: clique num agente para ver o trabalho dele"></canvas>
+        <div class="esc-zoom"><button class="botao" data-zoom="0.5" aria-label="Aproximar">+</button><button class="botao" data-zoom="-0.5" aria-label="Afastar">−</button>
+          <button class="botao" data-zoom="0" aria-label="Enquadrar tudo">⤢</button></div>
+        <p class="esc-dica">Arraste para mover · role para aproximar · clique num agente, na sua mesa, no Atlas ou no quadro</p>
+      </div>
+      <aside class="esc-lado" aria-label="Atividade"><h2>Atividade</h2><ol id="esc-feed" class="esc-feed"></ol></aside>
+    </div>
+    <section class="bloco" id="esc-projetos-bloco" style="margin-top:20px"><h2>Projetos</h2><div id="projetos" class="projetos"></div></section>`;
+  let dados = null, antes = null;
+  const feed = [];
+  const nomeDe = (a) => a.titulo || a.nome;
+  const quando = (ts) => {
+    if (!ts) return "";
+    const m = Math.max(0, Math.round((Date.now() / 1000 - ts) / 60));
+    return m < 1 ? "agora" : m < 60 ? `há ${m} min` : m < 1440 ? `há ${Math.round(m / 60)} h` : `há ${Math.round(m / 1440)} d`;
+  };
+  const evento = (ts, cor, texto, id) => {
+    if (feed.some((e) => e.texto === texto)) return;
+    feed.unshift({ ts: ts || Date.now() / 1000, cor, texto, id });
+    feed.sort((a, b) => b.ts - a.ts); feed.length = Math.min(feed.length, 30);
+  };
+  const semear = (d) => {                       // o que já está acontecendo quando a tela abre
+    for (const a of d.agentes) {
+      if (a.atual) evento(a.atual.criado_em || a.atual.atualizado_em, "#9BC53D", `${nomeDe(a)} começou: ${a.atual.titulo || a.atual.pedido.slice(0, 60)}`, a.atual.id);
+      for (const t of a.aprovar || []) evento(t.atualizado_em, "#E8B23A", `${nomeDe(a)} entregou: ${t.titulo || t.pedido.slice(0, 60)} — aguardando você`, t.id);
+      if (a.erro) evento(a.erro.atualizado_em, "#C2483B", `${nomeDe(a)} teve um erro em ${a.erro.titulo || "um trabalho"}`, a.erro.id);
+      if (a.ultimo && !(a.aprovar || []).some((t) => t.id === a.ultimo.id)) evento(a.ultimo.atualizado_em, "#2F7F94", `${nomeDe(a)} concluiu: ${a.ultimo.titulo || a.ultimo.pedido.slice(0, 60)}`, a.ultimo.id);
+    }
+  };
+  const comparar = (velho, novo) => {           // o que mudou desde a última olhada
+    const v = Object.fromEntries(velho.agentes.map((a) => [a.nome, a]));
+    for (const a of novo.agentes) {
+      const o = v[a.nome];
+      if (!o) continue;
+      if (a.atual && a.atual.id !== o.atual?.id) evento(null, "#9BC53D", `${nomeDe(a)} começou: ${a.atual.titulo || a.atual.pedido.slice(0, 60)}`, a.atual.id);
+      if (a.atual && o.atual && a.atual.id === o.atual.id && a.atual.atividade !== o.atual.atividade && a.atual.atividade !== "trabalhando")
+        evento(null, "#9AA6A4", `${nomeDe(a)} está ${a.atual.atividade}`, a.atual.id);
+      for (const t of a.aprovar || []) if (!(o.aprovar || []).some((x) => x.id === t.id)) evento(null, "#E8B23A", `${nomeDe(a)} entregou: ${t.titulo || t.pedido.slice(0, 60)} — aguardando você`, t.id);
+      if (a.erro && a.erro.id !== o.erro?.id) evento(null, "#C2483B", `${nomeDe(a)} teve um erro em ${a.erro.titulo || "um trabalho"}`, a.erro.id);
+      if (a.estado === "livre" && o.estado !== "livre") evento(null, "#9AA6A4", `${nomeDe(a)} terminou e foi para a copa`);
+    }
+  };
+  const esc_ = EscritorioIso.criar($("#esc-canvas"), {
+    aoAgente: (nome) => { const a = dados?.agentes.find((x) => x.nome === nome); if (a) fichaAgente(a, desenhar); },
+    aoVoce: () => suaMesa(),
+    aoAtlas: () => { location.hash = "#/jarvis"; },
+    aoQuadro: () => $("#esc-projetos-bloco").scrollIntoView({ behavior: "smooth" }),
+  });
+  function suaMesa() {
+    const pend = (dados?.agentes || []).flatMap((a) => (a.aprovar || []).map((t) => ({ ...t, quem: nomeDe(a) })));
+    if (pend.length === 1) return abrirTrabalho(pend[0].id, desenhar);
+    dialogo({
+      titulo: "Sua mesa",
+      corpo: pend.length ? `<p class="sub" style="margin-top:0">Entregas esperando a sua aprovação:</p>
+        <ul class="lista">${pend.map((t) => `<li><a href="#" data-abrir="${t.id}">${esc(t.titulo || t.pedido.slice(0, 70))}</a><span class="meta">${esc(t.quem)}</span></li>`).join("")}</ul>`
+        : '<p class="vazio">Nada esperando você agora. Bom trabalho!</p>',
+      acoes: [{ texto: "Fechar", classe: "primario", acao: () => {} }],
+      aoAbrir: (corpo) => $$("[data-abrir]", corpo).forEach((l) => l.addEventListener("click", (e) => { e.preventDefault(); abrirTrabalho(+l.dataset.abrir, desenhar); })),
+    });
+  }
+  async function desenhar() {
+    const novo = await api("GET", "escritorio");
+    if (antes) comparar(antes, novo); else semear(novo);
+    antes = dados = novo;
+    esc_.atualizar(novo);
+    const cores = Object.fromEntries(novo.agentes.map((a) => [a.nome, a.cor]));
+    const ordem = { trabalhando: 0, esperando_voce: 1, erro: 2, na_fila: 3, livre: 4 };
+    const lista = [...novo.agentes].sort((x, y) => ordem[x.estado] - ordem[y.estado] || nomeDe(x).localeCompare(nomeDe(y)));
+    $("#esc-equipe").innerHTML = lista.map((a) => `<li><button type="button" data-agente="${esc(a.nome)}">
+        <span class="esc-ponto" style="background:${EscritorioIso.COR_ESTADO[a.estado] || "#9AA6A4"}"></span>
+        <span class="esc-nome">${esc(nomeDe(a))}</span>
+        <span class="esc-estado">${esc(a.estado === "trabalhando" && a.atual?.atividade ? a.atual.atividade : EscritorioIso.ROTULO[a.estado] || a.estado)}${a.fila ? ` · ${a.fila} na fila` : ""}</span></button></li>`).join("");
+    $("#esc-feed").innerHTML = feed.length ? feed.map((e) => `<li>${e.id ? `<a href="#" data-trab="${e.id}">` : "<span>"}
+        <span class="esc-ponto" style="background:${e.cor}"></span><span>${esc(e.texto)}<small>${quando(e.ts)}</small></span>${e.id ? "</a>" : "</span>"}</li>`).join("")
+      : '<li class="vazio">Sem novidades ainda.</li>';
+    const n = (e) => novo.agentes.filter((a) => a.estado === e).length;
+    const aprovar = novo.agentes.reduce((s, a) => s + a.aprovar.length, 0);
+    const fila = novo.agentes.reduce((s, a) => s + a.fila, 0);
+    $("#esc-resumo").textContent = [n("trabalhando") ? `${n("trabalhando")} trabalhando` : "Ninguém trabalhando agora",
+      aprovar ? `${aprovar} ${aprovar === 1 ? "entrega esperando" : "entregas esperando"} você` : "", fila ? `${fila} na fila` : ""].filter(Boolean).join(" · ");
+    $("#projetos").innerHTML = novo.projetos.length ? novo.projetos.map((p) => cartaoProjeto(p, cores)).join("")
+      : '<p class="vazio">Nenhum projeto ainda. Clique em Novo projeto, ou diga ao Atlas: "abre um projeto para a Padaria Sol: site e campanha de lançamento".</p>';
+    $$("#esc-equipe [data-agente]").forEach((b) => b.addEventListener("click", () => fichaAgente(novo.agentes.find((a) => a.nome === b.dataset.agente), desenhar)));
+    $$("#esc-feed [data-trab], #projetos [data-trab]").forEach((b) => b.addEventListener("click", (e) => { e.preventDefault(); abrirTrabalho(+b.dataset.trab, desenhar); }));
+    $$("[data-abrir-proj]").forEach((b) => b.addEventListener("click", () =>
+      abrirNoDrive(() => api("POST", `projetos/${b.dataset.abrirProj}/pasta`, { abrir: true })).catch((e) => avisar(e.message))));
+    $$("[data-pasta-proj]").forEach((b) => b.addEventListener("click", () => mudarPastaProjeto(novo.projetos.find((p) => p.id === +b.dataset.pastaProj), desenhar)));
+    $$("[data-apagar-proj]").forEach((b) => b.addEventListener("click", async () => {
+      if (!(await confirmarExclusao("Excluir este projeto, as etapas e os arquivos das entregas? Não dá para desfazer."))) return;
+      try { await api("DELETE", `projetos/${b.dataset.apagarProj}`); avisar("Projeto excluído"); desenhar(); } catch (e) { avisar(e.message); }
+    }));
+    atualizarSelo();
+  }
+  $$("[data-zoom]").forEach((b) => b.addEventListener("click", () => (+b.dataset.zoom ? esc_.zoom(+b.dataset.zoom) : esc_.centralizar())));
+  $("#novo-projeto").addEventListener("click", () => novoProjeto(desenhar));
+  $("#esc-vista").addEventListener("click", () => { try { localStorage.setItem("esc-vista", "mesas"); } catch (e) {} esc_.destruir(); navegar(); });
+  await desenhar();
+  clearInterval(navegar.timer);
+  navegar.timer = setInterval(() => { if (!$("#dialogo").open && !document.hidden) desenhar().catch(() => {}); }, 3000);
+}
+
+async function escritorioMesas() {
+  main.innerHTML = `
+    <div class="topo"><div><h1>Escritório</h1><p class="sub" id="esc-resumo">Sua equipe da HAIZEN trabalhando agora.</p></div>
+      <div class="acoes-topo"><button class="botao" id="esc-vista">Ver o escritório</button>
+      <button class="botao primario" id="novo-projeto">Novo projeto</button></div></div>
     <section class="chao" id="chao" aria-label="Mesas dos agentes"></section>
     <section class="bloco" style="margin-top:20px"><h2>Projetos</h2><div id="projetos" class="projetos"></div></section>`;
   let dados = null;
@@ -2826,10 +2945,11 @@ ROTAS.escritorio = async () => {
     atualizarSelo();
   };
   $("#novo-projeto").addEventListener("click", () => novoProjeto(desenhar));
+  $("#esc-vista").addEventListener("click", () => { try { localStorage.setItem("esc-vista", "pixel"); } catch (e) {} navegar(); });
   await desenhar();
   clearInterval(navegar.timer);
   navegar.timer = setInterval(() => { if (!$("#dialogo").open && !document.hidden) desenhar().catch(() => {}); }, 3000);
-};
+}
 
 // ── Atlas (conversa por texto e voz) ─────────────────────────────────────
 const JARVIS_NOMES = {

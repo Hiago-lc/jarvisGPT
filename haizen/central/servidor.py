@@ -122,6 +122,63 @@ def _projeto(p: dict) -> dict:
                        for t in validas]}
 
 
+_ATIVIDADE: dict[int, tuple[float, str]] = {}
+_ATIVIDADES = (  # (onde/qual arquivo mudou por último, o que o agente está fazendo)
+    (lambda r, s: "decupagem" in r, "estudando a referência"),
+    (lambda r, s: "referencias" in r or "pinterest" in r, "pesquisando referências"),
+    (lambda r, s: "quadros-qa" in r, "revisão de qualidade"),
+    (lambda r, s: "quadros-motion" in r or "medidas" in r, "conferindo a peça"),
+    (lambda r, s: s in {".mp3", ".wav"} or "narra" in r, "gravando a narração"),
+    (lambda r, s: r.endswith(("direcao.md", "roteiro.txt", "roteiro-motion.md", "decupagem.md")), "definindo o conceito"),
+    (lambda r, s: s in {".html", ".css", ".js", ".tsx", ".jsx"}, "montando a peça"),
+    (lambda r, s: s in {".mp4", ".mov", ".webm"}, "renderizando o vídeo"),
+    (lambda r, s: s == ".pdf", "gerando o PDF"),
+    (lambda r, s: s in {".png", ".jpg", ".jpeg", ".webp"} and "/" not in r, "exportando a peça"),
+    (lambda r, s: s in {".png", ".jpg", ".jpeg", ".webp"}, "tratando imagens"),
+    (lambda r, s: s in {".csv", ".xlsx", ".docx", ".pptx"}, "montando o documento"),
+)
+
+
+def atividade(t: dict) -> str:
+    """O que o agente está fazendo agora, deduzido (só leitura) do arquivo mais recente na pasta do
+    trabalho. Guardado por 20 s: a tela consulta a cada 3 s e a pasta pode estar no Drive."""
+    import time as _t
+    agora = _t.time()
+    em_cache = _ATIVIDADE.get(t["id"])
+    if em_cache and agora - em_cache[0] < 20:
+        return em_cache[1]
+    texto = "trabalhando"
+    pasta = Path(t.get("pasta") or "")
+    if t.get("pasta") and pasta.is_dir():
+        mais_novo, quando, vistos = None, 0.0, 0
+        try:
+            for raiz, dirs, arqs in os.walk(pasta):
+                dirs[:] = [d for d in dirs if not d.startswith(".") and d not in {"node_modules", "__pycache__"}]
+                if Path(raiz).relative_to(pasta).parts.__len__() > 3:
+                    dirs[:] = []
+                for a in arqs:
+                    vistos += 1
+                    if vistos > 600:
+                        break
+                    try:
+                        m = (Path(raiz) / a).stat().st_mtime
+                    except OSError:
+                        continue
+                    if m > quando:
+                        mais_novo, quando = Path(raiz) / a, m
+                if vistos > 600:
+                    break
+        except OSError:
+            pass
+        if mais_novo and agora - quando < 15 * 60:
+            rel = mais_novo.relative_to(pasta).as_posix().lower()
+            texto = next((frase for teste, frase in _ATIVIDADES if teste(rel, mais_novo.suffix.lower())), texto)
+        elif not mais_novo:
+            texto = "lendo o pedido"
+    _ATIVIDADE[t["id"]] = (agora, texto)
+    return texto
+
+
 def escritorio() -> dict:
     """Quem está fazendo o quê agora: a tela Escritório se monta com isto."""
     recentes = store.listar_trabalhos(None, 300)
@@ -152,7 +209,8 @@ def escritorio() -> dict:
                   else "na_fila" if fila else "livre")
         ultimo = next((t for t in meus if t["status"] in ("aprovado", "aguardando_aprovacao")), None)
         saida.append({**a.resumo(), "estado": estado,
-                      "atual": resumo(atual) if atual else None,
+                      "atual": resumo(atual) | {"atividade": atividade(atual), "criado_em": atual.get("criado_em")}
+                      if atual else None,
                       "proximo": resumo(fila[-1]) if fila else None,
                       "aprovar": [resumo(t) for t in aprovar[:5]],
                       "erro": resumo(erro) | {"erro": erro["erro"][:200]} if erro else None,
