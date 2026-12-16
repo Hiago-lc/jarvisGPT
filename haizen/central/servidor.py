@@ -216,13 +216,8 @@ def escritorio() -> dict:
                       "erro": resumo(erro) | {"erro": erro["erro"][:200]} if erro else None,
                       "ultimo": resumo(ultimo) if ultimo else None,
                       "fila": len(fila), "esperando": len(esperando)})
-    try:
-        from haizen import trade
-        sala_trade = trade.para_o_predio()
-    except Exception as e:  # noqa: BLE001 - a sala de trade nunca derruba o prédio
-        sala_trade = {"equipe": [], "resumo": "", "erro": str(e)[:200]}
     return {"agentes": saida, "trabalhando": worker.ocupado(), "fila_pausada": worker.pausado_manual(),
-            "trade": sala_trade,
+
             "projetos": [_projeto(p) for p in store.listar_projetos(12)]}
 
 
@@ -459,81 +454,6 @@ class _Handler(BaseHTTPRequestHandler):
             return self._binario(resultado.dados, resultado.tipo, getattr(resultado, "nome", ""))
         self._json(resultado)
 
-    def _daytrade(self, metodo, partes, q):
-        """Day trade de cripto SIMULADO: preço real da Binance, dinheiro fictício. Nada vai para corretora."""
-        from haizen.trade import daytrade as dtr
-        if not partes and metodo == "GET":
-            return dtr.painel()
-        if partes == ["grafico"] and metodo == "GET":
-            par = (q.get("par") or "BTCBRL").upper()
-            if par not in dtr.config()["pares"]:
-                raise ValueError("par fora da lista")
-            return dtr.grafico(par)
-        if partes == ["config"] and metodo == "POST":
-            dtr.salvar_config(self._corpo())
-            dtr.iniciar()
-            return dtr.painel()
-        if len(partes) == 3 and partes[0] == "boletas" and partes[2] in ("sim", "nao") and metodo == "POST":
-            dtr.responder_boleta(int(partes[1]), partes[2] == "sim")
-            return dtr.painel()
-        if partes == ["zerar-posicoes"] and metodo == "POST":
-            dtr.zerar_tudo()
-            return dtr.painel()
-        if partes == ["plano"] and metodo == "POST":
-            import threading
-            threading.Thread(target=dtr._plano_seguro, daemon=True, name="daytrade-plano").start()
-            return {"ok": True}
-        if partes == ["recomecar"] and metodo == "POST":
-            c = self._corpo()
-            if c.get("confirmar") != "ZERAR":
-                raise ValueError("para recomeçar o day trade simulado, confirme digitando ZERAR")
-            inicial = float(c.get("inicial") or dtr.config()["capital_inicial"])
-            if not 100 <= inicial <= 10_000_000:
-                raise ValueError("capital inicial entre R$ 100 e R$ 10 milhões")
-            cfg = dtr.config()
-            cfg["capital_inicial"] = inicial
-            dtr._gravar_config(cfg)
-            dtr.criar(inicial, zerar=True)
-            return dtr.painel()
-        raise ValueError("rota de day trade desconhecida")
-
-    def _trade(self, metodo, partes, q):
-        """Sala de Trade: carteira SIMULADA. Nenhuma rota aqui fala com corretora."""
-        import haizen.trade as trade
-        from haizen.trade import carteira, dados as mercado
-        if not partes and metodo == "GET":
-            return trade.painel()
-        if partes == ["config"] and metodo == "POST":
-            trade.salvar_config(self._corpo())
-            return trade.painel()
-        if partes == ["token"] and metodo == "POST":
-            mercado.salvar_token(str(self._corpo().get("token") or ""))
-            return {"ok": True, "token": mercado.tem_token()}
-        if partes == ["rodar"] and metodo == "POST":
-            trade.em_segundo_plano()
-            return {"ok": True}
-        if partes == ["zerar"] and metodo == "POST":
-            c = self._corpo()
-            if c.get("confirmar") != "ZERAR":
-                raise ValueError("para zerar a carteira simulada, confirme digitando ZERAR")
-            inicial = float(c.get("inicial") or trade.config()["capital_inicial"])
-            if not 1000 <= inicial <= 100_000_000:
-                raise ValueError("capital inicial entre R$ 1.000 e R$ 100 milhões")
-            cfg = trade.config()
-            cfg["capital_inicial"] = inicial
-            trade._arq_config().write_text(__import__("json").dumps(cfg, ensure_ascii=False, indent=1), encoding="utf-8")
-            carteira.criar(inicial, zerar=True)
-            return trade.painel()
-        if len(partes) == 3 and partes[0] == "posicoes" and partes[2] == "fechar" and metodo == "POST":
-            pos = next((p for p in carteira.posicoes() if p["id"] == int(partes[1])), None)
-            if not pos:
-                raise ValueError("posição não encontrada")
-            carteira.fechar(pos["id"], carteira.preco_atual(pos["ticker"], pos), "fechada por você")
-            return trade.painel()
-        if partes == ["relatorio"] and metodo == "GET":
-            return {"texto": trade.relatorio(q.get("dia") or "")}
-        raise ValueError("rota de trade desconhecida")
-
     def _api(self, metodo, partes, q):
         if partes == ["painel"] and metodo == "GET":
             return dados.painel(q.get("de") or dados.hoje()[:8] + "01", q.get("ate") or dados.hoje())
@@ -611,10 +531,6 @@ class _Handler(BaseHTTPRequestHandler):
             return self._trafego(metodo, partes[1:], q)
         if partes and partes[0] == "pc":
             return self._pc(metodo, partes[1:])
-        if partes and partes[0] == "trade":
-            return self._trade(metodo, partes[1:], q)
-        if partes and partes[0] == "daytrade":
-            return self._daytrade(metodo, partes[1:], q)
 
         if len(partes) == 3 and partes[0] == "clientes" and partes[2] == "ficha":
             return dados.ficha_cliente(int(partes[1]))
@@ -1459,13 +1375,6 @@ def iniciar(abrir_navegador: bool = True, assumir: bool = False, espera: float =
                     ecommerce.iniciar_agenda()        # lojas Shopify/Tray: análise diária, fim das promoções
                     from haizen import googleads
                     googleads.iniciar_agenda()        # Google Ads dos clientes: análise diária
-                    try:
-                        from haizen import trade
-                        trade.iniciar_agenda()        # sala de Trade (simulada): rodada após o fechamento
-                        from haizen.trade import daytrade
-                        daytrade.iniciar()            # day trade de cripto (simulado): robô a cada 15 s
-                    except Exception as e:  # noqa: BLE001
-                        print(f"[Trade] agenda: {e}")
                 except Exception as e:  # noqa: BLE001
                     print(f"[Tráfego] agenda não iniciou: {e}")
     if abrir_navegador:
