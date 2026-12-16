@@ -34,8 +34,10 @@ def _limites(mes: str) -> tuple[float, float]:
 
 
 def coletar(cliente_id: int, mes: str) -> dict:
+    from haizen import rotina
     ini, fim = _limites(mes)
     with store.conexao() as con:
+        rotina._garantir(con)
         rows = con.execute("SELECT * FROM trabalhos WHERE cliente_id=? AND status='aprovado' AND atualizado_em>=? "
                            "AND atualizado_em<? ORDER BY atualizado_em", (cliente_id, ini, fim)).fetchall()
         trafego = con.execute("SELECT dados FROM relatorios_mensais WHERE cliente_id=? AND mes=? AND conta_id NOT LIKE "
@@ -182,8 +184,10 @@ def gerar(cliente_id: int, mes: str) -> dict:
 
 def gerar_do_mes(mes: str) -> int:
     """Um relatório para cada cliente que teve entrega aprovada no mês."""
+    from haizen import rotina
     ini, fim = _limites(mes)
     with store.conexao() as con:
+        rotina._garantir(con)
         ids = [r[0] for r in con.execute("SELECT DISTINCT cliente_id FROM trabalhos WHERE cliente_id IS NOT NULL AND "
                                          "status='aprovado' AND atualizado_em>=? AND atualizado_em<?", (ini, fim))]
         feitos = {r[0] for r in con.execute("SELECT conta_id FROM relatorios_mensais WHERE mes=? AND conta_id LIKE "
