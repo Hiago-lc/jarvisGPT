@@ -45,9 +45,14 @@ PADRAO = {"ativa": True, "horario": "18:40", "lista": list(dados.LISTA_PADRAO), 
 
 def config() -> dict:
     try:
-        c = {**PADRAO, **json.loads(_arq_config().read_text(encoding="utf-8"))}
+        salvo = json.loads(_arq_config().read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        c = dict(PADRAO)
+        salvo = {}
+    c = {**PADRAO, **salvo}
+    if "ativa" not in salvo:
+        # rodada automática só depois que a sala foi configurada (chave da brapi salva):
+        # um Atlas recém-instalado não gasta a assinatura com uma sala que ninguém abriu
+        c["ativa"] = dados.tem_token()
     c["modo"] = "simulado"             # o único que existe por enquanto
     return c
 
@@ -361,7 +366,8 @@ INTERVALO_CONFERIR = 20 * 60
 
 def iniciar_agenda() -> None:
     """Rodada diária depois do fechamento e conferência de ordens/stops a cada 20 min."""
-    if os.environ.get("HAIZEN_TRADE_AGENDA", "1") == "0":
+    if os.environ.get("HAIZEN_TRADE_AGENDA", "1") == "0" or "unittest" in __import__("sys").modules and \
+            os.environ.get("HAIZEN_TRADE_AGENDA") != "1":
         return
     if _AGENDA["thread"] and _AGENDA["thread"].is_alive():
         return
