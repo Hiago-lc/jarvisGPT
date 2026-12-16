@@ -1,5 +1,5 @@
 """
-Local wake-word detection for JARVIS ("Hey Jarvis").
+Local wake-word detection for Atlas ("Hey Atlas", falling back to "Hey Jarvis").
 
 Design goals:
   • ZERO cost when the feature is off — openwakeword is imported ONLY inside
@@ -24,8 +24,36 @@ import threading
 from pathlib import Path
 from typing import Callable
 
-# Pretrained openwakeword model that listens for "Hey Jarvis".
+# Pretrained openwakeword model that listens for "Hey Jarvis" — the fallback.
 WAKE_MODEL = "hey_jarvis"
+# "Hey Atlas" has no pretrained model: it is a custom openwakeword model the user
+# trains once (see docs/hey-atlas.md) and drops in config/wake/. When the file is
+# there it is used automatically; otherwise "Hey Jarvis" keeps working.
+CUSTOM_GLOB = "hey_atlas*"
+
+
+def custom_model() -> Path | None:
+    """Path of the user's "Hey Atlas" model (.onnx or .tflite), or None.
+    Looked up in $ATLAS_WAKE_MODEL, then <app>/config/wake/. Never raises."""
+    import os
+    try:
+        env = os.environ.get("ATLAS_WAKE_MODEL", "").strip()
+        if env and Path(env).is_file():
+            return Path(env)
+        from memory.config_manager import CONFIG_DIR
+        pasta = Path(CONFIG_DIR) / "wake"
+        for ext in ("onnx", "tflite"):
+            achados = sorted(pasta.glob(f"{CUSTOM_GLOB}.{ext}"))
+            if achados:
+                return achados[0]
+    except Exception:
+        pass
+    return None
+
+
+def wake_phrase() -> str:
+    """What the user should say right now."""
+    return "Hey Atlas" if custom_model() else "Hey Jarvis"
 # Score in [0,1]; above this counts as a detection. Tunable per environment.
 DEFAULT_THRESHOLD = 0.5
 # Mic frames arrive at 16 kHz int16; this is just the detector's input rate.
@@ -56,7 +84,8 @@ def is_ready() -> bool:
         models_dir = Path(openwakeword.__file__).resolve().parent / "resources" / "models"
         if not models_dir.is_dir():
             return False
-        has_wake = (any(models_dir.glob(f"{WAKE_MODEL}*.onnx"))
+        has_wake = (custom_model() is not None
+                    or any(models_dir.glob(f"{WAKE_MODEL}*.onnx"))
                     or any(models_dir.glob(f"{WAKE_MODEL}*.tflite")))
         has_mel = (any(models_dir.glob("melspectrogram*.onnx"))
                    or any(models_dir.glob("melspectrogram*.tflite")))
@@ -136,7 +165,12 @@ class WakeWordDetector:
             return True
         try:
             from openwakeword.model import Model
-            self._model = Model(wakeword_models=[WAKE_MODEL], inference_framework="onnx")
+            proprio = custom_model()
+            if proprio is not None:
+                quadro = "tflite" if proprio.suffix == ".tflite" else "onnx"
+                self._model = Model(wakeword_models=[str(proprio)], inference_framework=quadro)
+            else:
+                self._model = Model(wakeword_models=[WAKE_MODEL], inference_framework="onnx")
         except Exception as e:
             self._logger(f"Wake word: could not load model — {e}")
             self._notify("Wake word unavailable — use the WAKE NOW button.")
@@ -146,7 +180,7 @@ class WakeWordDetector:
         self._ready = True
         self._thread = threading.Thread(target=self._loop, daemon=True, name="WakeWordThread")
         self._thread.start()
-        self._logger("Wake word: listening for 'Hey Jarvis'.")
+        self._logger(f"Wake word: listening for '{wake_phrase()}'.")
         return True
 
     def stop(self) -> None:
@@ -187,11 +221,8 @@ class WakeWordDetector:
                 scores = self._model.predict(np.asarray(frame, dtype=np.int16))
                 score = 0.0
                 if isinstance(scores, dict):
-                    # match the jarvis model regardless of exact key suffix
-                    for k, v in scores.items():
-                        if "jarvis" in k.lower():
-                            score = max(score, float(v))
-                    if score == 0.0 and scores:
+                    # only one wake model is loaded (Hey Atlas or Hey Jarvis): take its score
+                    if scores:
                         score = max(float(v) for v in scores.values())
                 if score >= self._threshold:
                     # drain any backlog so we don't double-fire on the same utterance
