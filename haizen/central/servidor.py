@@ -1359,6 +1359,11 @@ def iniciar(abrir_navegador: bool = True, assumir: bool = False, espera: float =
                     social.iniciar_agenda()           # Instagram: análise semanal, publicações agendadas
                     from haizen import rotina
                     rotina.iniciar_agenda()           # resumo da manhã, backup, cobranças, relatório mensal
+                    try:                              # entregas avisadas no WhatsApp ainda esperando resposta
+                        from haizen import aprovacao_whatsapp
+                        aprovacao_whatsapp.vigiar()
+                    except Exception as e:  # noqa: BLE001
+                        print(f"[HAIZEN] aprovação no WhatsApp: {e}")
                     from haizen import ecommerce
                     ecommerce.iniciar_agenda()        # lojas Shopify/Tray: análise diária, fim das promoções
                     from haizen import googleads

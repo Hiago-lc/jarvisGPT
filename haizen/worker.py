@@ -22,6 +22,12 @@ SAIDA_PARA_STDERR = False
 
 
 def _notificar(titulo: str, texto: str, tipo: str, t: dict) -> None:
+    if tipo == "aprovacao":                   # também no seu WhatsApp, com como aprovar ou pedir ajuste
+        try:
+            from haizen import aprovacao_whatsapp
+            aprovacao_whatsapp.avisar_entrega(store.trabalho(t["id"]) or t)
+        except Exception as e:  # noqa: BLE001
+            print(f"[HAIZEN] aprovação no WhatsApp: {e}")
     try:
         from . import notificar
         notificar.avisar(titulo, texto, tipo, f"#/agentes/{t['id']}")

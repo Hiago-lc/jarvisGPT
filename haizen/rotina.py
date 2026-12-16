@@ -71,7 +71,7 @@ PADRAO = {
     "cobranca_ativa": True, "cobranca_dias_antes": 2, "cobranca_dias_atraso": 3,
     "cobranca_pagamento": "", "cobranca_assinatura": "Equipe HAIZEN",
     "relatorio_ativo": True,
-    "ntfy_topico": "", "vigia_whatsapp": True,
+    "ntfy_topico": "", "vigia_whatsapp": True, "aprovacao_whatsapp": True,
     "ultimo_resumo": "", "ultimo_backup": "", "ultima_cobranca": "", "ultimo_relatorio": "", "ultimo_backup_erro": "",
 }
 

@@ -425,6 +425,7 @@ function ajustesRotina(r) {
       ${campo({ nome: "cobranca_assinatura", rotulo: "Assinatura", valor: c.cobranca_assinatura })}
       ${campo({ nome: "relatorio_ativo", rotulo: "Relatório mensal de tráfego (dia 1)", tipo: "checkbox", valor: c.relatorio_ativo })}
       ${campo({ nome: "vigia_whatsapp", rotulo: "Avisar no meu WhatsApp se algo cair", tipo: "checkbox", valor: c.vigia_whatsapp })}
+      ${campo({ nome: "aprovacao_whatsapp", rotulo: "Mandar entregas prontas no meu WhatsApp (responder \"aprovar 12\" ou \"ajustar 12: …\")", tipo: "checkbox", valor: c.aprovacao_whatsapp, largo: true })}
       ${campo({ nome: "ntfy_topico", rotulo: "Aviso no celular (tópico do app ntfy)", valor: c.ntfy_topico, ajuda: "Instale o app ntfy, assine um nome difícil de adivinhar (ex.: haizen-atlas-7k2q) e coloque o mesmo aqui." })}
     </div>
     ${r.saude?.itens ? `<div class="saude"><strong>Saúde do sistema</strong>${r.saude.itens.map((i) => `<span class="saude-item ${i.ok ? "ok" : "erro"}" title="${esc(i.texto)}">${i.ok ? "●" : "▲"} ${esc(i.nome)}</span>`).join("")}
