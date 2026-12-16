@@ -71,7 +71,8 @@ PADRAO = {
     "cobranca_ativa": True, "cobranca_dias_antes": 2, "cobranca_dias_atraso": 3,
     "cobranca_pagamento": "", "cobranca_assinatura": "Equipe HAIZEN",
     "relatorio_ativo": True,
-    "ultimo_resumo": "", "ultimo_backup": "", "ultima_cobranca": "", "ultimo_relatorio": "",
+    "ntfy_topico": "", "vigia_whatsapp": True,
+    "ultimo_resumo": "", "ultimo_backup": "", "ultima_cobranca": "", "ultimo_relatorio": "", "ultimo_backup_erro": "",
 }
 
 
@@ -298,14 +299,21 @@ def pasta_backup() -> Path:
 
 
 # Configurações que valem guardar. Tokens e chaves NÃO entram no backup.
-_CONFIGS = ("trafego.json", "social.json", "uso.json", "rotina.json")
+_CONFIGS = ("trafego.json", "social.json", "uso.json", "rotina.json", "skills.json")
 
 
 def fazer_backup(hoje: dt.date | None = None) -> Path:
     """Cópia consistente do banco (mesmo com o Atlas usando) + as configurações."""
     hoje = hoje or dt.date.today()
-    destino = pasta_backup() / hoje.isoformat()
-    destino.mkdir(parents=True, exist_ok=True)
+    raiz = pasta_backup()
+    try:
+        destino = raiz / hoje.isoformat()
+        destino.mkdir(parents=True, exist_ok=True)
+    except OSError:                      # Drive fora do ar: guarda no próprio servidor e avisa pelo vigia
+        from core.data_paths import data_dir
+        raiz = Path(data_dir()) / "backups"
+        destino = raiz / hoje.isoformat()
+        destino.mkdir(parents=True, exist_ok=True)
     origem = store.caminho_banco()
     alvo = destino / "haizen.db"
     src = sqlite3.connect(origem, timeout=30)
@@ -323,8 +331,9 @@ def fazer_backup(hoje: dt.date | None = None) -> Path:
     agentes_dir = Path(data_dir()) / "conhecimento"
     if agentes_dir.is_dir():
         shutil.copytree(agentes_dir, destino / "conhecimento", dirs_exist_ok=True)
-    _limpar_backups(pasta_backup(), int(config()["backup_dias"] or 14))
+    _limpar_backups(raiz, int(config()["backup_dias"] or 14))
     _marcar("ultimo_backup", hoje.isoformat())
+    _marcar("ultimo_backup_erro", "")
     return alvo
 
 
@@ -634,6 +643,7 @@ def rodar_devidas(agora: dt.datetime | None = None) -> list[str]:
             print(f"[Rotina] {t}: {e}")
             if t == "backup":
                 _marcar("ultimo_backup", agora.date().isoformat())     # tenta amanhã; não fica em laço
+                _marcar("ultimo_backup_erro", str(e)[:200])            # o vigia avisa você
     return feitas
 
 
@@ -654,11 +664,19 @@ def iniciar_agenda() -> None:
 
     def _laco():
         time.sleep(20)
+        ultima_vigia = 0.0
         while True:
             try:
                 rodar_devidas()
             except Exception as e:  # noqa: BLE001
                 print(f"[Rotina] {e}")
+            if time.time() - ultima_vigia >= 300:
+                ultima_vigia = time.time()
+                try:
+                    from haizen import vigia
+                    vigia.rodada()
+                except Exception as e:  # noqa: BLE001
+                    print(f"[Vigia] {e}")
             time.sleep(60)
     _AGENDA["thread"] = threading.Thread(target=_laco, daemon=True, name="rotina-agenda")
     _AGENDA["thread"].start()
@@ -668,4 +686,12 @@ def painel() -> dict:
     c = config()
     return {"config": {k: v for k, v in c.items()}, "contato": contato_do_dono(), "resumo": resumo(),
             "cobrancas": cobrancas(), "relatorios": relatorios(), "backups": backups()[:5],
-            "pasta_backup": str(pasta_backup())}
+            "pasta_backup": str(pasta_backup()), "saude": _saude()}
+
+
+def _saude() -> dict:
+    try:
+        from haizen import vigia
+        return vigia.situacao()
+    except Exception:  # noqa: BLE001
+        return {}

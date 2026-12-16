@@ -395,6 +395,11 @@ class _Handler(BaseHTTPRequestHandler):
             return True
         if url.path in ("/icone.svg", "/manifest.webmanifest", "/icone-192.png", "/icone-512.png"):
             return False
+        if url.path == "/saude":                    # monitor externo (UptimeRobot): sem login, sem detalhes
+            from haizen import vigia
+            corpo, cod = vigia.saude_publica()
+            self._json(corpo, HTTPStatus(cod))
+            return True
         if acesso.sessao(token) or acesso.interno(self.headers.get(acesso.CABECALHO_INTERNO)):
             return False
         if url.path.startswith("/api/"):

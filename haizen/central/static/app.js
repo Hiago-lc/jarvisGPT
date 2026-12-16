@@ -424,7 +424,11 @@ function ajustesRotina(r) {
       ${campo({ nome: "cobranca_pagamento", rotulo: "Como pagar (vai na mensagem)", tipo: "textarea", valor: c.cobranca_pagamento, largo: true })}
       ${campo({ nome: "cobranca_assinatura", rotulo: "Assinatura", valor: c.cobranca_assinatura })}
       ${campo({ nome: "relatorio_ativo", rotulo: "Relatório mensal de tráfego (dia 1)", tipo: "checkbox", valor: c.relatorio_ativo })}
-    </div>`,
+      ${campo({ nome: "vigia_whatsapp", rotulo: "Avisar no meu WhatsApp se algo cair", tipo: "checkbox", valor: c.vigia_whatsapp })}
+      ${campo({ nome: "ntfy_topico", rotulo: "Aviso no celular (tópico do app ntfy)", valor: c.ntfy_topico, ajuda: "Instale o app ntfy, assine um nome difícil de adivinhar (ex.: haizen-atlas-7k2q) e coloque o mesmo aqui." })}
+    </div>
+    ${r.saude?.itens ? `<div class="saude"><strong>Saúde do sistema</strong>${r.saude.itens.map((i) => `<span class="saude-item ${i.ok ? "ok" : "erro"}" title="${esc(i.texto)}">${i.ok ? "●" : "▲"} ${esc(i.nome)}</span>`).join("")}
+      ${Object.values(r.saude.problemas || {}).map((t) => `<p class="sub" style="margin:4px 0 0">${esc(t)}</p>`).join("")}</div>` : ""}`,
     acoes: [
       { texto: "Fazer backup agora", classe: "esquerda", acao: async () => { const x = await api("POST", "rotina/backup"); avisar(`Backup feito: ${x.arquivo}`); return false; } },
       { texto: "Gerar relatórios do mês passado", classe: "esquerda", acao: async () => { await api("POST", "rotina/relatorios", {}); avisar("Gerando os relatórios: aparecem no painel quando ficarem prontos"); } },

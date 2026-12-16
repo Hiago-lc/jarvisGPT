@@ -987,3 +987,7 @@ html.exportando .ind-resultado { display: none; }
 .urg { font-size: 11px; color: #fff; background: var(--tijolo); border-radius: 99px; padding: 1px 7px; margin-left: 4px; }
 .eco-opcao { display: flex; gap: 10px; align-items: flex-start; margin: -8px 0 22px; padding: 12px 16px; border-radius: 12px; background: var(--superficie); border: 1px solid var(--linha); cursor: pointer; }
 .eco-opcao input { margin-top: 4px; }
+.saude { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: var(--papel); display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
+.saude-item { font-size: 13px; font-weight: 700; }
+.saude-item.ok { color: var(--limao-escuro, #4E6E12); }
+.saude-item.erro { color: var(--tijolo); }
