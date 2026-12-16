@@ -2923,7 +2923,7 @@ ROTAS.social = async () => {
 };
 
 // ── Sede: o prédio é a central; as telas abrem em janelas por cima dele ─────────────────
-const NOMES_TELA = { sede: "Prédio", escritorio: "Projetos e equipe" };
+const NOMES_TELA = { trade: "Sala de Trade", sede: "Prédio", escritorio: "Projetos e equipe" };
 function abrirJanela(tela) {
   document.body.classList.toggle("janela-aberta", tela !== "sede");
   const link = $(`.trilho nav a[data-rota="${tela}"] span`);
@@ -4321,6 +4321,148 @@ function painelAssinatura(a) {
     ${a.erro ? `<p class="sub assin-nota">${esc(a.erro)}${a.atualizado_em ? ` Números de ${new Date(a.atualizado_em * 1000).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}.` : ""}</p>` : ""}
   </section>`;
 }
+
+// ── Sala de Trade (carteira SIMULADA de swing trade) ─────────────────────────────────────────
+const trdNum = (v, n = 2) => (v == null ? "—" : (+v).toLocaleString("pt-BR", { minimumFractionDigits: n, maximumFractionDigits: n }));
+const trdPreco = (v) => (v == null ? "—" : (+v >= 1000 ? trdNum(v, 0) : trdNum(v, 2)));
+const trdSinal = (v, suf = "%") => (v == null ? "—" : `${v > 0 ? "+" : ""}${trdNum(v)}${suf}`);
+const trdCor = (v) => (v == null || v === 0 ? "" : v > 0 ? "trd-pos" : "trd-neg");
+const TRD_CLASSE = { acao: "Ação", fii: "FII", etf: "ETF", bdr: "BDR", cripto: "Cripto" };
+
+function trdCurva(curva, inicial) {
+  if (!curva || curva.length < 2) return '<p class="vazio">A curva aparece depois de duas rodadas.</p>';
+  const W = 760, H = 180, L = 70, R = 14, T = 12, B = 26;
+  const vs = curva.map((c) => c.total), min = Math.min(...vs, inicial), max = Math.max(...vs, inicial);
+  const pad = (max - min) * 0.1 || inicial * 0.01;
+  const y = (v) => T + (H - T - B) * (1 - (v - (min - pad)) / ((max + pad) - (min - pad)));
+  const x = (i) => L + (W - L - R) * (i / (curva.length - 1));
+  const d = curva.map((c, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(c.total).toFixed(1)}`).join("");
+  const ult = curva[curva.length - 1];
+  return `<svg class="trd-curva" viewBox="0 0 ${W} ${H}" role="img" aria-label="Patrimônio simulado ao longo do tempo">
+    <line class="g-grade" x1="${L}" x2="${W - R}" y1="${y(inicial)}" y2="${y(inicial)}" stroke-dasharray="4 4"/>
+    <text class="g-eixo" x="${L - 8}" y="${y(inicial) + 4}" text-anchor="end">${esc(fmtMoedaCurta(inicial))}</text>
+    <text class="g-eixo" x="${L - 8}" y="${y(max) + 4}" text-anchor="end">${esc(fmtMoedaCurta(max))}</text>
+    <path class="g-linha" d="${d}"/>
+    <circle class="g-ponto" cx="${x(curva.length - 1)}" cy="${y(ult.total)}" r="4"/>
+    <text class="g-eixo" x="${L}" y="${H - 6}">${esc(dataBr(curva[0].dia))}</text>
+    <text class="g-eixo" x="${W - R}" y="${H - 6}" text-anchor="end">${esc(dataBr(ult.dia))}</text></svg>`;
+}
+
+function trdIdeia(i) {
+  const ok = i.veredito === "aprovada";
+  const a = i.analistas || {};
+  return `<article class="trd-ideia ${ok ? "ok" : "vetada"}">
+    <header><strong>${esc(i.ticker)}</strong> <span class="tag">${esc(TRD_CLASSE[i.classe] || i.classe)}</span>
+      <span class="trd-veredito">${ok ? `Aprovada · ${esc(i.situacao)}` : "Vetada pelo gestor de risco"}</span></header>
+    <p class="trd-niveis">Entrada ${trdPreco(i.entrada)} · stop ${trdPreco(i.stop)} · alvo ${trdPreco(i.alvo)}${ok && i.qtd ? ` · ${trdNum(i.qtd, i.classe === "cripto" ? 4 : 0)} un.` : ""}${i.confianca ? ` · confiança ${esc(i.confianca)}` : ""}</p>
+    ${i.tese ? `<p><b>Tese:</b> ${esc(i.tese)}</p>` : ""}
+    ${i.contra ? `<p><b>Contra:</b> ${esc(i.contra)}</p>` : ""}
+    ${a.tecnico || a.fundamentos || a.macro ? `<ul class="trd-analistas">${a.tecnico ? `<li><b>Técnico:</b> ${esc(a.tecnico)}</li>` : ""}${a.fundamentos ? `<li><b>Fundamentos:</b> ${esc(a.fundamentos)}</li>` : ""}${a.macro ? `<li><b>Macro:</b> ${esc(a.macro)}</li>` : ""}</ul>` : ""}
+    ${!ok && i.motivos?.length ? `<p class="trd-veto">${i.motivos.map(esc).join(" · ")}</p>` : ""}
+    <p class="sub">${esc(i.rodada || "")}</p></article>`;
+}
+
+ROTAS.trade = async () => {
+  main.innerHTML = `
+    <div class="topo"><div><h1>Sala de Trade</h1><p class="sub" id="trd-sub">Carteira simulada de swing trade.</p></div>
+      <div class="traf-topo-botoes"><button class="botao" id="trd-config">Configurar</button><button class="botao primario" id="trd-rodar">Rodar agora</button></div></div>
+    <div id="trd-corpo"><p class="vazio">Carregando…</p></div>`;
+  const corpo = $("#trd-corpo");
+  let d = null, timer = null;
+  const desenhar = async () => {
+    if (!document.body.contains(corpo)) { clearTimeout(timer); return; }
+    try { d = await api("GET", "trade"); } catch (e) { corpo.innerHTML = `<div class="traf-faixa erro">${esc(e.message)}</div>`; return; }
+    const c = d.carteira, est = d.estado, cfg = d.config, s = d.estatisticas, cmp = d.comparar;
+    $("#trd-sub").textContent = `Carteira simulada de swing trade · ${cfg.ativa ? `rodada nos dias úteis às ${cfg.horario}` : "rodada automática desligada"} · ${cfg.lista.length} ativos na lista`;
+    $("#trd-rodar").disabled = !!est.fase;
+    const fase = est.fase ? `<div class="traf-faixa"><span class="traf-girando" aria-hidden="true"></span>${esc({ dados: "Operador baixando cotações", analise: "Analistas debatendo os candidatos (leva alguns minutos)", risco: "Gestor de risco conferindo as propostas", ordens: "Operador registrando as ordens" }[est.fase] || est.fase)}${est.progresso ? ` · ${esc(est.progresso)}` : ""}</div>` : "";
+    const erro = !est.fase && est.erro ? `<div class="traf-faixa erro">A última rodada falhou: ${esc(est.erro)}</div>` : "";
+    const chave = !d.brapi.token ? `<section class="bloco trd-chave"><h2>Falta a chave gratuita da brapi</h2>
+      <p>Sem ela, só PETR4, VALE3, ITUB4 e MGLU3 têm cotação. Crie a conta grátis em <a href="https://brapi.dev/dashboard" target="_blank" rel="noopener">brapi.dev</a>, copie o token e cole aqui. Ele fica guardado criptografado neste computador.</p>
+      <div class="trd-linha">${campo({ nome: "token", rotulo: "Token da brapi", tipo: "password" })}<button class="botao primario" id="trd-salvar-token">Salvar</button></div></section>` : "";
+    const pos = c.posicoes;
+    const linhasPos = pos.map((p) => `<tr><td><strong>${esc(p.ticker)}</strong> <span class="sub">${esc(TRD_CLASSE[p.classe] || p.classe)}</span></td>
+      <td>${trdNum(p.qtd, p.classe === "cripto" ? 4 : 0)}</td><td>${trdPreco(p.preco)}</td><td>${trdPreco(p.ultimo)}</td>
+      <td class="${trdCor(p.resultado_pct)}">${trdSinal(p.resultado_pct)}<br><span class="sub">${moeda(p.resultado_rs)}</span></td>
+      <td>${trdPreco(p.stop)}</td><td>${trdPreco(p.alvo)}</td><td>${Math.max(0, Math.round((Date.now() / 1000 - p.aberta_em) / 86400))}</td>
+      <td><button class="botao pequeno" data-trd-fechar="${p.id}">Fechar</button></td></tr>`).join("");
+    const pend = c.pendentes.map((o) => `<li><span><strong>${esc(o.ticker)}</strong> compra de ${trdNum(o.qtd, o.classe === "cripto" ? 4 : 0)} a até ${trdPreco(o.limite)} <span class="sub">stop ${trdPreco(o.stop)} · alvo ${trdPreco(o.alvo)} · vence ${new Date(o.vence_em * 1000).toLocaleDateString("pt-BR")}</span></span></li>`).join("");
+    const fechadas = d.fechadas.map((p) => `<tr><td><strong>${esc(p.ticker)}</strong></td><td>${new Date(p.aberta_em * 1000).toLocaleDateString("pt-BR")}</td>
+      <td>${new Date(p.fechada_em * 1000).toLocaleDateString("pt-BR")}</td><td>${trdPreco(p.preco)} → ${trdPreco(p.preco_saida)}</td>
+      <td class="${trdCor(p.resultado)}">${moeda(p.resultado)}</td><td class="sub">${esc(p.motivo_saida || "")}</td></tr>`).join("");
+    const ultimaRodada = d.ideias.length ? d.ideias[0].rodada : "";
+    const ideiasHoje = d.ideias.filter((i) => i.rodada === ultimaRodada);
+    const equipe = d.equipe.map((m) => `<li><i class="trd-bola" style="background:${esc(m.cor)}"></i><span><strong>${esc(m.titulo)}</strong> <span class="sub">${esc(m.atividade || (m.estado === "livre" ? "livre" : ""))}</span></span></li>`).join("");
+    corpo.innerHTML = `${fase}${erro}${chave}
+      <div class="trd-kpis">
+        <div class="trd-kpi"><span>Patrimônio simulado</span><b>${moeda(c.patrimonio)}</b><small>começou com ${moeda(c.inicial)}</small></div>
+        <div class="trd-kpi"><span>Resultado</span><b class="${trdCor(c.resultado_pct)}">${trdSinal(c.resultado_pct)}</b><small>BOVA11 ${trdSinal(cmp.bova11)} · CDI ${trdSinal(cmp.cdi)} no mesmo período</small></div>
+        <div class="trd-kpi"><span>No mês</span><b class="${trdCor(c.resultado_mes_pct)}">${trdSinal(c.resultado_mes_pct)}</b><small>trava novas entradas em −${trdNum(d.regras.perda_max_mes, 0)}%</small></div>
+        <div class="trd-kpi"><span>Caixa</span><b>${moeda(c.caixa)}</b><small>${pos.length} posição(ões) · ${c.pendentes.length} ordem(ns)</small></div>
+        <div class="trd-kpi"><span>Operações fechadas</span><b>${s.operacoes}</b><small>${s.taxa_acerto == null ? "sem histórico ainda" : `${trdNum(s.taxa_acerto, 0)}% de acerto · fator de lucro ${s.fator_lucro ?? "—"}`}</small></div>
+      </div>
+      <section class="bloco"><h2>Patrimônio</h2>${trdCurva(d.curva, c.inicial)}</section>
+      <section class="bloco"><h2>Posições abertas</h2>${pos.length ? `<div class="tabela-caixa" style="border:0"><table><thead><tr><th>Ativo</th><th>Qtd</th><th>Preço médio</th><th>Último</th><th>Resultado</th><th>Stop</th><th>Alvo</th><th>Dias</th><th></th></tr></thead><tbody>${linhasPos}</tbody></table></div>` : '<p class="vazio">Nenhuma posição aberta.</p>'}
+        ${pend ? `<h3>Ordens esperando o preço</h3><ul class="lista">${pend}</ul>` : ""}</section>
+      <section class="bloco"><h2>Ideias da última rodada ${ultimaRodada ? `<span class="sub">${esc(ultimaRodada)}</span>` : ""}</h2>
+        ${ideiasHoje.length ? `<div class="trd-ideias">${ideiasHoje.map(trdIdeia).join("")}</div>` : '<p class="vazio">Nenhuma ideia ainda. A primeira rodada acontece no próximo dia útil depois do horário, ou clique em Rodar agora.</p>'}</section>
+      ${d.relatorio ? `<section class="bloco trd-relatorio"><h2>Relatório da mesa</h2>${mdSimples(d.relatorio.replace(/^# .*\n/, ""))}</section>` : ""}
+      <div class="trd-duas">
+        <section class="bloco"><h2>Equipe</h2><ul class="lista trd-equipe">${equipe}</ul>
+          <p class="sub">Analistas: Claude, uma vez por dia útil, depois do fechamento. Operador e gestor de risco: regras em código; o risco decide o tamanho e pode vetar.</p></section>
+        <section class="bloco"><h2>Dados de mercado</h2><ul class="lista">
+          <li><span>Consultas à brapi este mês</span><b>${d.brapi.usadas} de ${d.brapi.teto}</b></li>
+          <li><span>Selic · CDI</span><b>${trdNum(d.juros.selic)}% · ${trdNum(d.juros.cdi_ano)}% a.a.</b></li>
+          <li><span>Atraso das cotações da B3</span><b>~30 min (plano gratuito)</b></li></ul>
+          <p class="sub">Cripto vem da API pública da Binance; juros, do Banco Central.</p></section>
+      </div>
+      <section class="bloco"><h2>Operações fechadas</h2>${fechadas ? `<div class="tabela-caixa" style="border:0"><table><thead><tr><th>Ativo</th><th>Entrou</th><th>Saiu</th><th>Preço</th><th>Resultado</th><th>Motivo</th></tr></thead><tbody>${fechadas}</tbody></table></div>` : '<p class="vazio">Nenhuma ainda.</p>'}</section>
+      <p class="sub trd-aviso">Tudo aqui é simulado: nenhuma ordem vai para corretora. As análises não são recomendação de investimento; a decisão de investir de verdade é sua.</p>`;
+    $("#trd-salvar-token", corpo)?.addEventListener("click", async () => {
+      try { await api("POST", "trade/token", { token: $("[name=token]", corpo).value }); avisar("Token salvo"); desenhar(); } catch (e) { avisar(e.message); }
+    });
+    $$("[data-trd-fechar]", corpo).forEach((b) => b.addEventListener("click", async () => {
+      const p = pos.find((x) => String(x.id) === b.dataset.trdFechar);
+      if (!(await confirmarAcao(`Fechar ${p.ticker} na carteira simulada pelo preço atual?`, "Fechar posição"))) return;
+      try { await api("POST", `trade/posicoes/${p.id}/fechar`, {}); avisar(`${p.ticker} fechada (simulado)`); } catch (e) { avisar(e.message); }
+      desenhar();
+    }));
+    clearTimeout(timer);
+    timer = setTimeout(desenhar, est.fase ? 4000 : 30000);
+  };
+  $("#trd-rodar").addEventListener("click", async () => {
+    try { await api("POST", "trade/rodar", {}); avisar("Rodada começou: acompanhe aqui ou na sala de Trade do prédio"); setTimeout(desenhar, 600); } catch (e) { avisar(e.message); }
+  });
+  $("#trd-config").addEventListener("click", () => d && dialogo({
+    titulo: "Sala de Trade",
+    corpo: `<div class="campos">
+      ${campo({ nome: "ativa", rotulo: "Rodada automática nos dias úteis", tipo: "checkbox", valor: d.config.ativa })}
+      ${campo({ nome: "horario", rotulo: "Horário (depois do fechamento)", tipo: "time", valor: d.config.horario })}
+      ${campo({ nome: "whatsapp", rotulo: "Resumo da rodada no meu WhatsApp", tipo: "checkbox", valor: d.config.whatsapp })}
+      ${campo({ nome: "lista", rotulo: "Ativos acompanhados (B3 como PETR4, HGLG11, IVVB11, AAPL34; cripto como BTCBRL)", tipo: "textarea", valor: d.config.lista.join(", "), largo: true })}
+      ${campo({ nome: "risco_por_operacao", rotulo: "Risco por operação (% do patrimônio)", tipo: "number", valor: d.regras.risco_por_operacao })}
+      ${campo({ nome: "max_por_posicao", rotulo: "Máximo por ativo (%)", tipo: "number", valor: d.regras.max_por_posicao })}
+      ${campo({ nome: "max_posicoes", rotulo: "Máximo de posições", tipo: "number", valor: d.regras.max_posicoes })}
+      ${campo({ nome: "perda_max_mes", rotulo: "Perda máxima no mês (%)", tipo: "number", valor: d.regras.perda_max_mes })}
+      ${campo({ nome: "rr_minimo", rotulo: "Retorno/risco mínimo", tipo: "number", valor: d.regras.rr_minimo })}
+      ${campo({ nome: "stop_max", rotulo: "Stop máximo (% abaixo da entrada)", tipo: "number", valor: d.regras.stop_max })}
+      ${campo({ nome: "cripto_max", rotulo: "Máximo em cripto (%)", tipo: "number", valor: d.regras.max_por_classe.cripto })}
+      ${campo({ nome: "token", rotulo: `Token da brapi ${d.brapi.token ? "(salvo; vazio = manter)" : ""}`, tipo: "password" })}
+      </div>
+      <details class="trd-zerar"><summary>Recomeçar a carteira simulada</summary><div class="campos">
+        ${campo({ nome: "inicial", rotulo: "Capital inicial fictício (R$)", tipo: "number", valor: d.config.capital_inicial })}
+        ${campo({ nome: "confirmar", rotulo: "Digite ZERAR para apagar posições, ordens e histórico" })}</div></details>`,
+    acoes: [{ texto: "Cancelar", acao: () => {} }, { texto: "Salvar", classe: "primario", enviar: true, acao: async (v) => {
+      await api("POST", "trade/config", { ativa: !!v.ativa, horario: v.horario, whatsapp: !!v.whatsapp, lista: v.lista,
+        regras: { risco_por_operacao: +v.risco_por_operacao, max_por_posicao: +v.max_por_posicao, max_posicoes: +v.max_posicoes,
+          perda_max_mes: +v.perda_max_mes, rr_minimo: +v.rr_minimo, stop_max: +v.stop_max, max_por_classe: { cripto: +v.cripto_max } } });
+      if (v.token) await api("POST", "trade/token", { token: v.token });
+      if (v.confirmar) await api("POST", "trade/zerar", { inicial: +v.inicial, confirmar: v.confirmar.trim() });
+      avisar("Salvo"); desenhar();
+    } }],
+  }));
+  desenhar();
+};
 
 ROTAS.uso = async () => {
   const dias = +(lembrar("uso.dias", 7)) || 7;

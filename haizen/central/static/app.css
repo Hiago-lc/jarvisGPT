@@ -993,3 +993,35 @@ html.exportando .ind-resultado { display: none; }
 .saude-item.erro { color: var(--tijolo); }
 .kit-img { display: block; width: 100%; border-radius: 10px; border: 1px solid var(--linha); }
 .opcoes-botoes { display: flex; gap: 8px; margin-top: 10px; } .opcoes-agente { margin-bottom: 10px; }
+
+/* Sala de Trade */
+.trd-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 18px; }
+.trd-kpi { background: var(--superficie); border: 1px solid var(--linha); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.trd-kpi span { font-size: 13px; color: var(--cinza); }
+.trd-kpi b { font-size: 22px; font-variant-numeric: tabular-nums; }
+.trd-kpi small { font-size: 12px; color: var(--cinza); }
+.trd-pos { color: #2E7D4F; }
+.trd-neg { color: #B3392D; }
+.trd-curva { width: 100%; height: auto; display: block; }
+section.bloco + section.bloco, .trd-duas, .trd-duas + section.bloco { margin-top: 16px; }
+.trd-duas { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+.trd-ideias { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+.trd-ideia { border: 1px solid var(--linha); border-left: 4px solid #2E7D4F; border-radius: 10px; padding: 12px 14px; font-size: 14px; }
+.trd-ideia.vetada { border-left-color: #B3392D; background: #FBF6F5; }
+.trd-ideia header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-bottom: 4px; }
+.trd-ideia header strong { font-size: 16px; }
+.trd-veredito { margin-left: auto; font-size: 12px; font-weight: 700; }
+.trd-ideia.ok .trd-veredito { color: #2E7D4F; }
+.trd-ideia.vetada .trd-veredito { color: #B3392D; }
+.trd-ideia p { margin: 4px 0; }
+.trd-niveis { font-variant-numeric: tabular-nums; color: var(--cinza); }
+.trd-analistas { margin: 6px 0; padding-left: 18px; color: var(--cinza); }
+.trd-veto { color: #7A2A21; font-size: 13px; }
+.trd-equipe li { justify-content: flex-start; gap: 10px; }
+.trd-bola { width: 10px; height: 10px; border-radius: 50%; flex: 0 0 auto; }
+.trd-chave { margin-bottom: 16px; }
+.trd-linha { display: flex; gap: 10px; align-items: end; flex-wrap: wrap; }
+.trd-relatorio h2 + * { margin-top: 0; }
+.trd-aviso { margin-top: 18px; }
+.trd-zerar { margin-top: 14px; }
+.trd-zerar summary { cursor: pointer; font-weight: 700; color: #B3392D; }
