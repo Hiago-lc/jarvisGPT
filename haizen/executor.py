@@ -989,6 +989,10 @@ def instrucoes_da_pasta(pasta: Path, marca: Path | None, projeto: Path | None, a
         proprio = [marca / n for n in ("CLAUDE.md", "JARVIS.md") if (marca / n).is_file()]
         if proprio:
             linhas += [f"- Instruções do próprio cliente: leia `{proprio[0].as_posix()}` antes de começar."]
+        if (pasta / "fontes" / "kit-da-marca.md").is_file():
+            linhas += ["- KIT DA MARCA: abra `fontes/kit-da-marca.jpg` e leia `fontes/kit-da-marca.md` ANTES de criar. "
+                       "Use exatamente esses logos (o arquivo, nunca redesenhado), essas cores e essas fontes; "
+                       "o que não estiver no kit, tire do manual ou das peças aprovadas."]
         hist = pasta / "fontes" / "referencias" / "historico-do-cliente.jpg"
         if hist.is_file():
             linhas += [f"- PADRÃO DO CLIENTE: `{hist.as_posix()}` é uma grade com as peças mais recentes que a HAIZEN "
@@ -1475,6 +1479,13 @@ def _executar(t: dict) -> Path:
                     prompt = prompt_de_revisao(t, anterior, [])
                 if t["agente"] in VISUAIS and not revisao:
                     historico_visual(marca, pasta)
+                if marca and t["agente"] in (*VISUAIS, "comercial", "dev"):
+                    try:                          # kit da marca (logos, cores, fontes, aprovados) em fontes/
+                        from haizen.producao import kit
+                        cli = store.cliente_por_id(t.get("cliente_id")) if t.get("cliente_id") else None
+                        kit.copiar_para(pasta, kit.montar(Path(marca), (cli or {}).get("nome", "")))
+                    except Exception as e:  # noqa: BLE001 - o kit ajuda, não pode travar o trabalho
+                        print(f"[HAIZEN] kit da marca: {e}")
                 (pasta / "CLAUDE.md").write_text(instrucoes_da_pasta(pasta, marca, projeto, t["agente"], revisao,
                                                                      t.get("cliente_id")),
                                                  encoding="utf-8")

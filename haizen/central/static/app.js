@@ -709,6 +709,9 @@ async function fichaCliente(id, recarregar) {
       <div><strong>${abertas.length}</strong><span>${abertas.length === 1 ? "tarefa aberta" : "tarefas abertas"}</span></div>
     </div>
     ${c.notas ? `<section class="bloco"><h2>Notas</h2><p style="white-space:pre-wrap;margin:0">${esc(c.notas)}</p></section>` : ""}
+    ${f.marcas.length ? `<section class="bloco"><div class="bloco-topo"><h2>Kit da marca</h2><button class="botao" id="cli-kit">Atualizar kit</button></div>
+      <p class="sub" style="margin-top:0">Logos, cores, fontes e peças aprovadas, lidos da pasta do cliente. Todos os agentes usam.</p>
+      <a href="/api/clientes/${c.id}/kit.jpg?v=${Date.now() >> 16}" target="_blank" rel="noopener"><img class="kit-img" src="/api/clientes/${c.id}/kit.jpg?v=${Date.now() >> 16}" alt="Kit da marca de ${esc(c.nome)}" loading="lazy" onerror="this.closest('a').replaceWith(Object.assign(document.createElement('p'),{className:'sub',textContent:'Não consegui montar o kit (a pasta do cliente respondeu?).'}))"></a></section>` : ""}
     <section class="bloco"><div class="bloco-topo"><h2>Memória do cliente</h2><button class="botao" id="cli-mem-nova">Nova regra</button></div>
       <p class="sub" style="margin-top:0">O que os agentes aprenderam com as suas revisões. Eles seguem antes de criar e o revisor confere.</p>
       ${htmlMemoria(mem.itens)}</section>
@@ -720,6 +723,10 @@ async function fichaCliente(id, recarregar) {
     ${f.trabalhos.length ? `<section class="bloco"><h2>Entregas dos agentes</h2><ul class="lista">${f.trabalhos.map((t) => `<li><a href="#/agentes/${t.id}">Trabalho ${t.id}, ${esc(t.agente)}</a><span class="meta status-${t.status}">${esc(STATUS_TRAB[t.status] || t.status)}</span></li>`).join("")}</ul></section>` : ""}`;
   $("#cli-editar").addEventListener("click", () => editarCliente(c, recarregar));
   const deNovo = () => fichaCliente(id, recarregar);
+  $("#cli-kit")?.addEventListener("click", async () => {
+    avisar("Montando o kit…");
+    try { await api("POST", `clientes/${c.id}/kit`); avisar("Kit atualizado"); deNovo(); } catch (e) { avisar(e.message); }
+  });
   $("#cli-mem-nova").addEventListener("click", () => editarMemoria(c.id, null, deNovo));
   $$("#ficha [data-mem-editar]").forEach((b) => b.addEventListener("click", () =>
     editarMemoria(c.id, mem.itens.find((i) => i.id === +b.dataset.memEditar), deNovo)));

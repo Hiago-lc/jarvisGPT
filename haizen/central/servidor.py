@@ -533,6 +533,19 @@ class _Handler(BaseHTTPRequestHandler):
 
         if len(partes) == 3 and partes[0] == "clientes" and partes[2] == "ficha":
             return dados.ficha_cliente(int(partes[1]))
+        if len(partes) == 3 and partes[0] == "clientes" and partes[2] in ("kit", "kit.jpg"):
+            # Kit da marca: montado da pasta do cliente (só leitura da pasta)
+            from haizen.producao import kit
+            cid = int(partes[1])
+            cli = store.cliente_por_id(cid)
+            marca = store.pasta_da_marca(cid, "")
+            if cli is None or not marca or not Path(marca).is_dir():
+                raise ValueError("ligue a pasta do cliente para montar o kit da marca")
+            meta = kit.montar(Path(marca), cli["nome"], forcar=metodo == "POST")
+            if partes[2] == "kit.jpg":
+                return _Arquivo(Path(meta["jpg"]).read_bytes(), "image/jpeg")
+            return {k: meta[k] for k in ("logos", "cores", "fontes", "manual", "pecas", "feito_em")} | \
+                {"texto": Path(meta["md"]).read_text(encoding="utf-8")}
         if len(partes) == 3 and partes[0] == "clientes" and partes[2] in ("guia", "memoria"):
             # Memória do cliente (o antigo "guia da marca"): regras aprendidas com as revisões
             from haizen import memoria

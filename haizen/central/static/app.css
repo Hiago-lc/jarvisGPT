@@ -991,3 +991,4 @@ html.exportando .ind-resultado { display: none; }
 .saude-item { font-size: 13px; font-weight: 700; }
 .saude-item.ok { color: var(--limao-escuro, #4E6E12); }
 .saude-item.erro { color: var(--tijolo); }
+.kit-img { display: block; width: 100%; border-radius: 10px; border: 1px solid var(--linha); }
