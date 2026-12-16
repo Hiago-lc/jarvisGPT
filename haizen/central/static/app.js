@@ -703,6 +703,7 @@ async function fichaCliente(id, recarregar) {
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <button class="botao" id="cli-receita">Nova receita</button>
         <button class="botao" id="cli-tarefa">Nova tarefa</button>
+        <button class="botao" id="cli-relatorio">Relatório do mês</button>
         <button class="botao" id="cli-editar">Editar</button></div></div>
     <div class="ficha-numeros">
       <div><strong>${moeda(f.total_recebido)}</strong><span>recebido no total</span></div>
@@ -724,6 +725,21 @@ async function fichaCliente(id, recarregar) {
     ${f.trabalhos.length ? `<section class="bloco"><h2>Entregas dos agentes</h2><ul class="lista">${f.trabalhos.map((t) => `<li><a href="#/agentes/${t.id}">Trabalho ${t.id}, ${esc(t.agente)}</a><span class="meta status-${t.status}">${esc(STATUS_TRAB[t.status] || t.status)}</span></li>`).join("")}</ul></section>` : ""}`;
   $("#cli-editar").addEventListener("click", () => editarCliente(c, recarregar));
   const deNovo = () => fichaCliente(id, recarregar);
+  $("#cli-relatorio").addEventListener("click", () => {
+    const hoje = new Date(), ant = new Date(hoje.getFullYear(), hoje.getMonth() - 1, 1);
+    const mesAnt = `${ant.getFullYear()}-${String(ant.getMonth() + 1).padStart(2, "0")}`;
+    dialogo({
+      titulo: `Relatório do mês: ${c.nome}`,
+      corpo: `<div class="campos">${campo({ nome: "mes", rotulo: "Mês", tipo: "month", valor: mesAnt })}</div>
+        <p class="sub">Junta as entregas aprovadas no mês (com miniaturas), os projetos, o tráfego (se houver o relatório de tráfego do mês) e o próximo mês. Fica no Painel para você aprovar e enviar.</p>`,
+      acoes: [{ texto: "Cancelar", acao: () => {} }, { texto: "Gerar PDF", classe: "primario", acao: async (v) => {
+        avisar("Gerando o relatório…");
+        const r = await api("POST", `clientes/${c.id}/relatorio`, { mes: v.mes });
+        if (r.status === "erro") throw new Error(r.erro || "não consegui gerar");
+        avisar("Relatório pronto: abrindo o PDF"); window.open(`/api/rotina/relatorios/${r.id}/pdf`, "_blank", "noopener");
+      } }],
+    });
+  });
   $("#cli-kit")?.addEventListener("click", async () => {
     avisar("Montando o kit…");
     try { await api("POST", `clientes/${c.id}/kit`); avisar("Kit atualizado"); deNovo(); } catch (e) { avisar(e.message); }

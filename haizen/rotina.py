@@ -538,17 +538,21 @@ def gerar_relatorios_do_mes(hoje: dt.date | None = None) -> int:
     from haizen import executor, trafego
     hoje = hoje or dt.date.today()
     mes = _mes_anterior(hoje)
-    if not executor.claude_disponivel() or not trafego.config().get("conectado_em"):
-        return 0
     feitos = 0
-    with store.conexao() as con:
-        _garantir(con)
-        prontos = {r[0] for r in con.execute("SELECT conta_id FROM relatorios_mensais WHERE mes=? AND status<>'erro'",
-                                              (mes,))}
-    for c in trafego.contas_lista():
-        if c["ativo"] and c["id"] not in prontos:
-            gerar_relatorio(c["id"], mes)
-            feitos += 1
+    if executor.claude_disponivel() and trafego.config().get("conectado_em"):
+        with store.conexao() as con:
+            _garantir(con)
+            prontos = {r[0] for r in con.execute("SELECT conta_id FROM relatorios_mensais WHERE mes=? AND status<>'erro'",
+                                                  (mes,))}
+        for c in trafego.contas_lista():
+            if c["ativo"] and c["id"] not in prontos:
+                gerar_relatorio(c["id"], mes)
+                feitos += 1
+    try:                      # depois do tráfego (que entra nele): o relatório do mês de cada cliente
+        from haizen import relatorio_cliente
+        feitos += relatorio_cliente.gerar_do_mes(mes)
+    except Exception as e:  # noqa: BLE001
+        print(f"[Rotina] relatório por cliente: {e}")
     _marcar("ultimo_relatorio", hoje.strftime("%Y-%m"))
     return feitos
 
@@ -562,7 +566,7 @@ def aprovar_relatorio(rid: int) -> dict:
     destino = pdf
     marca = store.pasta_da_marca(r.get("cliente_id"), "") if r.get("cliente_id") else ""
     if marca and Path(marca).is_dir() and pdf.is_file():
-        d = Path(marca) / "Relatórios de tráfego"
+        d = Path(marca) / ("Relatórios mensais" if str(r.get("conta_id", "")).startswith("cliente:") else "Relatórios de tráfego")
         d.mkdir(exist_ok=True)
         destino = d / pdf.name
         shutil.copy2(pdf, destino)

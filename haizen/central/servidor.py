@@ -533,6 +533,12 @@ class _Handler(BaseHTTPRequestHandler):
 
         if len(partes) == 3 and partes[0] == "clientes" and partes[2] == "ficha":
             return dados.ficha_cliente(int(partes[1]))
+        if len(partes) == 3 and partes[0] == "clientes" and partes[2] == "relatorio" and metodo == "POST":
+            # Relatório do mês do cliente (PDF): entra no painel para você aprovar e enviar
+            from haizen import relatorio_cliente, rotina
+            import datetime as _dt
+            mes = str(self._corpo().get("mes") or rotina._mes_anterior(_dt.date.today()))
+            return relatorio_cliente.gerar(int(partes[1]), mes)
         if len(partes) == 3 and partes[0] == "clientes" and partes[2] in ("kit", "kit.jpg"):
             # Kit da marca: montado da pasta do cliente (só leitura da pasta)
             from haizen.producao import kit
