@@ -227,3 +227,31 @@ body.carregando::after {
 }
 @keyframes atlas-abrindo { from { opacity: .35; transform: scale(.94); } to { opacity: 1; transform: scale(1); } }
 @media (prefers-reduced-motion: reduce) { body.carregando::after { animation: none; } }
+
+/* Botão "Menu" da doca: só no celular */
+body.tema-pixel .trilho-mais { display: none; }
+@media (max-width: 760px) {
+  body.tema-pixel .trilho { padding-right: 0; -webkit-overflow-scrolling: touch; touch-action: pan-x; }
+  body.tema-pixel .trilho-mais {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; flex: 0 0 auto;
+    position: sticky; z-index: 2; right: 0; margin: -4px 0 -4px auto; align-self: stretch;
+    min-width: 66px; padding: 6px 4px 4px; border: 0; border-left: 1px solid #2A5562;
+    background: #16323B; color: var(--limao); font: 800 10px/1.1 var(--texto); border-radius: 0;
+    box-shadow: -10px 0 14px -6px rgba(0, 0, 0, .55);
+  }
+  /* aberto: a doca vira uma grade com todas as telas */
+  body.tema-pixel.menu-aberto .trilho {
+    flex-wrap: wrap; align-content: flex-start; justify-content: flex-start; overflow-x: hidden; overflow-y: auto;
+    max-height: min(72vh, 560px); padding: 12px 8px 74px; border-radius: 18px 18px 0 0; touch-action: pan-y;
+    box-shadow: 0 -20px 50px rgba(0, 0, 0, .55);
+  }
+  body.tema-pixel.menu-aberto .trilho nav, body.tema-pixel.menu-aberto .nav-grupo,
+  body.tema-pixel.menu-aberto .trilho-sistema { display: contents; }
+  body.tema-pixel.menu-aberto .marca { display: none; }
+  body.tema-pixel.menu-aberto .trilho nav a, body.tema-pixel.menu-aberto .trilho-botao, body.tema-pixel.menu-aberto .mic-pilula {
+    width: calc(25% - 2px); min-width: 0; padding: 10px 2px 8px; font-size: 11px;
+  }
+  body.tema-pixel.menu-aberto .trilho nav a > span:not(.selo):not(.nav-estado),
+  body.tema-pixel.menu-aberto .trilho-botao > span { max-width: 100%; }
+  body.tema-pixel.menu-aberto .trilho-mais { position: fixed; right: 0; bottom: 0; height: 64px; margin: 0; }
+}

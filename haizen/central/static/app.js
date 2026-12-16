@@ -165,6 +165,27 @@ const SEDE_ATIVA = TEMA_PIXEL && !EMBUTIDO && typeof EscritorioIso !== "undefine
 document.body.classList.toggle("tema-pixel", TEMA_PIXEL);
 document.body.classList.toggle("sede", SEDE_ATIVA);
 if (!SEDE_ATIVA) document.body.classList.remove("carregando");
+
+// Celular: a doca não cabe. O botão "Menu" fica sempre à vista e abre todas as telas em grade.
+if (TEMA_PIXEL) {
+  const trilho = document.querySelector(".trilho");
+  const mais = document.createElement("button");
+  mais.type = "button"; mais.className = "trilho-mais"; mais.setAttribute("aria-expanded", "false");
+  mais.innerHTML = '<svg class="nav-icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg><span>Menu</span>';
+  trilho.appendChild(mais);
+  const fecharMenu = () => { document.body.classList.remove("menu-aberto"); mais.setAttribute("aria-expanded", "false"); mais.lastChild.textContent = "Menu"; };
+  mais.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const abrir = !document.body.classList.contains("menu-aberto");
+    document.body.classList.toggle("menu-aberto", abrir);
+    mais.setAttribute("aria-expanded", String(abrir));
+    mais.lastChild.textContent = abrir ? "Fechar" : "Menu";
+    if (abrir) trilho.scrollTop = 0;
+  });
+  trilho.addEventListener("click", (e) => { if (e.target.closest("a, .trilho-botao")) fecharMenu(); });
+  document.addEventListener("click", (e) => { if (!e.target.closest(".trilho")) fecharMenu(); });
+  window.addEventListener("hashchange", fecharMenu);
+}
 setTimeout(() => document.body.classList.remove("carregando"), 4000);
 
 async function navegar() {
