@@ -294,16 +294,16 @@ def trabalho_refazer(id: int, ajuste: str, anexos: list[str] | None = None) -> d
 
 @mcp.tool()
 def guia_da_marca(cliente: str, marca: str = "") -> dict:
-    """O guia da marca do cliente: preferências e ajustes que o usuário já pediu (os
-    agentes seguem isso ao produzir)."""
+    """A memória do cliente: as regras e preferências aprendidas com as revisões do
+    usuário (os agentes seguem isso ao produzir e o revisor confere)."""
     return _api("GET", f"clientes/{_cliente_id(cliente)}/guia", marca=marca)
 
 
 @mcp.tool()
 def guia_anotar(cliente: str, nota: str, marca: str = "") -> dict:
-    """Guarda uma preferência duradoura do cliente para os agentes seguirem sempre
-    (ex.: "não usar fundo branco", "logo sempre no canto inferior", "tom informal").
-    Use quando o usuário contar algo assim sobre um cliente."""
+    """Guarda uma regra duradoura do cliente na memória dele, para os agentes seguirem sempre
+    (ex.: "Não usar fundo branco.", "Logo sempre no canto inferior direito.", "Tom informal.").
+    Escreva como regra geral e curta, no imperativo. Use quando o usuário contar algo assim."""
     return _api("POST", f"clientes/{_cliente_id(cliente)}/guia", {"nota": nota, "marca": marca})
 
 

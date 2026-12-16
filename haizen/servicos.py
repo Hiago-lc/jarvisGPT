@@ -275,18 +275,12 @@ def refazer(tid: int, ajuste: str, anexos: list | None = None) -> dict:
 
 
 def _aprender(t: dict, nota: str, como: str) -> None:
-    """Ajustes e observações da revisão vão para o guia da marca do cliente."""
-    if not (nota or "").strip():
-        return
+    """Ajustes e observações da revisão viram regras na memória do cliente (em segundo plano)."""
     try:
-        from pathlib import Path
-        from haizen.producao import guia
-        proj = store.projeto(t["projeto_id"]) if t.get("projeto_id") else None
-        marca = (proj or {}).get("marca_pasta") or store.pasta_da_marca(t.get("cliente_id"), t.get("pedido", ""))
-        if marca and Path(marca).is_dir():
-            guia.anotar(Path(marca), nota, f"{como} em {t.get('titulo') or t['agente']}")
+        from haizen import memoria
+        memoria.aprender_depois(t, nota, como)
     except Exception as e:  # noqa: BLE001 - aprender é extra; a revisão segue
-        print(f"[HAIZEN] não anotei no guia da marca: {e}")
+        print(f"[HAIZEN] não anotei na memória do cliente: {e}")
 
 
 def responder(tid: int, resposta: str) -> dict:

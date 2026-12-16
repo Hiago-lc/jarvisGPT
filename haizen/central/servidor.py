@@ -528,16 +528,25 @@ class _Handler(BaseHTTPRequestHandler):
 
         if len(partes) == 3 and partes[0] == "clientes" and partes[2] == "ficha":
             return dados.ficha_cliente(int(partes[1]))
-        if len(partes) == 3 and partes[0] == "clientes" and partes[2] == "guia":
-            from haizen.producao import guia
-            c = self._corpo() if metodo == "POST" else q
-            marca = store.pasta_da_marca(int(partes[1]), str(c.get("nota") or ""), str(c.get("marca") or ""))
-            if not marca or not Path(marca).is_dir():
-                raise ValueError("este cliente não tem pasta cadastrada nas marcas")
+        if len(partes) == 3 and partes[0] == "clientes" and partes[2] in ("guia", "memoria"):
+            # Memória do cliente (o antigo "guia da marca"): regras aprendidas com as revisões
+            from haizen import memoria
+            cid = int(partes[1])
+            if store.cliente_por_id(cid) is None:
+                raise KeyError(f"não existe o cliente {cid}")
             if metodo == "POST":
-                arq = guia.anotar(Path(marca), str(c.get("nota") or ""), "contado ao Atlas")
-                return {"ok": True, "arquivo": str(arq)}
-            return {"arquivo": str(guia.arquivo_guia(Path(marca))), "guia": guia.ler_guia(Path(marca))}
+                c = self._corpo()
+                item = memoria.adicionar(cid, str(c.get("nota") or c.get("texto") or ""),
+                                         str(c.get("tipo") or "regra"), str(c.get("origem") or "contado ao Atlas"))
+                return {"ok": True, "item": item, "guia": memoria.para_prompt(cid)}
+            return {"itens": memoria.listar(cid), "guia": memoria.para_prompt(cid)}
+        if len(partes) == 2 and partes[0] == "memoria" and metodo in ("POST", "DELETE"):
+            from haizen import memoria
+            if metodo == "DELETE":
+                memoria.apagar(int(partes[1]))
+                return {"ok": True}
+            c = self._corpo()
+            return memoria.editar(int(partes[1]), c.get("texto"), c.get("tipo"))
         if len(partes) == 3 and partes[0] == "tarefas" and partes[2] == "acessos":
             return {"acessos": dados.acessos_da_tarefa(int(partes[1]))}
         if len(partes) == 3 and partes[0] == "marcas" and partes[2] == "abrir" and metodo == "POST":
@@ -634,6 +643,14 @@ class _Handler(BaseHTTPRequestHandler):
                 return _trabalho(t)
             if len(partes) == 2 and partes[1] == "cancelar" and metodo == "POST":
                 return _trabalho(servicos.cancelar(tid))
+            if len(partes) == 2 and partes[1] == "urgente" and metodo == "POST":
+                # Passa na frente da fila e roda mesmo com o modo econômico segurando
+                t = store.trabalho(tid)
+                if t is None:
+                    raise KeyError(f"não existe o trabalho {tid}")
+                t = store.atualizar(tid, urgente=1 if self._corpo().get("urgente", True) else 0)
+                worker.iniciar()
+                return _trabalho(t)
             if len(partes) == 2 and partes[1] == "tentar" and metodo == "POST":
                 t = servicos.tentar_de_novo(tid)
                 worker.iniciar()

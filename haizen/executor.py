@@ -956,7 +956,7 @@ def prompt_de_revisao(t: dict, anterior: dict, grandes: list[Path]) -> str:
 
 
 def instrucoes_da_pasta(pasta: Path, marca: Path | None, projeto: Path | None, agente: str = "",
-                        revisao: bool = False) -> str:
+                        revisao: bool = False, cliente_id: int | None = None) -> str:
     """O CLAUDE.md que o agente lê ao começar: onde está o material, onde gravar,
     as ferramentas e o padrão de qualidade da HAIZEN."""
     linhas = [
@@ -996,6 +996,13 @@ def instrucoes_da_pasta(pasta: Path, marca: Path | None, projeto: Path | None, a
                        "mínima: a sua peça tem que parecer da mesma marca (cores, tipografia, tom, tratamento de foto, "
                        "como o produto aparece) e ser MELHOR que essas em acabamento. Abra em tamanho real 2 ou 3 "
                        "das melhores para ver o detalhe."]
+    # Memória do cliente: as regras aprendidas com as revisões (no banco; o guia antigo em arquivo é
+    # importado para ela). Sem cliente identificado, vale o guia em arquivo, se existir.
+    from haizen import memoria
+    texto_memoria = memoria.para_prompt(cliente_id) if cliente_id else ""
+    if texto_memoria:
+        linhas += ["", texto_memoria]
+    elif marca:
         texto_guia = guia.ler_guia(marca).strip()
         if texto_guia:
             linhas += ["", "## Guia da marca (o que o dono da HAIZEN já aprovou ou pediu para mudar: siga à risca)",
@@ -1288,6 +1295,8 @@ def checar_qualidade(t: dict, pasta: Path, r: dict, modelo_agente: str = "", ant
     direcao_txt = direcao.read_text(encoding="utf-8", errors="replace")[:1500] if direcao.is_file() else ""
     medidas = medidas_de_composicao(pasta, arquivos)
     refs_video = referencias_em_video(pasta)
+    from haizen import memoria
+    regras = memoria.regras_para_checagem(t.get("cliente_id"))
     prompt = (
         "Você é o diretor de criação de uma agência premiada revisando peças ANTES de irem ao dono da HAIZEN. Abra cada "
         "arquivo abaixo com Read e seja exigente como num portfólio: impacto em 1 segundo, hierarquia, tipografia "
@@ -1303,6 +1312,9 @@ def checar_qualidade(t: dict, pasta: Path, r: dict, modelo_agente: str = "", ant
         + (("\nMEDIDAS objetivas da composição (feitas no HTML; cada item é reprovação até ser corrigido):\n"
             + "\n".join(f"- {k}: {v}" for k, v in medidas.items()) + "\n") if medidas else "")
         + _CHECKLIST_QA
+        + (("\nREGRAS DESTE CLIENTE (aprendidas com revisões anteriores; acrescente \"regras_do_cliente\": true|false ao "
+            "checklist — false se QUALQUER uma for descumprida, e diga qual em problemas):\n"
+            + "\n".join(f"- {x}" for x in regras) + "\n") if regras else "")
         + ((_CHECKLIST_VIDEO + (f"\nDECUPAGEM das referências em vídeo (cena a cena): "
                                 + ", ".join(x.as_posix() for x in refs_video) + "\n" if refs_video else ""))
            if any(a.stem.endswith(("-cenas", "-contato")) for a in arquivos) else "")
@@ -1463,7 +1475,8 @@ def _executar(t: dict) -> Path:
                     prompt = prompt_de_revisao(t, anterior, [])
                 if t["agente"] in VISUAIS and not revisao:
                     historico_visual(marca, pasta)
-                (pasta / "CLAUDE.md").write_text(instrucoes_da_pasta(pasta, marca, projeto, t["agente"], revisao),
+                (pasta / "CLAUDE.md").write_text(instrucoes_da_pasta(pasta, marca, projeto, t["agente"], revisao,
+                                                                     t.get("cliente_id")),
                                                  encoding="utf-8")
                 store.atualizar(t["id"], pasta=str(pasta))
                 leitura = [p for p in (marca, projeto, pasta_haizen(), pasta_aprovados(),

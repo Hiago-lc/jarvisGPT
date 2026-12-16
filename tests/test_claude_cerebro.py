@@ -145,16 +145,22 @@ class GuiaDaMarcaTests(Base):
         self.assertIn("reels-pacote-viagem.md", txt)
         self.assertTrue(any(r["nome"] == "Reels de pacote de viagem" for r in guia.receitas()))
 
-    def test_ajuste_na_revisao_vira_licao_no_guia(self):
-        from haizen import servicos, store
+    def test_ajuste_na_revisao_vira_licao_na_memoria(self):
+        # O ajuste vai para a memória do cliente (no banco); sem o Claude, entra como nota.
+        import time
+        from unittest import mock
+        from haizen import memoria, servicos, store
         from haizen.central import dados
         c = dados.criar("clientes", {"nome": "Viagens Sol"})
-        dados.criar("marcas", {"nome": "Viagens Sol", "cliente_id": c["id"], "pasta": str(self.marca)})
         t = store.criar_trabalho("video", "reels da Viagens Sol", "claude", c["id"])
         store.atualizar(t["id"], status="aguardando_aprovacao")
-        servicos.refazer(t["id"], "Texto maior no gancho, a fonte ficou pequena.")
-        from haizen.producao import guia
-        self.assertIn("Texto maior no gancho", guia.ler_guia(self.marca))
+        with mock.patch.object(memoria, "_perguntar_claude", side_effect=RuntimeError("sem Claude")):
+            servicos.refazer(t["id"], "Texto maior no gancho, a fonte ficou pequena.")
+            for _ in range(50):
+                if memoria.listar(c["id"]):
+                    break
+                time.sleep(0.05)
+        self.assertIn("Texto maior no gancho", memoria.listar(c["id"])[0]["texto"])
 
 
 if __name__ == "__main__":

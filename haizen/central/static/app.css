@@ -970,3 +970,20 @@ html.exportando .ind-resultado { display: none; }
   .assin-linha { grid-template-columns: 1fr 44px; gap: 6px 10px; }
   .assin-rot { grid-column: 1 / -1; }
 }
+
+/* ── Memória do cliente ── */
+.memoria { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.memoria li { display: grid; grid-template-columns: 64px 1fr auto; gap: 10px; align-items: start; padding: 8px 10px; border-radius: 10px; background: var(--papel); }
+.mem-tipo { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; padding: 3px 6px; border-radius: 6px; text-align: center; background: #DCE8C4; color: #3F5A0E; }
+.mem-tipo.estilo { background: #D9E8EE; color: #1E5A6B; }
+.mem-tipo.nota { background: #E9E5D8; color: var(--cinza); }
+.mem-texto small { display: block; color: var(--cinza); font-size: 12px; margin-top: 2px; }
+.mem-vezes { background: var(--tijolo); color: #fff; border-radius: 99px; padding: 0 6px; font-size: 11px; margin-left: 4px; }
+.mem-acoes { display: flex; gap: 4px; }
+
+/* ── Modo econômico da fila ── */
+.eco-aviso { font-size: 13px; font-weight: 700; color: #7A5A10; background: #FBEFD0; border: 1px solid #E8CF8E; border-radius: 99px; padding: 5px 12px; }
+.eco-faixa { margin-bottom: 14px; background: #FBEFD0; border-color: #E8CF8E; color: #5C430B; }
+.urg { font-size: 11px; color: #fff; background: var(--tijolo); border-radius: 99px; padding: 1px 7px; margin-left: 4px; }
+.eco-opcao { display: flex; gap: 10px; align-items: flex-start; margin: -8px 0 22px; padding: 12px 16px; border-radius: 12px; background: var(--superficie); border: 1px solid var(--linha); cursor: pointer; }
+.eco-opcao input { margin-top: 4px; }

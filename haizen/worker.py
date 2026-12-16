@@ -37,14 +37,18 @@ def _rodar() -> None:
                 with _lock:
                     _thread = None
                 return
-            t = store.pegar_proximo()
+            eco = _economia()
+            filtro = (tuple(eco["segurar"]), eco["so_urgentes"])
+            t = store.pegar_proximo(*filtro)
             if t is None:
                 # Última olhada com a trava: um trabalho criado agora mesmo ou
                 # é pego aqui, ou encontra _thread vazio e inicia outro worker.
                 with _lock:
-                    t = store.pegar_proximo()
+                    t = store.pegar_proximo(*filtro)
                     if t is None:
                         _thread = None
+                        if eco["modo"] != "normal" and store.pegar_contagem_fila():
+                            _reolhar(eco)          # há trabalho segurado: olha de novo mais tarde
                         return
             try:
                 desvio = (contextlib.redirect_stdout(sys.stderr) if SAIDA_PARA_STDERR
@@ -152,6 +156,7 @@ def retomar() -> dict:
 
 def estado() -> dict:
     return {"pausada": pausado_manual(), "rodando": executor.em_execucao(), "limite_ate": pausado_ate(),
+            "economia": _economia_agora(),
             "na_fila": len(store.listar_trabalhos("na_fila", 500))}
 _retomada: dict = {"timer": None, "em": 0.0}
 
@@ -189,6 +194,47 @@ def agendar_retomada(quando: float) -> None:
 def pausado_ate() -> float:
     import time as _t
     return _retomada["em"] if _retomada["em"] > _t.time() else 0.0
+
+
+_reolhada: dict = {"timer": None}
+_ultima_eco: dict = {"modo": "normal"}
+
+
+def _economia() -> dict:
+    """A decisão do modo econômico (nunca derruba a fila: na dúvida, normal)."""
+    try:
+        from haizen import economia
+        d = economia.decisao()
+    except Exception as e:  # noqa: BLE001
+        print(f"[HAIZEN] modo econômico: {e}")
+        d = {"modo": "normal", "segurar": [], "so_urgentes": False, "motivo": "", "ate": 0}
+    if d["modo"] != _ultima_eco.get("modo") and d["modo"] != "normal":
+        _avisar(f"Modo econômico: {d['motivo']}")
+    _ultima_eco.clear(); _ultima_eco.update(d)
+    return d
+
+
+def _economia_agora() -> dict:
+    try:
+        from haizen import economia
+        d = economia.decisao()
+    except Exception:  # noqa: BLE001
+        d = dict(_ultima_eco)
+    return {k: d.get(k) for k in ("modo", "motivo", "segurar", "ate")}
+
+
+def _reolhar(eco: dict) -> None:
+    """Com trabalhos segurados, a fila volta a olhar o limite a cada 10 min (ou quando a janela reiniciar)."""
+    import time as _t
+    espera = 600.0
+    if eco.get("ate"):
+        espera = min(espera, max(60.0, eco["ate"] - _t.time() + 30))
+    if _reolhada["timer"] is not None:
+        _reolhada["timer"].cancel()
+    tm = threading.Timer(espera, iniciar)
+    tm.daemon = True
+    tm.start()
+    _reolhada["timer"] = tm
 
 
 def iniciar(avisar: Callable[[str], None] | None = None) -> bool:

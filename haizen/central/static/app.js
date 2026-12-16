@@ -659,8 +659,34 @@ ROTAS.clientes = async (param) => {
   if (selecionado) await fichaCliente(selecionado, () => ROTAS.clientes(selecionado));
 };
 
+const TIPO_MEMORIA = { regra: "Regra", estilo: "Estilo", nota: "Nota" };
+function htmlMemoria(itens) {
+  if (!itens.length) return '<p class="sub" style="margin:0">Nada ainda. Cada ajuste que você pedir nas entregas deste cliente vira uma regra aqui, e os agentes passam a seguir.</p>';
+  return `<ul class="memoria">${itens.map((i) => `<li data-mem="${i.id}">
+      <span class="mem-tipo ${esc(i.tipo)}">${esc(TIPO_MEMORIA[i.tipo] || i.tipo)}</span>
+      <span class="mem-texto">${esc(i.texto)}${i.vezes >= 2 ? ` <b class="mem-vezes" title="Pedido ${i.vezes} vezes">${i.vezes}×</b>` : ""}
+        ${i.origem ? `<small>${esc(i.origem)}</small>` : ""}</span>
+      <span class="mem-acoes"><button type="button" class="botao-icone" data-mem-editar="${i.id}" aria-label="Editar">✎</button>
+        <button type="button" class="botao-icone" data-mem-apagar="${i.id}" aria-label="Apagar">✕</button></span></li>`).join("")}</ul>`;
+}
+function editarMemoria(cid, item, depois) {
+  dialogo({
+    titulo: item ? "Editar regra" : "Nova regra para este cliente",
+    corpo: `<div class="campos">
+      ${campo({ nome: "texto", rotulo: "Regra", tipo: "textarea", valor: item?.texto || "", largo: true, obrig: true })}
+      ${campo({ nome: "tipo", rotulo: "Tipo", tipo: "select", opcoes: [["regra", "Regra (sempre/nunca)"], ["estilo", "Estilo e preferência"], ["nota", "Nota"]], valor: item?.tipo || "regra" })}
+    </div><p class="sub">Escreva como regra geral, curta: "Nunca cortar o produto no recorte." Os agentes leem antes de criar e o revisor confere.</p>`,
+    acoes: [{ texto: "Cancelar", acao: () => {} }, { texto: "Salvar", classe: "primario", acao: async (d) => {
+      if (item) await api("POST", `memoria/${item.id}`, d);
+      else await api("POST", `clientes/${cid}/memoria`, { ...d, origem: "escrito por você" });
+      avisar("Memória salva"); depois();
+    } }],
+  });
+}
+
 async function fichaCliente(id, recarregar) {
   const f = await api("GET", `clientes/${id}/ficha`);
+  const mem = await api("GET", `clientes/${id}/memoria`).catch(() => ({ itens: [] }));
   const c = f.cliente;
   const abertas = f.tarefas.filter((t) => t.status !== "Concluída");
   const recentes = f.receitas.slice(0, 8).map((r) => `<tr><td>${dataBr(r.data_recebimento || r.vencimento)}</td><td>${esc(r.descricao)}</td>
@@ -679,6 +705,9 @@ async function fichaCliente(id, recarregar) {
       <div><strong>${abertas.length}</strong><span>${abertas.length === 1 ? "tarefa aberta" : "tarefas abertas"}</span></div>
     </div>
     ${c.notas ? `<section class="bloco"><h2>Notas</h2><p style="white-space:pre-wrap;margin:0">${esc(c.notas)}</p></section>` : ""}
+    <section class="bloco"><div class="bloco-topo"><h2>Memória do cliente</h2><button class="botao" id="cli-mem-nova">Nova regra</button></div>
+      <p class="sub" style="margin-top:0">O que os agentes aprenderam com as suas revisões. Eles seguem antes de criar e o revisor confere.</p>
+      ${htmlMemoria(mem.itens)}</section>
     <section class="bloco"><div class="bloco-topo"><h2>Marcas e pastas no Drive</h2><button class="botao" id="cli-pasta">Ligar pasta</button></div>${f.marcas.length ? `<div class="pastas">${f.marcas.map((m) => `<button class="pasta" data-marca="${m.id}" title="${esc(m.pasta)}">${esc(m.nome)}</button>`).join("")}</div>` : '<p class="sub" style="margin:0">Nenhuma pasta ligada. As pastas sem cliente aparecem na coluna ao lado.</p>'}</section>
     <section class="bloco"><div class="bloco-topo"><h2>Tarefas abertas</h2><a href="#/tarefas">Ver todas</a></div>
       ${abertas.length ? `<ul class="lista">${abertas.map((t) => `<li><span>${esc(t.titulo)}</span><span class="meta">${esc(t.status)}${t.data_entrega ? `, ${dataBr(t.data_entrega)}` : ""}</span></li>`).join("")}</ul>` : '<p class="sub" style="margin:0">Nenhuma tarefa aberta.</p>'}</section>
@@ -686,6 +715,14 @@ async function fichaCliente(id, recarregar) {
       ${recentes ? `<div class="tabela-caixa" style="border:0"><table><tbody>${recentes}</tbody></table></div>` : '<p class="sub" style="margin:0">Nenhuma receita registrada.</p>'}</section>
     ${f.trabalhos.length ? `<section class="bloco"><h2>Entregas dos agentes</h2><ul class="lista">${f.trabalhos.map((t) => `<li><a href="#/agentes/${t.id}">Trabalho ${t.id}, ${esc(t.agente)}</a><span class="meta status-${t.status}">${esc(STATUS_TRAB[t.status] || t.status)}</span></li>`).join("")}</ul></section>` : ""}`;
   $("#cli-editar").addEventListener("click", () => editarCliente(c, recarregar));
+  const deNovo = () => fichaCliente(id, recarregar);
+  $("#cli-mem-nova").addEventListener("click", () => editarMemoria(c.id, null, deNovo));
+  $$("#ficha [data-mem-editar]").forEach((b) => b.addEventListener("click", () =>
+    editarMemoria(c.id, mem.itens.find((i) => i.id === +b.dataset.memEditar), deNovo)));
+  $$("#ficha [data-mem-apagar]").forEach((b) => b.addEventListener("click", async () => {
+    if (!(await confirmarExclusao("Apagar esta regra da memória do cliente?"))) return;
+    try { await api("DELETE", `memoria/${b.dataset.memApagar}`); avisar("Regra apagada"); deNovo(); } catch (e) { avisar(e.message); }
+  }));
   $("#cli-pasta").addEventListener("click", () => ligarPasta(c, recarregar));
   $("#cli-receita").addEventListener("click", () => editarLancamento("receitas", {}, recarregar, { cliente_id: c.id }));
   $("#cli-tarefa").addEventListener("click", () => editarTarefa({ cliente_id: c.id }, recarregar));
@@ -1027,6 +1064,10 @@ async function abrirTrabalho(id, recarregar) {
       t.status === "executando" ? "Parar agora" : "Tirar da fila", "Voltar"))) return false;
     await api("POST", `trabalhos/${t.id}/cancelar`, {}); avisar(t.status === "executando" ? "Parando o agente…" : "Trabalho cancelado"); recarregar();
   } }] : [];
+  if (t.status === "na_fila") cancelar.push({ texto: t.urgente ? "Tirar a urgência" : "Urgente (passar na frente)", acao: async () => {
+    await api("POST", `trabalhos/${t.id}/urgente`, { urgente: !t.urgente });
+    avisar(t.urgente ? "Voltou para a ordem normal" : "Marcado como urgente: passa na frente e roda mesmo no modo econômico"); recarregar();
+  } });
   const excluir = t.status === "executando" ? cancelar : [...cancelar, { texto: "Excluir", classe: "perigo esquerda", acao: async () => {
     if (!(await confirmarExclusao(`Excluir o trabalho ${t.id}${t.arquivo ? " e o arquivo da entrega" : ""}? Não dá para desfazer.`))) return false;
     await api("DELETE", `trabalhos/${t.id}`); avisar("Trabalho excluído"); recarregar();
@@ -1072,14 +1113,17 @@ ROTAS.agentes = async (param) => {
   const linhas = lista.map((t) => `<tr data-trab="${t.id}" style="cursor:pointer">
     <td>${t.id}</td><td>${esc(t.agente)}</td><td>${esc(t.cliente_nome || "—")}</td>
     <td class="pedido-curto" title="${esc(t.pedido)}">${esc(t.pedido.length > 60 ? `${t.pedido.slice(0, 60)}…` : t.pedido)}</td>
-    <td class="status-${t.status}">${esc(STATUS_TRAB[t.status] || t.status)}</td>
+    <td class="status-${t.status}">${esc(STATUS_TRAB[t.status] || t.status)}${t.urgente && t.status === "na_fila" ? ' <b class="urg">urgente</b>' : ""}</td>
     <td>${new Date(t.criado_em * 1000).toLocaleDateString("pt-BR")}</td>
     <td>${t.executor === "claude" ? "Claude Code" : "Modelo local"}</td></tr>`).join("");
   main.innerHTML = `
     <div class="topo"><div><h1>Agentes</h1><p class="sub">Peça um trabalho, acompanhe a fila e aprove as entregas.</p></div>
-      <div class="acoes-topo">${fila.pausada
+      <div class="acoes-topo">${fila.economia && fila.economia.modo !== "normal" && !fila.pausada
+        ? `<span class="eco-aviso" title="${esc(fila.economia.motivo)}">Modo econômico · ${esc(fila.economia.modo === "leve" ? "pesados esperando" : "só urgentes")}</span>` : ""}${fila.pausada
         ? `<span class="sub">Fila pausada${fila.na_fila ? `: ${fila.na_fila} esperando` : ""}${fila.rodando ? ` (o nº ${fila.rodando} ainda termina)` : ""}</span><button class="botao primario" id="fila-retomar">Retomar fila</button>`
         : `<button class="botao" id="fila-pausar" title="Para de começar trabalhos novos. O que está rodando termina (ou cancele ele).">Pausar fila</button>`}</div></div>
+    ${fila.economia && fila.economia.modo !== "normal" && !fila.pausada ? `<div class="traf-faixa eco-faixa"><strong>Modo econômico ligado.</strong> ${esc(fila.economia.motivo)}
+      Para rodar algo agora, abra o trabalho e marque <em>Urgente</em>. Dá para desligar em Uso do Claude.</div>` : ""}
     <div class="colunas" style="grid-template-columns:minmax(0,1fr) minmax(0,1.6fr)">
       <section class="bloco"><h2>Pedir um trabalho</h2>
         <form id="delegar" class="campos">
@@ -4207,6 +4251,8 @@ ROTAS.uso = async () => {
   main.innerHTML = `
     <div class="topo"><div><h1>Uso do Claude</h1><p class="sub">Os limites da sua assinatura e quanto cada parte do sistema pesa neles.</p></div></div>
     ${painelAssinatura(r.assinatura)}
+    <label class="eco-opcao"><input type="checkbox" id="eco-ativa" ${r.economia?.ativa !== false ? "checked" : ""}>
+      <span><strong>Economizar o limite automaticamente</strong><br><small class="sub">Com a sessão quase no fim (92%) ou a semana em 95%, só trabalhos urgentes rodam. Se a semana estiver acima do ritmo, vídeos e sites esperam e o resto segue. Nada é cancelado: volta sozinho quando o limite reinicia.</small></span></label>
     ${r.limite ? `<div class="traf-faixa erro"><strong>O Claude atingiu o limite de uso.</strong> ${esc(r.limite.mensagem)}</div>` : ""}
     <div class="topo uso-detalhe"><h2>Detalhes do sistema</h2>
       <label class="voz-opcao">Período <select id="uso-dias">${[1, 7, 30].map((d) => `<option value="${d}"${d === dias ? " selected" : ""}>${d === 1 ? "hoje" : `${d} dias`}</option>`).join("")}</select></label></div>
@@ -4244,6 +4290,9 @@ ROTAS.uso = async () => {
         ${r.recentes.map((x) => `<tr><td>${new Date(x.criado_em * 1000).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</td><td>${esc(ORIGEM_USO[x.origem] || x.origem)}</td><td>${esc(x.referencia)}</td><td>${esc(x.modelo || "—")}</td><td>${fmtTokens(x.entrada + x.saida + x.cache_escrita)}</td><td>${Math.round(x.duracao_ms / 1000)} s</td><td>${x.erro ? `<span class="erro" title="${esc(x.erro)}">erro</span>` : ""}</td></tr>`).join("")}</tbody></table></div>` : '<p class="vazio">Nada ainda.</p>'}
     </section>`;
   $("#uso-dias").addEventListener("change", (e) => { guardar("uso.dias", +e.target.value); ROTAS.uso(); });
+  $("#eco-ativa").addEventListener("change", async (e) => {
+    try { await api("POST", "uso/config", { economia: { ativa: e.target.checked } }); avisar(e.target.checked ? "Modo econômico ligado" : "Modo econômico desligado"); } catch (err) { avisar(err.message); }
+  });
   $("#assin-atualizar")?.addEventListener("click", async () => {
     try { await api("GET", "uso/assinatura?forcar=1"); ROTAS.uso(); } catch (e) { avisar(e.message); }
   });

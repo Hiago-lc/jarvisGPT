@@ -67,7 +67,8 @@ def config() -> dict:
         c = {}
     return {"modelos": {**PADRAO_MODELOS, **(c.get("modelos") or {})}, "limite": c.get("limite") or {},
             "notificacoes": {"som": True, "windows": True, **(c.get("notificacoes") or {})},
-            "sessoes": c.get("sessoes") or {}, "qualidade": c.get("qualidade", True)}
+            "sessoes": c.get("sessoes") or {}, "qualidade": c.get("qualidade", True),
+            "economia": {"ativa": True, "pesados": ["video", "dev"], **(c.get("economia") or {})}}
 
 
 def salvar_config(mud: dict) -> dict:
@@ -77,6 +78,11 @@ def salvar_config(mud: dict) -> dict:
             c["modelos"][area] = m
     if "qualidade" in mud:
         c["qualidade"] = bool(mud["qualidade"])
+    eco = mud.get("economia") or {}
+    if "ativa" in eco:
+        c["economia"]["ativa"] = bool(eco["ativa"])
+    if isinstance(eco.get("pesados"), list):
+        c["economia"]["pesados"] = [str(x) for x in eco["pesados"]][:20]
     for k in ("som", "windows"):
         if k in (mud.get("notificacoes") or {}):
             c["notificacoes"][k] = bool(mud["notificacoes"][k])
@@ -211,4 +217,4 @@ def resumo(dias: int = 7) -> dict:
             "por_dia": [{"dia": d, **soma(rs)} for d, rs in sorted(por_dia.items())],
             "maiores": maiores, "recentes": linhas[:25], "limite": limite,
             "modelos": c["modelos"], "areas": AREAS, "notificacoes": c["notificacoes"],
-            "qualidade": c["qualidade"]}
+            "qualidade": c["qualidade"], "economia": c["economia"]}

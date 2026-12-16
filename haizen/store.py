@@ -241,6 +241,7 @@ _COLUNAS_NOVAS = {
         "revisao_de": "INTEGER NOT NULL DEFAULT 0",   # nova versão (refazer) de qual trabalho
         "ajuste": "TEXT NOT NULL DEFAULT ''",         # o que mudar nessa nova versão
         "interrupcoes": "INTEGER NOT NULL DEFAULT 0", # quantas vezes passou do tempo seguidas
+        "urgente": "INTEGER NOT NULL DEFAULT 0",      # passa na frente e roda mesmo no modo econômico
     },
     "trafego_analises": {"diagnostico": "TEXT NOT NULL DEFAULT '{}'"},   # criativos, públicos, estrutura, funil
     "trafego_acoes": {"detalhes": "TEXT NOT NULL DEFAULT '{}'",           # especificação da mudança
@@ -398,7 +399,7 @@ def atualizar(tid: int, **campos) -> dict:
     if "status" in campos and campos["status"] not in STATUS:
         raise ValueError(f"status inválido: {campos['status']}")
     permitidos = {"status", "arquivo", "erro", "observacao", "executor", "depende_de", "pasta",
-                  "pergunta", "resposta", "sessao", "retomar", "interrupcoes", "revisao_de", "ajuste"}
+                  "pergunta", "resposta", "sessao", "retomar", "interrupcoes", "revisao_de", "ajuste", "urgente"}
     if isinstance(campos.get("depende_de"), list):
         campos["depende_de"] = json.dumps([int(x) for x in campos["depende_de"]])
     sets = {k: v for k, v in campos.items() if k in permitidos}
@@ -412,13 +413,20 @@ def atualizar(tid: int, **campos) -> dict:
     return t
 
 
-def pegar_proximo() -> dict | None:
-    """Marca o trabalho mais antigo da fila como 'executando' e o devolve.
-    A troca de status é atômica, então dois processos nunca pegam o mesmo."""
+def pegar_proximo(segurar: tuple[str, ...] = (), so_urgentes: bool = False) -> dict | None:
+    """Marca o próximo trabalho da fila como 'executando' e o devolve: os urgentes primeiro,
+    depois o mais antigo. `segurar` (agentes) e `so_urgentes` vêm do modo econômico: o que fica
+    segurado continua na fila. A troca de status é atômica: dois processos nunca pegam o mesmo."""
+    filtro, args = "", []
+    if so_urgentes:
+        filtro = " AND urgente=1"
+    elif segurar:
+        filtro = f" AND (urgente=1 OR agente NOT IN ({','.join('?' * len(segurar))}))"
+        args = list(segurar)
     with conexao() as con:
         con.execute("BEGIN IMMEDIATE")
-        row = con.execute("SELECT * FROM trabalhos WHERE status='na_fila' "
-                          "ORDER BY id LIMIT 1").fetchone()
+        row = con.execute("SELECT * FROM trabalhos WHERE status='na_fila'" + filtro +
+                          " ORDER BY urgente DESC, id LIMIT 1", args).fetchone()
         if row is None:
             return None
         con.execute("UPDATE trabalhos SET status='executando', atualizado_em=? WHERE id=?",
@@ -426,6 +434,11 @@ def pegar_proximo() -> dict | None:
         d = dict(row)
         d["status"] = "executando"
         return d
+
+
+def pegar_contagem_fila() -> int:
+    with conexao() as con:
+        return con.execute("SELECT COUNT(*) FROM trabalhos WHERE status='na_fila'").fetchone()[0]
 
 
 def recuperar_interrompidos() -> int:
