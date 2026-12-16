@@ -1089,13 +1089,24 @@ async function abrirTrabalho(id, recarregar) {
       <p style="white-space:pre-wrap;margin:0 0 12px"><strong>Pedido:</strong> ${esc(t.pedido)}</p>
       ${t.erro ? `<p class="erro">${esc(t.erro)}</p>${/not logged in|\/login/i.test(t.erro) ? '<p class="sub">O Claude Code deste PC não está conectado à sua conta. Abra o Prompt de Comando, digite <code>claude</code>, Enter, depois <code>/login</code> e escolha a conta com assinatura. Depois clique em Tentar de novo (ou tente agora: sem a conexão, o agente usa o modelo local).</p>' : ""}` : ""}
       ${t.observacao ? `<p class="sub">${esc(t.observacao)}</p>` : ""}
-      ${t.status === "aguardando_resposta" ? `<div class="pergunta-agente"><p><strong>${esc(t.agente)} pergunta:</strong></p><div class="md">${mdSimples(t.pergunta)}</div>
-        <div class="campos">${campo({ nome: "resposta", rotulo: "Sua resposta", tipo: "textarea", largo: true })}</div></div>` : ""}
+      ${t.status === "aguardando_resposta" && t.opcoes ? `<div class="pergunta-agente opcoes-agente"><p><strong>${esc(t.agente)} preparou duas opções de conceito.</strong> Veja as duas abaixo (opcao-A e opcao-B) e escolha, ou peça para misturar.</p><div class="md">${mdSimples(t.pergunta)}</div>
+        <div class="opcoes-botoes"><button type="button" class="botao primario" data-escolha="A">Seguir a opção A</button><button type="button" class="botao primario" data-escolha="B">Seguir a opção B</button></div></div>` : ""}
+      ${t.status === "aguardando_resposta" ? `<div class="pergunta-agente">${t.opcoes ? "" : `<p><strong>${esc(t.agente)} pergunta:</strong></p><div class="md">${mdSimples(t.pergunta)}</div>`}
+        <div class="campos">${campo({ nome: "resposta", rotulo: t.opcoes ? "Quer misturar ou mudar algo? Escreva aqui (opcional) e clique na opção, ou responda livre" : "Sua resposta", tipo: "textarea", largo: true })}</div></div>` : ""}
       <div id="galeria-trabalho"></div>
       ${t.entrega ? `<details class="relatorio"${t.pasta ? "" : " open"}><summary>Relatório do agente</summary><div class="entrega">${esc(t.entrega)}</div></details>` : t.status === "executando" || t.status === "na_fila" ? '<p class="sub">Ainda sem entrega. Esta tela atualiza sozinha.</p>' : ""}
       ${pode ? `<div class="campos" style="margin-top:14px">${campo({ nome: "ajuste", rotulo: "Se quiser outra versão, diga o que mudar (só isso muda; o resto fica igual)", tipo: "textarea", largo: true })}
         <div class="largo"><span class="rotulo-anexos">Arquivos novos para esta versão (opcional)</span><div id="aj-anexos" class="anexos-caixa"></div></div></div>` : ""}`,
-    aoAbrir: (corpo) => { galeriaTrabalho(t, $("#galeria-trabalho")); if (pode) sel = seletorAnexos($("#aj-anexos", corpo), corpo); },
+    aoAbrir: (corpo) => {
+      galeriaTrabalho(t, $("#galeria-trabalho")); if (pode) sel = seletorAnexos($("#aj-anexos", corpo), corpo);
+      $$("[data-escolha]", corpo).forEach((b) => b.addEventListener("click", async () => {
+        const extra = ($("[name=resposta]", corpo)?.value || "").trim();
+        try {
+          await api("POST", `trabalhos/${t.id}/responder`, { resposta: `Escolho a opção ${b.dataset.escolha}.${extra ? ` ${extra}` : ""}` });
+          avisar(`Opção ${b.dataset.escolha} escolhida: o agente finaliza`); $("#dialogo").close(); recarregar();
+        } catch (e) { avisar(e.message); }
+      }));
+    },
     acoes: pode ? [
       ...excluir,
       ...(t.pasta ? [{ texto: "Abrir pasta", acao: async () => { await abrirNoDrive(() => api("POST", `trabalhos/${t.id}/pasta`, {})); return false; } }] : []),
@@ -1141,6 +1152,8 @@ ROTAS.agentes = async (param) => {
           ${campo({ nome: "agente", rotulo: "Agente", tipo: "select", opcoes: ags.map((a) => [a.nome, `${a.titulo} (${a.executor === "claude" ? "Claude Code" : "local"})`]), largo: true })}
           ${campo({ nome: "cliente", rotulo: "Cliente", tipo: "select", opcoes: [["", "Sem cliente"], ...OPCOES.clientes.map((c) => [c.nome, c.nome])], largo: true })}
           ${campo({ nome: "pedido", rotulo: "O que o agente deve fazer", tipo: "textarea", largo: true, obrig: true })}
+          ${campo({ nome: "duas_opcoes", rotulo: "Mostrar duas opções de conceito antes de finalizar", tipo: "checkbox", valor: false, largo: true })}
+          ${campo({ nome: "urgente", rotulo: "Urgente (passa na frente da fila)", tipo: "checkbox", valor: false, largo: true })}
           <div class="largo"><button class="botao primario" type="submit">Enviar para a fila</button></div>
         </form>
         <p class="sub" style="font-size:13px">${esc(ags.map((a) => `${a.titulo}: ${a.descricao}`).join(" "))}</p></section>

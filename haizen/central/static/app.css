@@ -992,3 +992,4 @@ html.exportando .ind-resultado { display: none; }
 .saude-item.ok { color: var(--limao-escuro, #4E6E12); }
 .saude-item.erro { color: var(--tijolo); }
 .kit-img { display: block; width: 100%; border-radius: 10px; border: 1px solid var(--linha); }
+.opcoes-botoes { display: flex; gap: 8px; margin-top: 10px; } .opcoes-agente { margin-bottom: 10px; }

@@ -50,13 +50,17 @@ MATERIAL = "00 - Material enviado"
 
 
 def delegar(agente: str, pedido: str, cliente: str = "",
-            executor_forcado: str = "", anexos: list | None = None) -> dict:
-    """Coloca um trabalho na fila. Devolve o trabalho e um aviso, se houver."""
+            executor_forcado: str = "", anexos: list | None = None, duas_opcoes: bool = False,
+            urgente: bool = False) -> dict:
+    """Coloca um trabalho na fila. Devolve o trabalho e um aviso, se houver.
+    `duas_opcoes`: o agente mostra dois caminhos de conceito e só finaliza o que você escolher."""
     a = agentes.carregar(agente)
     cli, aviso = _cliente(cliente)
     quem, aviso2 = _quem(a, executor_forcado)
     pedido, ids = _com_material(pedido, anexos)
     t = store.criar_trabalho(a.nome, pedido, quem, cli["id"] if cli else None, anexos=ids)
+    if duas_opcoes or urgente:
+        t = store.atualizar(t["id"], opcoes=1 if duas_opcoes else 0, urgente=1 if urgente else 0)
     return {"trabalho": t, "aviso": (aviso + aviso2).strip()}
 
 

@@ -610,7 +610,8 @@ class _Handler(BaseHTTPRequestHandler):
         if not partes and metodo == "POST":
             c = self._corpo()
             r = servicos.delegar(c.get("agente", ""), c.get("pedido", ""), c.get("cliente", ""),
-                                 anexos=c.get("anexos") or [])
+                                 anexos=c.get("anexos") or [], duas_opcoes=bool(c.get("duas_opcoes")),
+                                 urgente=bool(c.get("urgente")))
             worker.iniciar()
             return {"trabalho": _trabalho(r["trabalho"]), "aviso": r["aviso"]}
         if len(partes) >= 1:

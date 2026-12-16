@@ -236,10 +236,14 @@ def projetos() -> list[dict]:
 
 
 @mcp.tool()
-def trabalho_delegar(agente: str, pedido: str, cliente: str = "", anexos: list[str] | None = None) -> dict:
+def trabalho_delegar(agente: str, pedido: str, cliente: str = "", anexos: list[str] | None = None,
+                     duas_opcoes: bool = False, urgente: bool = False) -> dict:
     """Uma tarefa só para um agente (criativos, video, designer, dev, comercial, trafego,
-    social, financeiro, atendimento, revisor)."""
+    social, financeiro, atendimento, revisor). `duas_opcoes=True` quando o usuário quiser escolher
+    entre dois caminhos de conceito antes da peça final ("me mostra duas opções", pedido importante).
+    `urgente=True` quando ele disser que é urgente (passa na frente da fila)."""
     return _api("POST", "trabalhos", {"agente": agente, "pedido": pedido, "cliente": cliente,
+                                      "duas_opcoes": duas_opcoes, "urgente": urgente,
                                       "anexos": anexos or []})
 
 

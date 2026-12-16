@@ -242,6 +242,7 @@ _COLUNAS_NOVAS = {
         "ajuste": "TEXT NOT NULL DEFAULT ''",         # o que mudar nessa nova versão
         "interrupcoes": "INTEGER NOT NULL DEFAULT 0", # quantas vezes passou do tempo seguidas
         "urgente": "INTEGER NOT NULL DEFAULT 0",      # passa na frente e roda mesmo no modo econômico
+        "opcoes": "INTEGER NOT NULL DEFAULT 0",       # 1 = duas opções de conceito antes de finalizar
     },
     "trafego_analises": {"diagnostico": "TEXT NOT NULL DEFAULT '{}'"},   # criativos, públicos, estrutura, funil
     "trafego_acoes": {"detalhes": "TEXT NOT NULL DEFAULT '{}'",           # especificação da mudança
@@ -399,7 +400,7 @@ def atualizar(tid: int, **campos) -> dict:
     if "status" in campos and campos["status"] not in STATUS:
         raise ValueError(f"status inválido: {campos['status']}")
     permitidos = {"status", "arquivo", "erro", "observacao", "executor", "depende_de", "pasta",
-                  "pergunta", "resposta", "sessao", "retomar", "interrupcoes", "revisao_de", "ajuste", "urgente"}
+                  "pergunta", "resposta", "sessao", "retomar", "interrupcoes", "revisao_de", "ajuste", "urgente", "opcoes"}
     if isinstance(campos.get("depende_de"), list):
         campos["depende_de"] = json.dumps([int(x) for x in campos["depende_de"]])
     sets = {k: v for k, v in campos.items() if k in permitidos}

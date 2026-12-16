@@ -836,7 +836,7 @@ def entregar_no_cliente(t: dict) -> Path | None:
     if not cliente or not cliente.is_dir():
         return None
     finais = [f for f in origem.iterdir()
-              if f.name not in _NAO_ENTREGAR and not f.name.startswith(".") and f.name != "fontes"]
+              if f.name not in _NAO_ENTREGAR and not f.name.startswith(".") and f.name not in ("fontes", "opcoes")]
     if not finais:
         return None
     if subpasta:
@@ -1280,6 +1280,17 @@ def _json_do_texto(texto: str) -> dict:
         return {}
 
 
+MARCA_OPCOES = "Duas opções de conceito"
+INSTRUCAO_OPCOES = f"""## {MARCA_OPCOES} ANTES DE FINALIZAR (pedido do dono da HAIZEN)
+Este pedido é importante: em vez de entregar direto, crie DUAS direções de conceito bem diferentes entre si (ideia,
+herói, técnica-assinatura e paleta de uso diferentes; não duas variações de cor da mesma coisa). Para cada uma, faça
+UMA peça-chave em rascunho bem resolvido (para vídeo: 3 quadros-chave numa prancha) e grave em
+`opcoes/opcao-A.png` e `opcoes/opcao-B.png`, mais `opcoes/opcoes.md` com, para cada opção: nome curto, a ideia em
+1 frase, por que funciona para este cliente e o risco. NÃO produza as peças finais ainda.
+Termine respondendo SÓ com uma linha começando por `PERGUNTA:` assim:
+PERGUNTA: {MARCA_OPCOES}. A) <nome>: <ideia em 1 frase>. B) <nome>: <ideia em 1 frase>. Qual eu sigo (pode pedir para misturar)?"""
+
+
 def checar_qualidade(t: dict, pasta: Path, r: dict, modelo_agente: str = "", anterior: Path | None = None) -> dict:
     """Um diretor de arte (outra chamada, que não fez a peça) olha as finais. Se
     reprovar, o agente corrige uma vez na mesma conversa. Devolve o resultado
@@ -1461,6 +1472,12 @@ def _executar(t: dict) -> Path:
             # Continua a mesma conversa do agente, com a sua resposta.
             prompt = (f"Resposta do dono da HAIZEN à sua pergunta:\n{t['resposta'].strip()}\n\n"
                       "Continue a tarefa de onde parou, seguindo o CLAUDE.md.")
+            if t.get("opcoes") and (t.get("pergunta") or "").startswith(MARCA_OPCOES):
+                prompt += ("\n\nEssa foi a ESCOLHA entre as opções de conceito: finalize SÓ a escolhida (com o que ele "
+                           "pediu para misturar ou mudar), no padrão completo de entrega. As opções ficam em opcoes/ "
+                           "como registro: não as entregue como peça final.")
+        elif t.get("opcoes") and not t.get("revisao_de"):
+            prompt = INSTRUCAO_OPCOES + "\n\n" + prompt
         ref = f"{t['id']} {t.get('titulo') or t['agente']}"
         try:
             if t["agente"] == "gerente":

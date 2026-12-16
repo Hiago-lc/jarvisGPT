@@ -112,3 +112,16 @@ class EconomiaTests(_Banco):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DuasOpcoesTests(_Banco):
+    def test_pedido_com_duas_opcoes_e_continuacao(self):
+        from haizen import executor, servicos
+        from unittest import mock as m
+        with m.patch.object(servicos.agentes, "carregar", return_value=m.Mock(nome="designer", executor="claude", extras={})), \
+                m.patch.object(servicos, "_quem", return_value=("claude", "")):
+            r = servicos.delegar("designer", "banner de lançamento", "Stylle Turismo", duas_opcoes=True, urgente=True)
+        t = r["trabalho"]
+        self.assertEqual((t["opcoes"], t["urgente"]), (1, 1))
+        self.assertIn("opcoes/opcao-A.png", executor.INSTRUCAO_OPCOES)
+        self.assertTrue(executor.pergunta_do_agente(f"PERGUNTA: {executor.MARCA_OPCOES}. A) x. B) y. Qual?"))
