@@ -242,11 +242,13 @@ async function atualizarSelo() {
   } catch (_) { /* silencioso */ }
   try {
     const so = await api("GET", "social");
-    const n = so.itens.filter((i) => ["ideia", "pronto"].includes(i.status)).length;
+    const posts = so.itens.filter((i) => ["ideia", "pronto"].includes(i.status)).length;
+    const coms = (so.operando?.comentarios || []).filter((c) => c.status === "sugerido").length;
+    const n = posts + coms;
     const s = $("#selo-social");
     s.hidden = !n;
     s.textContent = n;
-    s.title = `${n} post(s) esperando você (aprovar ou publicar)`;
+    s.title = `${posts} post(s) e ${coms} resposta(s) de comentário esperando você`;
   } catch (_) { /* silencioso */ }
   sedeSelos();
 }
@@ -2931,6 +2933,192 @@ ROTAS.social = async () => {
     if (dados?.estado?.fazendo || dados?.itens?.some((i) => ["produzindo", "publicando", "agendado"].includes(i.status))) desenhar().catch(() => {});
   }, 10000);
 };
+
+// ── Social: abas da social media operando (comentários, engajamento, referências, TikTok) ─────
+const socialPosts = ROTAS.social;
+const SOC_ABAS = [["posts", "Posts e calendário"], ["comentarios", "Comentários"], ["engajamento", "Engajamento do dia"],
+  ["referencias", "Referências"], ["tiktok", "TikTok"]];
+const SOC_TIPO = { elogio: "Elogio", duvida: "Dúvida", lead: "Pediu orçamento", reclamacao: "Reclamação", spam: "Spam", outro: "Outro" };
+const socCopiar = async (texto) => { try { await navigator.clipboard.writeText(texto); return true; } catch (_) { return false; } };
+
+function socAbas(ativa, op) {
+  const pend = (op?.comentarios || []).filter((c) => c.status === "sugerido" || c.status === "novo").length;
+  const lista = (op?.lista || []).filter((x) => x.status === "sugerido").length;
+  return `<nav class="abas-seg" aria-label="Social">${SOC_ABAS.map(([k, n]) => `<button type="button" data-soc-aba="${k}" class="${k === ativa ? "ativa" : ""}">${n}${k === "comentarios" && pend ? ` <span class="selo-mini">${pend}</span>` : ""}${k === "engajamento" && lista ? ` <span class="selo-mini">${lista}</span>` : ""}</button>`).join("")}</nav>`;
+}
+
+ROTAS.social = async () => {
+  let aba = "posts";
+  try { aba = localStorage.getItem("soc-aba") || "posts"; } catch (e) {}
+  if (!SOC_ABAS.some(([k]) => k === aba)) aba = "posts";
+  const ligarAbas = () => $$("[data-soc-aba]").forEach((b) => b.addEventListener("click", () => {
+    try { localStorage.setItem("soc-aba", b.dataset.socAba); } catch (e) {}
+    ROTAS.social();
+  }));
+  if (aba === "posts") {
+    await socialPosts();
+    main.insertAdjacentHTML("afterbegin", socAbas("posts", null));
+    ligarAbas();
+    api("GET", "social").then((d) => { const n = $(".abas-seg"); if (n && d.operando) { n.outerHTML = socAbas("posts", d.operando); ligarAbas(); } }).catch(() => {});
+    return;
+  }
+  main.innerHTML = `${socAbas(aba, null)}<div id="soc-op"><p class="vazio">Carregando…</p></div>`;
+  ligarAbas();
+  const corpo = $("#soc-op");
+  let timer = null;
+  const desenhar = async () => {
+    if (!document.body.contains(corpo)) { clearTimeout(timer); return; }
+    let d;
+    try { d = await api("GET", "social"); } catch (e) { corpo.innerHTML = `<div class="traf-faixa erro">${esc(e.message)}</div>`; return; }
+    const op = d.operando || {};
+    const nav = $(".abas-seg"); if (nav) { nav.outerHTML = socAbas(aba, op); ligarAbas(); }
+    const est = op.estado || {};
+    const faixa = est.fazendo ? `<div class="traf-faixa"><span class="traf-girando" aria-hidden="true"></span>${esc(est.fazendo[0].toUpperCase() + est.fazendo.slice(1))}… leva alguns minutos.</div>`
+      : est.erro ? `<div class="traf-faixa erro">${esc(est.erro)}${/manage_comments|permiss/i.test(est.erro) ? " Para ler e responder comentários, gere um token novo marcando também <strong>instagram_manage_comments</strong> (Posts e calendário → Trocar token)." : ""}</div>` : "";
+    const semIg = !d.conectado && aba !== "tiktok" ? '<div class="traf-faixa">Conecte o Instagram da HAIZEN na aba Posts e calendário primeiro.</div>' : "";
+    corpo.innerHTML = faixa + semIg + ({ comentarios: socComentarios, engajamento: socEngajamento, referencias: socReferencias, tiktok: socTikTok }[aba])(d, op);
+    ligarSocial(corpo, aba, d, op, desenhar);
+    clearTimeout(timer);
+    timer = setTimeout(desenhar, est.fazendo ? 4000 : 30000);
+  };
+  desenhar();
+};
+
+function socComentarios(d, op) {
+  const c = op.config || {};
+  const fila = (op.comentarios || []);
+  const cartao = (x) => `<article class="soc-com ${x.delicado ? "delicado" : ""}" data-com="${esc(x.id)}">
+    <header><strong>@${esc(x.usuario)}</strong>${x.tipo ? ` <span class="tag">${esc(SOC_TIPO[x.tipo] || x.tipo)}</span>` : ""}${x.delicado ? ' <span class="tag tag-alerta">Delicado: responda você</span>' : ""}
+      <span class="sub">${new Date(x.criado * 1000).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</span></header>
+    <p class="soc-com-texto">${esc(x.texto)}</p>
+    <p class="sub">No post: ${esc((x.post || "").slice(0, 90))}${x.permalink ? ` · <a href="${esc(x.permalink)}" target="_blank" rel="noopener">abrir</a>` : ""}</p>
+    ${x.status === "novo" ? '<p class="sub">Esperando o agente escrever a resposta.</p>' : ""}
+    ${x.acao === "ocultar" ? '<p class="soc-spam">O agente acha que é spam. Ocultar esconde o comentário de todos (você ainda vê).</p>' : `<textarea rows="2" data-resposta>${esc(x.sugestao || "")}</textarea>`}
+    ${x.erro ? `<p class="soc-erro">${esc(x.erro)}</p>` : ""}
+    <div class="traf-botoes"><button class="botao" data-com-acao="ignorar">Ignorar</button>
+      ${x.acao === "ocultar" ? '<button class="botao" data-com-acao="ocultar">Ocultar spam</button>' : '<button class="botao" data-com-acao="curtir">Só curtir</button><button class="botao primario" data-com-acao="responder">Curtir e responder</button>'}</div></article>`;
+  const feitos = (op.respondidos || []).slice(0, 8).map((x) => `<li><span><strong>@${esc(x.usuario)}</strong>: ${esc(x.texto.slice(0, 70))}${x.resposta ? `<br><span class="sub">↳ ${esc(x.resposta.slice(0, 90))}</span>` : ""}</span><span class="meta">${esc({ respondido: "respondido", curtido: "curtido", oculto: "oculto" }[x.status] || x.status)}</span></li>`).join("");
+  return `<div class="topo"><div><h1>Comentários</h1><p class="sub">Dos posts da HAIZEN. O agente classifica e escreve a resposta; você aprova. Responder também curte o comentário.</p></div>
+      <div class="traf-topo-botoes"><button class="botao" data-soc="sincronizar">Buscar agora</button><button class="botao primario" data-soc="sugerir">Escrever respostas</button></div></div>
+    <label class="soc-chave"><input type="checkbox" data-soc-sozinho ${c.responder_sozinho ? "checked" : ""}> Responder sozinho os simples (elogio e dúvida comum). Delicados, pedidos de orçamento e spam sempre esperam você.</label>
+    ${fila.length ? `<div class="soc-coms">${fila.map(cartao).join("")}</div>` : '<p class="vazio">Nenhum comentário esperando. O Atlas confere a cada 15 minutos.</p>'}
+    ${feitos ? `<section class="bloco"><h2>Feitos recentemente</h2><ul class="lista">${feitos}</ul></section>` : ""}`;
+}
+
+function socEngajamento(d, op) {
+  const c = op.config || {};
+  const lista = op.lista || [];
+  const ig = lista.filter((x) => x.rede === "instagram"), tt = lista.filter((x) => x.rede === "tiktok");
+  const usados = ig.filter((x) => x.status === "curtido" || x.status === "feito").length;
+  const st = (x) => ({ sugerido: "", curtido: '<span class="tag tag-ok">Curtido</span>', feito: '<span class="tag tag-ok">Feito</span>', pulado: '<span class="tag">Pulado</span>', erro: '<span class="tag tag-alerta">Erro</span>' }[x.status] || "");
+  const cartao = (x) => `<article class="soc-eng ${x.status !== "sugerido" && x.status !== "erro" ? "feito" : ""}" data-eng="${x.id}">
+    <header><strong>${x.rede === "instagram" ? `@${esc(x.conta.replace(/^@/, ""))}` : `Buscar: ${esc(x.busca)}`}</strong> ${st(x)}</header>
+    ${x.resumo ? `<p class="sub">${esc(x.resumo)}</p>` : ""}
+    <p class="soc-eng-com">“${esc(x.comentario)}”</p>
+    <p class="sub">Por quê: ${esc(x.motivo)}</p>${x.erro ? `<p class="soc-erro">${esc(x.erro)}</p>` : ""}
+    <div class="traf-botoes">${x.status === "sugerido" || x.status === "erro" ? `<button class="botao" data-eng-acao="pular">Pular</button>
+      ${x.rede === "instagram" ? '<button class="botao" data-eng-acao="curtir">Curtir</button>' : ""}
+      <button class="botao primario" data-eng-abrir="${esc(x.link)}" data-eng-texto="${esc(x.comentario)}">${x.rede === "instagram" ? "Copiar comentário e abrir" : "Copiar e abrir no TikTok"}</button>
+      <button class="botao" data-eng-acao="feito">Feito</button>` : ""}</div></article>`;
+  return `<div class="topo"><div><h1>Engajamento do dia</h1><p class="sub">Poucos e bons: posts de referências, clientes e parceiros, com um comentário de verdade já escrito. Limite de ${c.engajamento_dia || 12} por dia para a conta ficar segura.</p></div>
+      <div class="traf-topo-botoes"><button class="botao" data-soc="eng-config">Contas e hashtags</button><button class="botao primario" data-soc="montar">Montar lista agora</button></div></div>
+    ${!(c.referencias || []).length ? '<div class="traf-faixa">Cadastre as contas de referência (clientes, parceiros, perfis do nicho e da região) em <strong>Contas e hashtags</strong>. A lista sai todo dia no horário da Social.</div>' : ""}
+    <section class="bloco"><div class="bloco-topo"><h2>Instagram</h2><span class="sub">${usados} de ${c.engajamento_dia || 12} hoje</span></div>
+      ${ig.length ? `<div class="soc-engs">${ig.map(cartao).join("")}</div>` : '<p class="vazio">Sem lista hoje ainda.</p>'}
+      <p class="sub">Curtir vai pela API oficial. Comentar em post de outra conta não existe na API: o botão copia o comentário e abre o post para você colar.</p></section>
+    <section class="bloco"><h2>TikTok</h2>${tt.length ? `<div class="soc-engs">${tt.map(cartao).join("")}</div>` : '<p class="vazio">Sem sugestões hoje ainda.</p>'}
+      <p class="sub">O TikTok não tem API para curtir ou comentar: o agente diz o que buscar e como comentar, e você faz no app em poucos minutos.</p></section>`;
+}
+
+function socReferencias(d, op) {
+  const m = op.mural;
+  if (!m) return `<div class="topo"><div><h1>Referências</h1><p class="sub">O que mais engajou nas contas de referência, por que funcionou, tendências e ideias adaptadas para a HAIZEN. Sai toda semana junto com a análise.</p></div>
+      <div class="traf-topo-botoes"><button class="botao primario" data-soc="mural">Montar mural agora</button></div></div><p class="vazio">Nenhum mural ainda.${!(op.config?.referencias || []).length ? " Cadastre as contas de referência em Engajamento do dia → Contas e hashtags." : ""}</p>`;
+  const top = (m.top || []).map((p) => `<tr><td>@${esc(p.conta)}</td><td>${esc(p.data)}</td><td>${esc((p.produto || p.tipo || "").toLowerCase())}</td><td>${trdNumBR(p.taxa)}%</td><td>${p.link ? `<a href="${esc(p.link)}" target="_blank" rel="noopener">ver</a>` : ""}</td></tr>`).join("");
+  return `<div class="topo"><div><h1>Referências</h1><p class="sub">Mural de ${new Date(m.criado_em * 1000).toLocaleDateString("pt-BR")}. Engajamento = (curtidas + comentários) ÷ seguidores.</p></div>
+      <div class="traf-topo-botoes"><button class="botao primario" data-soc="mural">Montar de novo</button></div></div>
+    ${(m.avisos || []).length ? `<div class="traf-faixa">${m.avisos.map(esc).join("<br>")}</div>` : ""}
+    <div class="trd-duas">
+      <section class="bloco"><h2>O que os melhores têm em comum</h2><ul>${(m.padroes || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul></section>
+      <section class="bloco"><h2>Tendências da semana</h2><ul>${(m.tendencias || []).map((t) => `<li><strong>${esc(t.rede)}:</strong> ${esc(t.o_que)}<br><span class="sub">Como usar: ${esc(t.como_usar)}</span></li>`).join("")}</ul></section>
+    </div>
+    <section class="bloco"><h2>Ideias para a HAIZEN</h2><div class="soc-ideias">${(m.ideias || []).map((i, k) => `<article class="soc-ideia"><span class="tag">${esc(i.formato || "")}</span> <strong>${esc(i.tema || "")}</strong><p>${esc(i.gancho || "")}</p><button class="botao pequeno" data-ideia="${k}">Levar para o calendário</button></article>`).join("")}</div></section>
+    ${(m.destaques || []).length ? `<section class="bloco"><h2>Destaques</h2><ul class="lista">${m.destaques.map((x) => `<li><span>${esc(x.por_que)}</span>${x.link ? `<a class="meta" href="${esc(x.link)}" target="_blank" rel="noopener">ver post</a>` : ""}</li>`).join("")}</ul></section>` : ""}
+    ${top ? `<section class="bloco"><h2>Posts que mais engajaram</h2><div class="tabela-caixa" style="border:0"><table><thead><tr><th>Conta</th><th>Data</th><th>Formato</th><th>Engajamento</th><th></th></tr></thead><tbody>${top}</tbody></table></div></section>` : ""}`;
+}
+const trdNumBR = (v) => (v == null ? "—" : (+v).toLocaleString("pt-BR", { maximumFractionDigits: 2 }));
+
+function socTikTok(d, op) {
+  const t = op.tiktok || {}, url = op.url_publica || "(endereço público do Atlas)";
+  const passos = `<ol class="soc-passos">
+      <li>Entre em <a href="https://developers.tiktok.com/" target="_blank" rel="noopener">developers.tiktok.com</a> com a conta da HAIZEN e crie um app (Manage apps → Connect an app).</li>
+      <li>Em <strong>Products</strong>, adicione <strong>Login Kit</strong> e <strong>Content Posting API</strong> (pode deixar Direct Post desligado: o Atlas manda rascunhos).</li>
+      <li>Em <strong>Login Kit → Redirect URI</strong>, cole: <code>${esc(url)}/tiktok/retorno</code></li>
+      <li>Nos dados do app, use estes links: Termos <code>${esc(url)}/termos</code> · Privacidade <code>${esc(url)}/privacidade</code></li>
+      <li>Escopos: <code>user.info.basic</code> e <code>video.upload</code>. Envie para revisão (o TikTok pede um vídeo mostrando o fluxo: conectar, mandar um rascunho e publicar no app).</li>
+      <li>Copie o <strong>Client key</strong> e o <strong>Client secret</strong> e cole abaixo.</li></ol>`;
+  const app = `<div class="campos">${campo({ nome: "client_key", rotulo: `Client key${t.app ? " (salvo; vazio = manter)" : ""}`, tipo: "password" })}
+      ${campo({ nome: "client_secret", rotulo: `Client secret${t.app ? " (salvo; vazio = manter)" : ""}`, tipo: "password" })}
+      ${campo({ nome: "contato", rotulo: "Contato da HAIZEN para as páginas de termos e privacidade (e-mail ou WhatsApp)", valor: t.contato || "", largo: true })}</div>
+      <div class="traf-botoes"><button class="botao" data-tt="salvar">Salvar</button>${t.app ? '<button class="botao primario" data-tt="conectar">Conectar o TikTok</button>' : ""}</div>`;
+  const videos = (d.itens || []).filter((i) => (i.arquivos || []).some((a) => /\.(mp4|mov)$/i.test(a)) && ["pronto", "agendado", "publicado"].includes(i.status));
+  const envios = (t.envios || []).map((e) => `<li><span>${esc(e.referencia || e.arquivo)} <span class="sub">${new Date(e.quando * 1000).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</span></span><span class="meta">${esc({ PROCESSING_UPLOAD: "enviando", PROCESSING_DOWNLOAD: "enviando", SEND_TO_USER_INBOX: "na caixa de entrada do TikTok", PUBLISH_COMPLETE: "publicado", FAILED: "falhou", ENVIANDO: "enviando" }[e.status] || e.status)} <button class="botao pequeno" data-tt-status="${esc(e.publish_id)}">Atualizar</button></span></li>`).join("");
+  if (!t.conectado) return `<div class="topo"><div><h1>TikTok</h1><p class="sub">Pela API oficial: os vídeos prontos vão como rascunho para o TikTok da HAIZEN e você publica no app.</p></div></div>
+    <section class="bloco"><h2>Conectar o TikTok da HAIZEN</h2>${passos}${app}</section>`;
+  return `<div class="topo"><div><h1>TikTok</h1><p class="sub">Conectado como <strong>${esc(t.usuario || "conta da HAIZEN")}</strong>. Os vídeos vão como rascunho para a caixa de entrada do TikTok: abra o app, ajuste som e capa e publique.</p></div>
+      <div class="traf-topo-botoes"><button class="botao" data-tt="desconectar">Desconectar</button></div></div>
+    <section class="bloco"><h2>Vídeos prontos</h2>${videos.length ? `<ul class="lista">${videos.map((i) => `<li><span><strong>${esc(i.tema)}</strong> <span class="sub">${esc(i.formato)} · ${esc(i.status)}</span></span><button class="botao pequeno primario" data-tt-enviar="${i.id}">Mandar como rascunho</button></li>`).join("")}</ul>` : '<p class="vazio">Nenhum vídeo pronto. Os reels aprovados no calendário aparecem aqui.</p>'}
+      <p class="sub">O TikTok aceita até 5 rascunhos esperando a cada 24 h.</p></section>
+    ${envios ? `<section class="bloco"><h2>Enviados</h2><ul class="lista">${envios}</ul></section>` : ""}`;
+}
+
+function ligarSocial(corpo, aba, d, op, desenhar) {
+  const tenta = async (f, ok) => { try { await f(); if (ok) avisar(ok); } catch (e) { avisar(e.message); } desenhar(); };
+  $$("[data-soc]", corpo).forEach((b) => b.addEventListener("click", () => {
+    const k = b.dataset.soc;
+    if (k === "sincronizar") return tenta(async () => { const r = await api("POST", "social/comentarios/sincronizar", {}); avisar(`${r.novos} comentário(s) novo(s)`); });
+    if (k === "sugerir") return tenta(() => api("POST", "social/comentarios/sugerir", {}), "O agente está escrevendo as respostas");
+    if (k === "montar") return tenta(() => api("POST", "social/engajamento/montar", {}), "Montando a lista de hoje");
+    if (k === "mural") return tenta(() => api("POST", "social/mural/montar", {}), "Montando o mural (leva alguns minutos)");
+    if (k === "eng-config") {
+      const c = op.config || {};
+      dialogo({ titulo: "Contas e hashtags", corpo: `<div class="campos">
+        ${campo({ nome: "referencias", rotulo: "Contas de referência, clientes e parceiros (@perfil, separados por vírgula). Precisam ser contas profissionais.", tipo: "textarea", valor: (c.referencias || []).map((x) => `@${x}`).join(", "), largo: true })}
+        ${campo({ nome: "hashtags", rotulo: "Hashtags do nicho (a busca por hashtag precisa da revisão do app pela Meta)", valor: (c.hashtags || []).map((x) => `#${x}`).join(", "), largo: true })}
+        ${campo({ nome: "nicho", rotulo: "Nicho e região (guia o agente)", valor: c.nicho || "", largo: true })}
+        ${campo({ nome: "engajamento_dia", rotulo: "Interações por dia (3 a 25)", tipo: "number", valor: c.engajamento_dia || 12 })}</div>`,
+        acoes: [{ texto: "Cancelar", acao: () => {} }, { texto: "Salvar", classe: "primario", enviar: true, acao: async (v) => { await api("POST", "social/engajamento/config", { ...v, engajamento_dia: +v.engajamento_dia }); desenhar(); } }] });
+    }
+  }));
+  $("[data-soc-sozinho]", corpo)?.addEventListener("change", (e) => tenta(() => api("POST", "social/engajamento/config", { responder_sozinho: e.target.checked }), e.target.checked ? "Ele responde sozinho só os simples" : "Tudo passa por você"));
+  $$("[data-com-acao]", corpo).forEach((b) => b.addEventListener("click", () => {
+    const art = b.closest("[data-com]"), id = art.dataset.com, acao = b.dataset.comAcao;
+    if (acao === "ignorar") return tenta(() => api("POST", `social/comentarios/${encodeURIComponent(id)}/ignorar`, {}));
+    const texto = $("[data-resposta]", art)?.value;
+    b.disabled = true;
+    tenta(() => api("POST", `social/comentarios/${encodeURIComponent(id)}/executar`, { acao, texto }), { responder: "Respondido", curtir: "Curtido", ocultar: "Ocultado" }[acao]);
+  }));
+  $$("[data-eng-acao]", corpo).forEach((b) => b.addEventListener("click", () => {
+    const id = b.closest("[data-eng]").dataset.eng;
+    b.disabled = true;
+    tenta(() => api("POST", `social/engajamento/${id}/${b.dataset.engAcao}`, {}), { curtir: "Curtido", feito: "Anotado", pular: "" }[b.dataset.engAcao]);
+  }));
+  $$("[data-eng-abrir]", corpo).forEach((b) => b.addEventListener("click", async () => {
+    const ok = await socCopiar(b.dataset.engTexto);
+    window.open(b.dataset.engAbrir, "_blank", "noopener");
+    avisar(ok ? "Comentário copiado: cole no post e depois toque em Feito" : "Abri o post; copie o comentário da tela");
+  }));
+  $$("[data-ideia]", corpo).forEach((b) => b.addEventListener("click", () => tenta(() => api("POST", `social/mural/ideias/${b.dataset.ideia}`, {}), "No calendário: aprove na aba Posts e calendário")));
+  $$("[data-tt]", corpo).forEach((b) => b.addEventListener("click", async () => {
+    const k = b.dataset.tt;
+    if (k === "salvar") return tenta(() => api("POST", "social/tiktok/app", { client_key: $("[name=client_key]", corpo).value, client_secret: $("[name=client_secret]", corpo).value, contato: $("[name=contato]", corpo).value }), "Salvo");
+    if (k === "conectar") { try { const r = await api("POST", "social/tiktok/conectar", {}); location.href = r.url; } catch (e) { avisar(e.message); } return; }
+    if (k === "desconectar") { if (await confirmarAcao("Desconectar o TikTok? As chaves de acesso guardadas são apagadas.", "Desconectar")) tenta(() => api("POST", "social/tiktok/desconectar", {}), "Desconectado"); }
+  }));
+  $$("[data-tt-enviar]", corpo).forEach((b) => b.addEventListener("click", () => { b.disabled = true; b.textContent = "Enviando…"; tenta(() => api("POST", `social/itens/${b.dataset.ttEnviar}/tiktok`, {}), "Enviado: abra o TikTok, veja a caixa de entrada e publique"); }));
+  $$("[data-tt-status]", corpo).forEach((b) => b.addEventListener("click", () => tenta(() => api("POST", `social/tiktok/status/${encodeURIComponent(b.dataset.ttStatus)}`, {}))));
+}
+
 
 // ── Sede: o prédio é a central; as telas abrem em janelas por cima dele ─────────────────
 const NOMES_TELA = { sede: "Prédio", escritorio: "Projetos e equipe" };

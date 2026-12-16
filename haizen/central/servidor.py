@@ -396,6 +396,10 @@ class _Handler(BaseHTTPRequestHandler):
             return True
         if url.path in ("/icone.svg", "/manifest.webmanifest", "/icone-192.png", "/icone-512.png"):
             return False
+        if url.path in ("/termos", "/privacidade"):     # exigidas pelo TikTok para aprovar o app: públicas
+            from haizen.social import paginas
+            self._pagina(paginas.html(url.path.strip("/")).encode("utf-8"))
+            return True
         if url.path == "/saude":                    # monitor externo (UptimeRobot): sem login, sem detalhes
             from haizen import vigia
             corpo, cod = vigia.saude_publica()
@@ -430,6 +434,8 @@ class _Handler(BaseHTTPRequestHandler):
             return
         if url.path == "/oauth/google-ads" and metodo == "GET":
             return self._retorno_google_ads(url)
+        if url.path == "/tiktok/retorno" and metodo == "GET":
+            return self._retorno_tiktok(url)
         if not url.path.startswith("/api/"):
             if metodo != "GET":
                 return self._erro(HTTPStatus.METHOD_NOT_ALLOWED, "método não permitido")
@@ -910,6 +916,23 @@ class _Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(corpo)
 
+    def _retorno_tiktok(self, url):
+        """O TikTok volta aqui depois de você autorizar."""
+        from haizen.social import tiktok
+        q = {k: v[-1] for k, v in parse_qs(url.query).items()}
+        try:
+            if q.get("error"):
+                raise ValueError(f"o TikTok não autorizou ({q.get('error_description') or q['error']})")
+            s = tiktok.concluir(q.get("state", ""), q.get("code", ""))
+            titulo, texto = "TikTok conectado", f"Conta {s.get('usuario') or ''} ligada ao Atlas. Pode voltar para a tela Social."
+        except Exception as e:  # noqa: BLE001
+            titulo, texto = "Não conectou", str(e)
+        import html as _html
+        self._pagina((f"<!doctype html><meta charset=utf-8><title>{_html.escape(titulo)}</title>"
+                      f"<body style='font:18px system-ui;max-width:560px;margin:80px auto;padding:0 20px'>"
+                      f"<h1>{_html.escape(titulo)}</h1><p>{_html.escape(texto)}</p>"
+                      f"<p><a href='/#/social'>Voltar para a tela Social</a></p></body>").encode("utf-8"))
+
     def _googleads(self, metodo, partes, q=None):
         from haizen import googleads as ga
         from haizen.googleads import api as gapi
@@ -1032,6 +1055,8 @@ class _Handler(BaseHTTPRequestHandler):
         rota = partes[0] if partes else ""
         if rota == "" and metodo == "GET":
             return social.painel()
+        if rota in ("comentarios", "engajamento", "mural", "tiktok"):
+            return self._social_operando(metodo, partes, q)
         if rota == "conectar" and metodo == "POST":
             c = self._corpo()
             return social.conectar(str(c.get("token") or ""))
@@ -1063,6 +1088,12 @@ class _Handler(BaseHTTPRequestHandler):
                 return social.descartar(iid)
             if acao == "publicar" and metodo == "POST":
                 return social.publicar_item(iid, str(self._corpo().get("quando") or ""))
+            if acao == "tiktok" and metodo == "POST":
+                from haizen.social import tiktok
+                videos = [Path(a) for a in social.item_(iid)["arquivos"] if a.lower().endswith((".mp4", ".mov"))]
+                if not videos:
+                    raise ValueError("este item não tem vídeo: o TikTok só recebe vídeo")
+                return tiktok.enviar_rascunho(videos[0], social.item_(iid)["tema"])
             if acao == "arquivo" and metodo == "GET":
                 from haizen.central import anexos
                 arqs = social.item_(iid)["arquivos"]
@@ -1070,6 +1101,54 @@ class _Handler(BaseHTTPRequestHandler):
                 if not 0 <= i < len(arqs) or not Path(arqs[i]).is_file():
                     raise KeyError("arquivo não encontrado")
                 return _Arquivo(Path(arqs[i]).read_bytes(), anexos.tipo(Path(arqs[i])))
+        return _NAO_ACHOU
+
+    def _social_operando(self, metodo, partes, q=None):
+        """Comentários, engajamento do dia, mural de referências e TikTok."""
+        from haizen.central import acesso
+        from haizen.social import engajamento as eng, tiktok
+        rota, resto = partes[0], partes[1:]
+        if rota == "comentarios" and metodo == "POST":
+            if resto == ["sincronizar"]:
+                n = eng.sincronizar_comentarios()
+                return {"novos": n}
+            if resto == ["sugerir"]:
+                eng.em_segundo_plano(eng.sugerir_respostas, "escrevendo respostas")
+                return {"ok": True}
+            if len(resto) == 2 and resto[1] == "executar":
+                c = self._corpo()
+                return eng.executar(resto[0], c.get("texto"), c.get("acao"))
+            if len(resto) == 2 and resto[1] == "ignorar":
+                return eng.ignorar(resto[0])
+        if rota == "engajamento" and metodo == "POST":
+            if resto == ["config"]:
+                return eng.salvar_config(self._corpo())
+            if resto == ["montar"]:
+                eng.em_segundo_plano(eng.montar_lista, "montando o engajamento do dia")
+                return {"ok": True}
+            if len(resto) == 2:
+                return eng.acao_engajamento(int(resto[0]), resto[1])
+        if rota == "mural" and metodo == "POST":
+            if resto == ["montar"]:
+                eng.em_segundo_plano(eng.montar_mural, "montando o mural de referências")
+                return {"ok": True}
+            if len(resto) == 2 and resto[0] == "ideias":
+                return eng.ideia_para_calendario(int(resto[1]))
+        if rota == "tiktok":
+            if resto == ["app"] and metodo == "POST":
+                c = self._corpo()
+                return tiktok.salvar_app(str(c.get("client_key") or ""), str(c.get("client_secret") or ""), c.get("contato"))
+            if resto == ["conectar"] and metodo == "POST":
+                if acesso.url_publica():
+                    retorno = f"{acesso.url_publica()}/tiktok/retorno"
+                else:
+                    raise ValueError("o TikTok precisa do endereço público do Atlas (HAIZEN_URL_PUBLICA) para voltar depois da autorização")
+                return {"url": tiktok.url_autorizacao(retorno)}
+            if resto == ["desconectar"] and metodo == "POST":
+                tiktok.desconectar()
+                return tiktok.situacao()
+            if len(resto) == 2 and resto[0] == "status" and metodo == "POST":
+                return {"status": tiktok.status(resto[1])}
         return _NAO_ACHOU
 
     def _trafego(self, metodo, partes, q=None):

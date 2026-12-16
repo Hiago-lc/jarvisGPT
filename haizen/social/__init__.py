@@ -597,6 +597,12 @@ def rodada_semanal() -> None:
     _gravar(c)
     a = analisar()
     try:
+        from haizen.social import engajamento
+        if engajamento.config()["referencias"]:
+            engajamento.montar_mural()          # mural de referências junto com a análise da semana
+    except Exception as e:  # noqa: BLE001
+        print(f"[Social] mural de referências: {e}")
+    try:
         from haizen import notificar
         notificar.avisar(f"Instagram: nota {a['nota']}/100", "Análise da semana e calendário prontos para aprovar.",
                          "info", "#/social")
@@ -627,6 +633,11 @@ def iniciar_agenda() -> None:
 
     def _laco():
         while True:
+            try:
+                from haizen.social import engajamento
+                engajamento.passo_da_agenda()
+            except Exception as e:  # noqa: BLE001
+                print(f"[Social] engajamento: {e}")
             try:
                 sincronizar()
                 agora = time.time()
@@ -668,4 +679,17 @@ def painel() -> dict:
     return {"config": {**{k: c[k] for k in ("username", "dia", "horario", "posts_semana", "whatsapp_ativo", "ultima_rodada")},
                        "token_vence": c.get("token_vence", 0), "token_faltando": c.get("token_faltando") or []},
             "conectado": bool(c["ig_id"] and instagram.token()), "tem_token": bool(instagram.token()),
-            "estado": dict(ESTADO), "analise": analise(), "itens": itens(), "raiox": raiox_lista(6)}
+            "estado": dict(ESTADO), "analise": analise(), "itens": itens(), "raiox": raiox_lista(6),
+            "operando": _operando()}
+
+
+def _operando() -> dict:
+    from haizen.social import engajamento, tiktok
+    try:
+        r = engajamento.resumo()
+    except Exception as e:  # noqa: BLE001
+        r = {"erro": str(e)[:300]}
+    r["tiktok"] = tiktok.situacao()
+    from haizen.central import acesso
+    r["url_publica"] = acesso.url_publica()
+    return r
