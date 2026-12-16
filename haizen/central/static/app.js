@@ -1621,13 +1621,23 @@ function mudarPastaProjeto(p, recarregar) {
   }).catch((e) => avisar(e.message));
 }
 
-function fichaAgente(a, recarregar) {
+async function fichaAgente(a, recarregar) {
+  await opcoes().catch(() => null);
   const itens = [...(a.atual ? [a.atual] : []), ...a.aprovar, ...(a.erro ? [a.erro] : []), ...(a.proximo ? [a.proximo] : [])];
   dialogo({
     titulo: a.titulo,
     corpo: `<p class="sub" style="margin-top:0">${esc(a.descricao)}<br>Feito por ${a.executor === "claude" ? "Claude Code (assinatura)" : "modelo local"}.</p>
-      ${itens.length ? `<ul class="lista">${itens.map((t) => `<li><a href="#" data-abrir="${t.id}">${esc(t.titulo || t.pedido.slice(0, 70))}</a><span class="meta status-${t.status}">${esc(STATUS_TRAB[t.status] || t.status)}</span></li>`).join("")}</ul>` : '<p class="vazio">Sem trabalhos agora.</p>'}`,
-    acoes: [{ texto: "Pedir um trabalho só para ele", acao: () => { location.hash = "#/agentes"; } }, { texto: "Fechar", classe: "primario", acao: () => {} }],
+      ${itens.length ? `<ul class="lista">${itens.map((t) => `<li><a href="#" data-abrir="${t.id}">${esc(t.titulo || t.pedido.slice(0, 70))}</a><span class="meta status-${t.status}">${esc(STATUS_TRAB[t.status] || t.status)}</span></li>`).join("")}</ul>` : '<p class="vazio">Sem trabalhos agora.</p>'}
+      <details class="pedido-rapido"><summary>Mandar um trabalho para ${esc(a.titulo)}</summary><div class="campos">
+        ${campo({ nome: "cliente", rotulo: "Cliente", tipo: "select", opcoes: [["", "Sem cliente"], ...(OPCOES?.clientes || []).map((c) => [c.nome, c.nome])], largo: true })}
+        ${campo({ nome: "pedido", rotulo: "O que ele deve fazer", tipo: "textarea", largo: true })}
+        ${campo({ nome: "duas_opcoes", rotulo: "Mostrar duas opções de conceito antes", tipo: "checkbox", valor: false })}
+        ${campo({ nome: "urgente", rotulo: "Urgente", tipo: "checkbox", valor: false })}</div></details>`,
+    acoes: [{ texto: "Fechar", acao: () => {} }, { texto: "Mandar para a fila", classe: "primario", acao: async (v) => {
+      if (!(v.pedido || "").trim()) { location.hash = "#/agentes"; return; }
+      const r = await api("POST", "trabalhos", { agente: a.nome, pedido: v.pedido, cliente: v.cliente, duas_opcoes: v.duas_opcoes, urgente: v.urgente });
+      avisar(`${r.aviso ? `${r.aviso} ` : ""}Trabalho ${r.trabalho.id} na fila de ${a.titulo}`); recarregar?.();
+    } }],
     aoAbrir: (corpo) => $$("[data-abrir]", corpo).forEach((l) => l.addEventListener("click", (e) => { e.preventDefault(); abrirTrabalho(+l.dataset.abrir, recarregar); })),
   });
 }
@@ -2980,6 +2990,7 @@ function iniciarSede() {
     aoAtlas: () => { location.hash = "#/jarvis"; },
     aoArea: (rota) => { location.hash = `#/${rota}`; },
     fonte: '"Nunito", system-ui, sans-serif',
+    temas: () => { try { return localStorage.getItem("temas") !== "off"; } catch (e) { return true; } },
     margem: () => {                       // o prédio se enquadra no espaço que os painéis e a doca deixam
       const celular = matchMedia("(max-width: 760px)").matches;
       const aberto = (id) => !$(`#${id}`).classList.contains("min");
@@ -2988,6 +2999,13 @@ function iniciarSede() {
     },
   });
   $$("#sede [data-zoom]").forEach((b) => b.addEventListener("click", () => (+b.dataset.zoom ? SEDE.esc.zoom(+b.dataset.zoom) : SEDE.esc.centralizar())));
+  const botTemas = $("#sede-temas");
+  const marcarTemas = () => { let on = true; try { on = localStorage.getItem("temas") !== "off"; } catch (e) {} botTemas.setAttribute("aria-pressed", String(on)); botTemas.classList.toggle("desligado", !on); };
+  marcarTemas();
+  botTemas.addEventListener("click", () => {
+    try { localStorage.setItem("temas", localStorage.getItem("temas") === "off" ? "on" : "off"); } catch (e) {}
+    marcarTemas(); SEDE.esc.redesenharFundo();
+  });
   $$("#sede [data-min]").forEach((b) => b.addEventListener("click", () => {
     const painel = b.closest(".sede-painel"); painel.classList.toggle("min");
     b.textContent = painel.classList.contains("min") ? "□" : "_";

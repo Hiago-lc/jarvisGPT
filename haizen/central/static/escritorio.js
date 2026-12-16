@@ -422,6 +422,75 @@
     for (let y = 0; y < H; y++) poligono([P(W, y), P(W, y + 1), P(W, y + 1, -6), P(W, y, -6)], "#7E8B89");
   }
 
+  // ── Hora do dia e temas da época ────────────────────────────────────────────────────────────
+  function periodo(agora = new Date()) {
+    const h = agora.getHours() + agora.getMinutes() / 60;
+    return h >= 19 || h < 5.5 ? "noite" : (h >= 17.5 || h < 7) ? "entardecer" : "dia";
+  }
+  function pascoa(ano) {                  // algoritmo de Meeus (domingo de Páscoa)
+    const a = ano % 19, b = Math.floor(ano / 100), c = ano % 100, d = Math.floor(b / 4), e = b % 4;
+    const f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30;
+    const i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+    const mes = Math.floor((h + l - 7 * m + 114) / 31), dia = ((h + l - 7 * m + 114) % 31) + 1;
+    return new Date(ano, mes - 1, dia);
+  }
+  function temaDaEpoca(agora = new Date()) {
+    const m = agora.getMonth() + 1, d = agora.getDate();
+    if (m === 12 || (m === 1 && d <= 6)) return "natal";
+    if (m === 6) return "junina";
+    const cinzas = pascoa(agora.getFullYear()); cinzas.setDate(cinzas.getDate() - 46);
+    const dias = (cinzas - new Date(agora.getFullYear(), agora.getMonth(), agora.getDate())) / 86400000;
+    if (dias >= 0 && dias <= 12) return "carnaval";          // nos 12 dias até a Quarta de Cinzas
+    return "";
+  }
+  function seed(n) { let x = Math.sin(n * 99.13) * 10000; return x - Math.floor(x); }
+
+  function desenharTemaFundo(tema) {        // o que é fixo do tema (vai no fundo, desenhado uma vez)
+    if (tema === "carnaval") {               // confete no chão
+      const cores = ["#C2483B", "#E8B23A", "#2F7F94", "#9BC53D", "#7A4FA3", "#E86FA8"];
+      for (let i = 0; i < 520; i++) {
+        const [x, y] = P(seed(i) * W, seed(i + 1000) * H);
+        px(x, y, 2, 1, cores[i % cores.length]);
+      }
+    }
+    if (tema === "junina") {                 // bandeirinhas cruzando o estúdio e a recepção
+      const cores = ["#C2483B", "#E8B23A", "#2F7F94", "#9BC53D", "#7A4FA3"];
+      const fios = [[[8, 8], [23.8, 8]], [[8, 12.5], [23.8, 12.5]], [[8, 16.5], [23.8, 16.5]], [[0, 9], [6.8, 16]]];
+      for (const [a, c] of fios) {
+        const pa = P(a[0], a[1], 60), pc = P(c[0], c[1], 60);
+        linha(pa[0], pa[1], pc[0], pc[1], "#5A4630");
+        for (let k = 0; k < 18; k++) {
+          const t = (k + 0.5) / 18, x = pa[0] + (pc[0] - pa[0]) * t, y = pa[1] + (pc[1] - pa[1]) * t;
+          poligono([[x - 3, y], [x + 3, y], [x, y + 6]], cores[k % cores.length]);
+        }
+      }
+    }
+  }
+  function desenharTemaVivo(tema, t) {       // o que pisca (luzes de Natal)
+    if (tema !== "natal") return;
+    const cores = ["#FF5A4E", "#FFD24A", "#58C6FF", "#9BE36A"];
+    for (let x = 0; x <= W; x += 0.5) {
+      const [a, b2] = P(x, -0.3, ALT_PAREDE - 6 + Math.sin(x * 2.2) * 3);
+      px(a, b2, 2, 2, (Math.floor(t / 500) + x * 2) % 3 ? cores[(x * 2) % 4] : "#2A3A3E");
+    }
+    for (let y = 0; y <= H; y += 0.5) {
+      const [a, b2] = P(-0.3, y, ALT_PAREDE - 6 + Math.sin(y * 2.2) * 3);
+      px(a, b2, 2, 2, (Math.floor(t / 500) + y * 2 + 1) % 3 ? cores[(y * 2 + 1) % 4] : "#2A3A3E");
+    }
+  }
+  function arvoreDeNatal(x, y, t) {
+    caixa(x + 0.38, y + 0.38, 0.24, 0.24, 6, 0, "#6B4423", { contorno: false });
+    const camadas = [[0.05, 14, 6], [0.15, 12, 18], [0.25, 10, 28], [0.35, 8, 36]];
+    for (const [m, h, z] of camadas) caixa(x + m, y + m, 1 - 2 * m, 1 - 2 * m, h, z, "#2F7D3A", { topo: "#3E9A48", contorno: false });
+    const [sx, sy] = P(x + 0.5, y + 0.5, 50);
+    px(sx - 2, sy - 3, 5, 5, Math.floor(t / 400) % 2 ? "#FFE27A" : "#FFC83D");
+    const bolas = ["#FF5A4E", "#58C6FF", "#FFD24A"];
+    for (let i = 0; i < 9; i++) {
+      const [bx, by] = P(x + 0.2 + seed(i) * 0.6, y + 0.2 + seed(i + 7) * 0.6, 10 + seed(i + 3) * 30);
+      px(bx, by, 2, 2, bolas[i % 3]);
+    }
+  }
+
   // ── Bonequinhos ─────────────────────────────────────────────────────────────────────────────
   function hash(s) { let h = 7; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; }
   function aparencia(nome, cor) {
@@ -540,15 +609,26 @@
     const fundo = document.createElement("canvas");          // piso + paredes: desenha uma vez
     fundo.width = BW; fundo.height = BH;
     let dados = null, mesas = new Map(), pessoas = new Map(), hover = null, hoverArea = null, selos = {};
+    let reuniao = null, revisando = "";
     let zoom = 0, panX = 0, panY = 0, ajustado = false, rodando = true, ultimo = 0;
     const chefe = fixos.find((o) => o.tipo === "mesaChefe");
     const balcao = fixos.find((o) => o.tipo === "balcao");
 
-    (function prepararFundo() {
+    let fundoDe = "";
+    function prepararFundo() {               // refeito quando muda a noite ou o tema
+      const tema = cb.temas?.() === false ? "" : temaDaEpoca(), noite = periodo() === "noite";
+      const chave = `${tema}|${noite}`;
+      if (chave === fundoDe) return;
+      fundoDe = chave;
       const salvo = b; b = fundo.getContext("2d");
-      desenharPiso(); desenharParedes();
+      b.clearRect(0, 0, BW, BH);
+      const janela = C.janela, brilho = C.janelaBrilho;
+      if (noite) { C.janela = "#F4D98A"; C.janelaBrilho = "#FFF3C4"; }
+      desenharPiso(); desenharParedes(); desenharTemaFundo(tema);
+      C.janela = janela; C.janelaBrilho = brilho;
       b = salvo;
-    })();
+    }
+    prepararFundo();
 
     function tamanho() {
       const r = canvas.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -597,10 +677,29 @@
       // onde cada um deve estar
       let iVoce = 0, iCopa = 0;
       const projetoAtivo = (d.projetos || []).some((p) => p.status !== "concluido" && p.progresso && p.progresso[0] < p.progresso[1]);
+      // Reunião de abertura: projeto criado há menos de 20 min junta a equipe dele na sala de reunião
+      const agoraS = Date.now() / 1000;
+      const novo = (d.projetos || []).filter((p) => p.criado_em && agoraS - p.criado_em < 1200).sort((a, c) => c.criado_em - a.criado_em)[0];
+      reuniao = novo ? { titulo: novo.titulo, quem: new Set([...(novo.etapas || []).map((e) => e.agente), "gerente"]) } : null;
+      const CADEIRAS = [[10.5, 1.55, "f"], [11.5, 1.55, "f"], [12.5, 1.55, "f"], [13.5, 1.55, "f"],
+                        [10.5, 4.45, "c"], [11.5, 4.45, "c"], [12.5, 4.45, "c"], [13.5, 4.45, "c"]];
+      let iCad = 0;
+      // Revisão de qualidade: o revisor vai até a mesa de quem está sendo conferido
+      const conferido = ag.find((a) => a.estado === "trabalhando" && /revisão de qualidade|conferindo/.test(a.atual?.atividade || ""));
+      revisando = conferido ? conferido.titulo || conferido.nome : "";
       for (const a of ordem) {
         const p = pessoa(a.nome, aparencia(a.nome, a.cor), a.nome, a.titulo || a.nome);
         p.dado = a;
         const m = mesas.get(a.nome), cadeira = [m.x + 0.85, m.y + 1.55];
+        if (a.nome === "revisor" && conferido && mesas.has(conferido.nome)) {
+          const mc = mesas.get(conferido.nome);
+          irPara(p, [mc.x + 1.95, mc.y + 1.55], "parado", "c", true); continue;
+        }
+        if (reuniao && reuniao.quem.has(a.nome) && !["trabalhando", "esperando_voce", "erro"].includes(a.estado)) {
+          if (a.nome === "gerente") { irPara(p, [9.45, 3.05], "parado", "f", false); continue; }
+          const c = CADEIRAS[iCad++ % CADEIRAS.length];
+          irPara(p, [c[0], c[1]], "senta", c[2], c[2] === "c"); continue;
+        }
         if (a.estado === "trabalhando") irPara(p, cadeira, "digita", "c", false);
         else if (a.estado === "esperando_voce") { const s = ESPERA_VOCE[iVoce++ % ESPERA_VOCE.length]; irPara(p, [s[0] + 0.5, s[1] + 0.5], "parado", "c", true); }
         else if (a.estado === "erro") irPara(p, [m.x + 0.85, m.y + 1.9], "parado", "f", false);
@@ -636,9 +735,13 @@
     }
 
     function desenhar(t) {
+      prepararFundo();
       b.clearRect(0, 0, BW, BH);
       b.drawImage(fundo, 0, 0);
+      const tema = cb.temas?.() === false ? "" : temaDaEpoca();
+      desenharTemaVivo(tema, t);
       const itens = [];
+      if (tema === "natal") itens.push({ chave: 0.2 + 12.2 + 0.5, desenhar: () => arvoreDeNatal(0.2, 12.2, t) });
       for (const o of fixos) if (o.parede) desenharNaParede(o, t);
       for (const o of fixos) if (!o.parede) itens.push({ chave: o.x + o.sx / 2 + o.y + o.sy / 2, desenhar: () => desenharMovel(o, t) });
       for (const o of mesas.values()) {
@@ -652,6 +755,16 @@
       } });
       itens.sort((a, c) => a.chave - c.chave);
       for (const i of itens) i.desenhar();
+      // luz: noite e entardecer pelo relógio; fila pausada = luzes apagadas
+      const per = periodo(), pausada = !!dados?.fila_pausada;
+      const tinta = pausada ? "rgba(6,12,30,0.55)" : per === "noite" ? "rgba(14,24,64,0.38)" : per === "entardecer" ? "rgba(255,140,60,0.12)" : "";
+      if (tinta) {
+        b.save(); b.globalCompositeOperation = "source-atop"; b.fillStyle = tinta; b.fillRect(0, 0, BW, BH); b.restore();
+        if (!pausada) for (const o of mesas.values()) if (o.ligado) {        // telas acesas brilham no escuro
+          const [gx, gy] = P(o.x + 1, o.y + 0.4, 20);
+          b.fillStyle = "rgba(155,227,242,0.35)"; b.fillRect(Math.round(gx) - 7, Math.round(gy) - 4, 14, 8);
+        }
+      }
 
       tela.setTransform(1, 0, 0, 1, 0, 0);
       tela.fillStyle = "#0E2229"; tela.fillRect(0, 0, canvas.width, canvas.height);
@@ -775,10 +888,17 @@
           continue;
         }
         if (p.id === "_atlas") {
-          pilula(sx, topo - 4 * f, balcao.fila ? `Atlas · ${balcao.fila} na fila` : "Atlas · recepção", "#9BC53D", true);
+          if (dados?.fila_pausada) balao(sx, topo - 4 * f, ["Atlas · fila pausada", "Retome em Agentes quando quiser"], "#2F7F94");
+          else pilula(sx, topo - 4 * f, balcao.fila ? `Atlas · ${balcao.fila} na fila` : "Atlas · recepção", "#9BC53D", true);
           continue;
         }
         if (!a) continue;
+        if (!p.rota.length && a.nome === "gerente" && reuniao) {
+          balao(sx, topo - 2 * f, [`${p.rotulo} · reunião de abertura`, reuniao.titulo], "#2F7F94"); continue;
+        }
+        if (!p.rota.length && a.nome === "revisor" && revisando) {
+          balao(sx, topo - 2 * f, [`${p.rotulo} · conferindo a peça`, `de ${revisando}`], "#7A4FA3"); continue;
+        }
         const ativo = a.estado === "trabalhando" || a.estado === "erro" || a.estado === "esperando_voce";
         if (ativo && !p.rota.length) {
           const linhas = a.estado === "trabalhando" ? [`${p.rotulo} · ${a.atual?.atividade || "trabalhando"}…`, a.atual?.titulo || a.atual?.pedido || ""]
@@ -886,6 +1006,7 @@
     return {
       atualizar, destruir,
       selos: (m) => { selos = { ...(m || {}) }; },
+      redesenharFundo: () => { fundoDe = ""; },
       areas: () => fixos.filter((o) => o.rota).map((o) => ({ rota: o.rota, nome: o.nome })),
       pontoDaArea: (rota) => {                 // para testes: centro (px de CSS) do objeto de uma área
         const o = fixos.find((x) => x.rota === rota); if (!o) return null;
@@ -904,5 +1025,5 @@
     };
   }
 
-  window.EscritorioIso = { criar, ROTULO, COR_ESTADO };
+  window.EscritorioIso = { criar, ROTULO, COR_ESTADO, temaDaEpoca, periodo };
 })();

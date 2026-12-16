@@ -216,7 +216,7 @@ def escritorio() -> dict:
                       "erro": resumo(erro) | {"erro": erro["erro"][:200]} if erro else None,
                       "ultimo": resumo(ultimo) if ultimo else None,
                       "fila": len(fila), "esperando": len(esperando)})
-    return {"agentes": saida, "trabalhando": worker.ocupado(),
+    return {"agentes": saida, "trabalhando": worker.ocupado(), "fila_pausada": worker.pausado_manual(),
             "projetos": [_projeto(p) for p in store.listar_projetos(12)]}
 
 
