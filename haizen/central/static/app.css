@@ -942,3 +942,31 @@ html.exportando .ind-resultado { display: none; }
 
 /* A janela das telas só existe no tema pixel com a sede; no visual clássico ela não ocupa lugar. */
 #janela { display: contents; }
+
+/* ── Seu uso (limites da assinatura) ── */
+.assin { padding: 18px 22px 20px; margin-bottom: 22px; }
+.assin-topo { display: flex; align-items: baseline; gap: 10px; }
+.assin-topo h2 { margin: 0; }
+.assin-plano { color: var(--cinza); font-size: 14px; }
+.assin-topo .botao-icone { margin-left: auto; }
+.assin-frase { font-weight: 800; font-size: 16px; margin: 10px 0 14px; padding-bottom: 14px; border-bottom: 1px solid var(--linha); }
+.assin-frase.atencao { color: var(--ambar); }
+.assin-frase.alto, .assin-frase.limite { color: var(--tijolo); }
+.assin-linha { display: grid; grid-template-columns: minmax(150px, 230px) 1fr 56px; gap: 18px; align-items: start; padding: 10px 0 18px; }
+.assin-rot strong { display: block; font-weight: 600; }
+.assin-rot small { color: var(--cinza); font-size: 13px; }
+.assin-barra { position: relative; padding-top: 7px; }
+.assin-trilho { position: relative; height: 9px; border-radius: 99px; background: #E3EDF5; }
+.assin-trilho i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 99px; background: #2E7BD6; }
+.assin-barra.atencao .assin-trilho i { background: var(--ambar); }
+.assin-barra.alto .assin-trilho i { background: var(--tijolo); }
+.assin-agora { position: absolute; top: -5px; width: 2px; height: 19px; background: var(--tinta); transform: translateX(-1px); }
+.assin-agora-txt { position: absolute; top: 22px; transform: translateX(-50%); white-space: nowrap; color: var(--cinza); font-size: 12px; }
+.assin-pct { text-align: right; color: var(--cinza); padding-top: 2px; }
+.assin-nota { margin: 0; font-size: 13px; }
+.uso-detalhe { margin-top: 6px; }
+.uso-detalhe h2 { margin: 0; }
+@media (max-width: 760px) {
+  .assin-linha { grid-template-columns: 1fr 44px; gap: 6px 10px; }
+  .assin-rot { grid-column: 1 / -1; }
+}

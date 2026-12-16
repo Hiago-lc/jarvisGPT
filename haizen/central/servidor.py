@@ -495,7 +495,11 @@ class _Handler(BaseHTTPRequestHandler):
         if partes and partes[0] == "uso":
             from haizen import uso
             if len(partes) == 1 and metodo == "GET":
-                return uso.resumo(int(q.get("dias") or 7))
+                from haizen import assinatura
+                return {**uso.resumo(int(q.get("dias") or 7)), "assinatura": assinatura.limites()}
+            if partes[1:] == ["assinatura"] and metodo == "GET":
+                from haizen import assinatura
+                return assinatura.limites(forcar=q.get("forcar") == "1")
             if partes[1:] == ["config"] and metodo == "POST":
                 uso.salvar_config(self._corpo())
                 return uso.resumo(7)

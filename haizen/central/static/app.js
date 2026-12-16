@@ -4146,6 +4146,55 @@ ROTAS.skills = async () => {
   }));
 };
 
+// "Seu uso": sessão de 5 h e semana da assinatura, como no claude.ai (barra, marca de "agora", reinício)
+function painelAssinatura(a) {
+  if (!a || (!a.sessao && !a.semana)) {
+    return `<section class="bloco assin"><div class="assin-topo"><h2>Seu uso</h2></div>
+      <p class="vazio">${esc(a?.erro || "Ainda não consegui ler os limites da assinatura.")}</p></section>`;
+  }
+  const DIAS = ["dom.", "seg.", "ter.", "qua.", "qui.", "sex.", "sáb."];
+  const DIAS_LONGOS = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"];
+  const hora = (d) => d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  const reinicia = (ts, longo) => {
+    if (!ts) return "";
+    const d = new Date(ts * 1000), hoje = new Date();
+    const amanha = new Date(hoje); amanha.setDate(hoje.getDate() + 1);
+    const dia = d.toDateString() === hoje.toDateString() ? "hoje" : d.toDateString() === amanha.toDateString() ? "amanhã"
+      : longo ? DIAS_LONGOS[d.getDay()] : DIAS[d.getDay()];
+    return `${dia}, ${hora(d)}`;
+  };
+  const durTexto = (s) => s < 3600 ? `${Math.max(1, Math.round(s / 60))} min` : `${Math.floor(s / 3600)} h${s % 3600 >= 60 ? ` ${Math.round((s % 3600) / 60)} min` : ""}`;
+  const linha = (rot, j, tipo) => {
+    if (!j) return "";
+    const pct = Math.max(0, Math.min(100, j.pct));
+    const agora = j.passado == null ? "" : tipo === "semana"
+      ? `Agora: dia ${Math.min(7, Math.floor(j.decorrido_s / 86400) + 1)} de 7`
+      : `Agora: ${durTexto(j.decorrido_s)} de 5 h`;
+    const cor = pct >= 90 ? "alto" : j.previsao > 100 ? "atencao" : "";
+    return `<div class="assin-linha">
+      <div class="assin-rot"><strong>${rot}</strong><small>${j.reinicia_em ? `Reinicia ${esc(reinicia(j.reinicia_em, tipo === "semana"))}` : ""}</small></div>
+      <div class="assin-barra ${cor}"><div class="assin-trilho"><i style="width:${pct}%"></i>
+        ${j.passado == null ? "" : `<b class="assin-agora" style="left:${(j.passado * 100).toFixed(1)}%"></b>`}</div>
+        ${agora ? `<small class="assin-agora-txt" style="left:${Math.max(8, Math.min(92, j.passado * 100)).toFixed(1)}%">${agora}</small>` : ""}</div>
+      <div class="assin-pct">${Math.round(pct)}%</div></div>`;
+  };
+  const v = a.veredito || {};
+  const fimSemana = a.semana?.reinicia_em ? new Date(a.semana.reinicia_em * 1000) : null;
+  let frase = v.texto || "";
+  if (v.nivel === "ok" && fimSemana) frase = `Dentro do previsto. Você deve chegar à redefinição de ${DIAS_LONGOS[fimSemana.getDay()]} com folga.`;
+  if (v.nivel === "alto" && v.limite_em) frase = `Acima do previsto: nesse ritmo o limite chega ${reinicia(v.limite_em, true)}, antes da redefinição.`;
+  const extras = [["semana_opus", "Semana · Opus"], ["semana_sonnet", "Semana · Sonnet"]].filter(([k]) => a[k] && a[k].pct > 0);
+  return `<section class="bloco assin">
+    <div class="assin-topo"><h2>Seu uso</h2>${a.plano ? `<span class="assin-plano">${esc(a.plano.charAt(0).toUpperCase() + a.plano.slice(1))}</span>` : ""}
+      <button type="button" class="botao-icone" id="assin-atualizar" title="Atualizar agora" aria-label="Atualizar agora">↻</button></div>
+    ${frase ? `<p class="assin-frase ${esc(v.nivel || "")}">${esc(frase)}</p>` : ""}
+    ${linha("Sessão atual", a.sessao, "sessao")}
+    ${linha("Esta semana", a.semana, "semana")}
+    ${extras.map(([k, rot]) => linha(rot, a[k], "semana")).join("")}
+    ${a.erro ? `<p class="sub assin-nota">${esc(a.erro)}${a.atualizado_em ? ` Números de ${new Date(a.atualizado_em * 1000).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}.` : ""}</p>` : ""}
+  </section>`;
+}
+
 ROTAS.uso = async () => {
   const dias = +(lembrar("uso.dias", 7)) || 7;
   const r = await api("GET", `uso?dias=${dias}`);
@@ -4156,9 +4205,11 @@ ROTAS.uso = async () => {
   const opcoesModelo = (area) => [["", "Padrão"], ["sonnet", "Sonnet (econômico)"], ["opus", "Opus (máxima qualidade)"], ["haiku", "Haiku (mais leve)"]]
     .map(([v, t]) => `<option value="${v}"${(r.modelos[area] || "") === v ? " selected" : ""}>${t}</option>`).join("");
   main.innerHTML = `
-    <div class="topo"><div><h1>Uso do Claude</h1><p class="sub">Quanto cada parte do sistema pesa no limite da sua assinatura.</p></div>
-      <label class="voz-opcao">Período <select id="uso-dias">${[1, 7, 30].map((d) => `<option value="${d}"${d === dias ? " selected" : ""}>${d === 1 ? "hoje" : `${d} dias`}</option>`).join("")}</select></label></div>
+    <div class="topo"><div><h1>Uso do Claude</h1><p class="sub">Os limites da sua assinatura e quanto cada parte do sistema pesa neles.</p></div></div>
+    ${painelAssinatura(r.assinatura)}
     ${r.limite ? `<div class="traf-faixa erro"><strong>O Claude atingiu o limite de uso.</strong> ${esc(r.limite.mensagem)}</div>` : ""}
+    <div class="topo uso-detalhe"><h2>Detalhes do sistema</h2>
+      <label class="voz-opcao">Período <select id="uso-dias">${[1, 7, 30].map((d) => `<option value="${d}"${d === dias ? " selected" : ""}>${d === 1 ? "hoje" : `${d} dias`}</option>`).join("")}</select></label></div>
     <div class="uso-cartoes">
       ${cartao("Hoje", r.hoje)}
       ${cartao("Últimas 5 horas", r.ultimas_5h, '<small class="uso-nota">a janela em que o limite da assinatura costuma ser contado</small>')}
@@ -4193,6 +4244,9 @@ ROTAS.uso = async () => {
         ${r.recentes.map((x) => `<tr><td>${new Date(x.criado_em * 1000).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</td><td>${esc(ORIGEM_USO[x.origem] || x.origem)}</td><td>${esc(x.referencia)}</td><td>${esc(x.modelo || "—")}</td><td>${fmtTokens(x.entrada + x.saida + x.cache_escrita)}</td><td>${Math.round(x.duracao_ms / 1000)} s</td><td>${x.erro ? `<span class="erro" title="${esc(x.erro)}">erro</span>` : ""}</td></tr>`).join("")}</tbody></table></div>` : '<p class="vazio">Nada ainda.</p>'}
     </section>`;
   $("#uso-dias").addEventListener("change", (e) => { guardar("uso.dias", +e.target.value); ROTAS.uso(); });
+  $("#assin-atualizar")?.addEventListener("click", async () => {
+    try { await api("GET", "uso/assinatura?forcar=1"); ROTAS.uso(); } catch (e) { avisar(e.message); }
+  });
   $$("[data-modelo]").forEach((s) => s.addEventListener("change", async () => {
     try { await api("POST", "uso/config", { modelos: { [s.dataset.modelo]: s.value } }); avisar("Modelo salvo"); } catch (e) { avisar(e.message); }
   }));
