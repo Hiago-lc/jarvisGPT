@@ -1025,3 +1025,29 @@ section.bloco + section.bloco, .trd-duas, .trd-duas + section.bloco { margin-top
 .trd-aviso { margin-top: 18px; }
 .trd-zerar { margin-top: 14px; }
 .trd-zerar summary { cursor: pointer; font-weight: 700; color: #B3392D; }
+
+/* Day trade */
+.trd-abas { display: inline-flex; gap: 4px; padding: 4px; border-radius: 12px; background: #E3E8E6; margin-bottom: 14px; }
+.trd-abas a { padding: 7px 14px; border-radius: 9px; font-weight: 700; font-size: 14px; color: var(--cinza); text-decoration: none; }
+.trd-abas a.ativa { background: var(--superficie); color: var(--tinta); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
+.dt-boletas { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.dt-boleta { background: #FFFBF1; border: 2px solid #E8B23A; border-radius: 14px; padding: 14px 16px; }
+.dt-boleta header { display: flex; justify-content: space-between; align-items: center; font-size: 17px; }
+.dt-boleta p { margin: 6px 0; font-size: 14px; }
+.dt-tempo { font: 800 15px/1 var(--texto); font-variant-numeric: tabular-nums; color: #A8730F; }
+.dt-maquina { display: flex; gap: 14px; align-items: flex-end; margin: 10px 0 2px; }
+.dt-coluna { display: flex; flex-direction: column; align-items: center; gap: 3px; width: 64px; }
+.dt-barra { width: 34px; height: 70px; border-radius: 6px; background: #ECEFEE; display: flex; align-items: flex-end; overflow: hidden; }
+.dt-barra span { width: 100%; display: block; }
+.dt-barra .alvo { background: #2E9E5B; } .dt-barra .stop { background: #D2483A; } .dt-barra .nenhum { background: #A9B4B2; }
+.dt-coluna b { font-size: 14px; } .dt-coluna small { font-size: 11px; color: var(--cinza); text-transform: uppercase; letter-spacing: .04em; }
+.dt-sim-nao { display: flex; gap: 8px; justify-content: flex-end; margin-top: 8px; }
+.dt-sim-nao .botao { min-width: 92px; }
+.dt-bolinhas { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 4px; }
+.dt-bolinha { width: 13px; height: 13px; border-radius: 50%; border: 2px solid #C5CECC; display: inline-block; }
+.dt-bolinha.v { background: #2E9E5B; border-color: #2E9E5B; } .dt-bolinha.d { background: #D2483A; border-color: #D2483A; }
+.dt-grafico { width: 100%; height: auto; display: block; margin-top: 8px; }
+.dt-pares { display: flex; flex-wrap: wrap; gap: 6px; }
+.dt-humor { margin-left: auto; font-size: 12px; font-weight: 800; padding: 3px 9px; border-radius: 999px; color: #fff; flex: none; }
+.dt-humor.h-perigo { background: #D2483A; } .dt-humor.h-alerta { background: #E8912A; }
+.dt-humor.h-normal { background: #2F7F94; } .dt-humor.h-confiante { background: #2E9E5B; }

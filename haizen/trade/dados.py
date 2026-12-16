@@ -33,6 +33,12 @@ class SemDados(RuntimeError):
     pass
 
 
+def agora() -> dt.datetime:
+    """Hora de Brasília (o servidor pode estar em UTC), sem fuso, para comparar com horários do config."""
+    from zoneinfo import ZoneInfo
+    return dt.datetime.now(ZoneInfo("America/Sao_Paulo")).replace(tzinfo=None)
+
+
 # ── onde guardar ──────────────────────────────────────────────────────────────
 def pasta() -> Path:
     from core.data_paths import data_dir

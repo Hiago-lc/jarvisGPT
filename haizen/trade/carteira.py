@@ -245,7 +245,7 @@ def ajustar(posicao_id: int, stop: float | None = None, alvo: float | None = Non
 def _mercado_aberto(classe: str, agora: dt.datetime | None = None) -> bool:
     if classe == "cripto":
         return True
-    agora = agora or dt.datetime.now()
+    agora = agora or dados.agora()
     return agora.weekday() < 5 and dt.time(10, 0) <= agora.time() <= dt.time(18, 0)
 
 

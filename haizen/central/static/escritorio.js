@@ -159,12 +159,13 @@
     add({ x: 26.4, y: 14, sx: 2, sy: 1, tipo: "caixaLoja", rota: "ecommerce", nome: "E-commerce" });
     add({ x: 28.6, y: 16.2, sx: 1.2, sy: 1.2, tipo: "encomendas", rota: "ecommerce", nome: "E-commerce" });
     // Trade: parede de telas com gráficos, letreiro de cotações na parede, mesas dos operadores
-    add({ x: 8.5, y: 19.05, sx: 9, sy: 0.35, tipo: "videowall", rota: "trade", nome: "Sala de Trade" });
+    add({ x: 8.5, y: 19.05, sx: 9, sy: 0.35, tipo: "videowall", rota: "daytrade", nome: "Day trade ao vivo" });
     add({ x: 0, y: 19.4, sx: 0.1, sy: 4.2, tipo: "ticker", parede: "x", z: 40, h: 12, rota: "trade", nome: "Sala de Trade" });
     add({ x: 21.5, y: 19.3, sx: 2.2, sy: 1, tipo: "mesaRisco", rota: "trade", nome: "Sala de Trade" });
     add({ x: 0, y: 19, sx: 1, sy: 1, tipo: "planta" });
     add({ x: 29, y: 23, sx: 0.9, sy: 0.9, tipo: "planta" });
     add({ x: 26, y: 19.2, sx: 3, sy: 1, tipo: "sofa" });
+    add({ x: 22.6, y: 23.2, sx: 6.6, sy: 0.12, tipo: "placaMesa", nome: "Mesa de operações", rota: "daytrade" });
     return m;
   }
 
@@ -175,7 +176,9 @@
   const COPA = [[18, 2.2], [19, 2.2], [20, 2.2], [21, 4], [17.6, 4], [21, 5], [19, 5.2], [18, 5.2], [20, 5.6], [17.4, 5.6]];
   const REUNIAO_GERENTE = [12, 5.3];
   // Trade: uma mesa por pessoa da equipe (técnico, fundamentos, macro, risco, operador)
-  const MESAS_TRADE = [{ x: 3, y: 21.4 }, { x: 7, y: 21.4 }, { x: 11, y: 21.4 }, { x: 15, y: 21.4 }, { x: 19, y: 21.4 }];
+  // + duas mesas da mesa de operações do day trade (os traders robôs)
+  const MESAS_TRADE = [{ x: 3, y: 21.4 }, { x: 7, y: 21.4 }, { x: 11, y: 21.4 }, { x: 15, y: 21.4 }, { x: 19, y: 21.4 },
+                       { x: 23, y: 21.6 }, { x: 26.4, y: 21.6 }];
   const TRADE_LIVRE = [[10, 20.4], [12.5, 20.5], [15, 20.4], [24.5, 21.2], [26.5, 20.9], [25.5, 22.6]];
 
   // ── Desenho dos móveis ──────────────────────────────────────────────────────────────────────
@@ -225,6 +228,10 @@
         }
         const [ba, bb] = [P(x + sx * 0.03, fy, 8), P(x + sx * 0.97, fy, 8)];
         linha(ba[0], ba[1], bb[0], bb[1], "#9BC53D");
+        break;
+      }
+      case "placaMesa": {                                   // faixa no chão: MESA DE OPERAÇÕES
+        poligono([P(x, y), P(x + sx, y), P(x + sx, y + sy), P(x, y + sy)], "#9BC53D");
         break;
       }
       case "mesaRisco":
@@ -722,7 +729,7 @@
         const id = `trade:${a.nome}`, lugar = MESAS_TRADE[i];
         if (!mesas.has(id)) mesas.set(id, { x: lugar.x, y: lugar.y, sx: 2, sy: 1, tipo: "mesa", extra: "2tela" });
         const m = mesas.get(id);
-        m.ligado = a.estado === "trabalhando" || (a.estado === "na_fila" && !!a.atividade); m.papeis = 0; m.dono = id;
+        m.ligado = a.estado === "trabalhando" || a.estado === "esperando_voce" || (a.estado === "na_fila" && !!a.atividade); m.papeis = 0; m.dono = id;
         vistos.add(id);
       });
       for (const k of [...mesas.keys()]) if (!vistos.has(k)) mesas.delete(k);
@@ -769,7 +776,7 @@
         p.dado = { ...a, nome: id, sala: "trade", atual: a.atividade ? { atividade: a.atividade, titulo: "Sala de Trade" } : null };
         const m = mesas.get(id), cadeira = [m.x + 0.85, m.y + 1.55];
         if (a.estado === "trabalhando") irPara(p, cadeira, "digita", "c", false);
-        else if (a.estado === "na_fila") irPara(p, cadeira, "senta", "c", false);
+        else if (a.estado === "na_fila" || a.estado === "esperando_voce") irPara(p, cadeira, "senta", "c", false);
         else if (a.estado === "erro") irPara(p, [m.x + 0.85, m.y + 1.9], "parado", "f", false);
         else { const s = TRADE_LIVRE[iLivre++ % TRADE_LIVRE.length]; irPara(p, s, "parado", iLivre % 2 ? "c" : "f", iLivre % 2 === 0); }
       }
@@ -966,7 +973,8 @@
           balao(sx, topo - 2 * f, [`${p.rotulo} · conferindo a peça`, `de ${revisando}`], "#7A4FA3"); continue;
         }
         if (a.sala === "trade") {
-          if (a.estado === "trabalhando" && !p.rota.length) balao(sx, topo - 2 * f, [`${p.rotulo} · ${a.atividade}…`], "#9BC53D");
+          if (a.estado === "esperando_voce" && !p.rota.length) balao(sx, topo - 2 * f, [`${p.rotulo} · ${a.atividade}`], COR_ESTADO.esperando_voce);
+          else if (a.estado === "trabalhando" && !p.rota.length) balao(sx, topo - 2 * f, [`${p.rotulo} · ${a.atividade}…`], "#9BC53D");
           else if (a.estado === "erro" && !p.rota.length) balao(sx, topo - 2 * f, [`${p.rotulo} · ${a.atividade}`], COR_ESTADO.erro);
           else if (hover === p.id || zoom >= 2.5 || p.rota.length)
             pilula(sx, topo - 2 * f, `${p.rotulo} · ${a.atividade || "livre"}`, a.estado === "na_fila" ? "#2F7F94" : "#9AA6A4", hover === p.id);
@@ -1026,7 +1034,7 @@
     function clique(alvo) {
       if (!alvo) return;
       const dono = alvo.tipo === "pessoa" ? alvo.p.id : alvo.tipo === "mesa" ? alvo.o.dono : "";
-      if (String(dono).startsWith("trade:")) { cb.aoArea?.("trade"); return; }
+      if (String(dono).startsWith("trade:")) { cb.aoArea?.(String(dono).startsWith("trade:dt-") ? "daytrade" : "trade"); return; }
       if (alvo.tipo === "pessoa") {
         if (alvo.p.id === "_voce") cb.aoVoce?.();
         else if (alvo.p.id === "_atlas") cb.aoAtlas?.();

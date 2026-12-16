@@ -194,7 +194,7 @@ async function navegar() {
   const tela = ROTAS[rota] && !(EMBUTIDO && !PONTE && rota === "jarvis") ? rota : padrao;
   if (SEDE_ATIVA) abrirJanela(tela);
   $$(".trilho nav a").forEach((a) => {
-    if (a.dataset.rota === tela) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+    if (a.dataset.rota === (tela === "trade" ? "daytrade" : tela)) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
   });
   clearInterval(navegar.timer);
   NATIVO = null;
@@ -2933,7 +2933,7 @@ ROTAS.social = async () => {
 };
 
 // ── Sede: o prédio é a central; as telas abrem em janelas por cima dele ─────────────────
-const NOMES_TELA = { trade: "Sala de Trade", sede: "Prédio", escritorio: "Projetos e equipe" };
+const NOMES_TELA = { trade: "Sala de Trade", daytrade: "Sala de Trade", sede: "Prédio", escritorio: "Projetos e equipe" };
 function abrirJanela(tela) {
   document.body.classList.toggle("janela-aberta", tela !== "sede");
   const link = $(`.trilho nav a[data-rota="${tela}"] span`);
@@ -4440,8 +4440,8 @@ function trdIdeia(i) {
 }
 
 ROTAS.trade = async () => {
-  main.innerHTML = `
-    <div class="topo"><div><h1>Sala de Trade</h1><p class="sub" id="trd-sub">Carteira simulada de swing trade.</p></div>
+  main.innerHTML = `${trdAbas("swing")}
+    <div class="topo"><div><h1>Swing · B3</h1><p class="sub" id="trd-sub">Carteira simulada de swing trade.</p></div>
       <div class="traf-topo-botoes"><button class="botao" id="trd-config">Configurar</button><button class="botao primario" id="trd-rodar">Rodar agora</button></div></div>
     <div id="trd-corpo"><p class="vazio">Carregando…</p></div>`;
   const corpo = $("#trd-corpo");
@@ -4535,6 +4535,176 @@ ROTAS.trade = async () => {
           perda_max_mes: +v.perda_max_mes, rr_minimo: +v.rr_minimo, stop_max: +v.stop_max, max_por_classe: { cripto: +v.cripto_max } } });
       if (v.token) await api("POST", "trade/token", { token: v.token });
       if (v.confirmar) await api("POST", "trade/zerar", { inicial: +v.inicial, confirmar: v.confirmar.trim() });
+      avisar("Salvo"); desenhar();
+    } }],
+  }));
+  desenhar();
+};
+
+// ── Day trade de cripto (SIMULADO, preço real da Binance) ─────────────────────────────────────
+const trdAbas = (ativa) => `<nav class="trd-abas" aria-label="Sala de Trade">
+  <a href="#/daytrade" class="${ativa === "day" ? "ativa" : ""}">Day trade · cripto</a>
+  <a href="#/trade" class="${ativa === "swing" ? "ativa" : ""}">Swing · B3</a></nav>`;
+const DT_HUMOR = { perigo: "Perigo", alerta: "Alerta", normal: "Normal", confiante: "Confiante" };
+const dtMoeda = (par) => (par || "").replace(/BRL$/, "");
+
+function dtGrafico(g) {
+  const vs = g?.velas || [];
+  if (vs.length < 2) return '<p class="vazio">Sem velas ainda (a sessão começa no horário configurado).</p>';
+  const W = 760, H = 230, L = 64, R = 12, T = 10, B = 22;
+  const lo = Math.min(...vs.map((v) => v.l)), hi = Math.max(...vs.map((v) => v.h));
+  const pad = (hi - lo) * 0.08 || hi * 0.002;
+  const y = (p) => T + (H - T - B) * (1 - (p - (lo - pad)) / ((hi + pad) - (lo - pad)));
+  const passo = (W - L - R) / vs.length;
+  const x = (i) => L + passo * (i + 0.5);
+  const xt = (ts) => { const i = vs.findIndex((v) => v.t + 300 > ts); return x(i < 0 ? vs.length - 1 : i); };
+  const larg = Math.max(1, passo * 0.6);
+  const velas = vs.map((v, i) => { const sobe = v.c >= v.o, cor = sobe ? "#2E9E5B" : "#D2483A";
+    return `<line x1="${x(i)}" x2="${x(i)}" y1="${y(v.h)}" y2="${y(v.l)}" stroke="${cor}"/><rect x="${x(i) - larg / 2}" y="${Math.min(y(v.o), y(v.c))}" width="${larg}" height="${Math.max(1, Math.abs(y(v.o) - y(v.c)))}" fill="${cor}"/>`; }).join("");
+  const vw = g.vwap.map((p, i) => (p == null ? "" : `${i && g.vwap[i - 1] != null ? "L" : "M"}${x(i).toFixed(1)},${y(p).toFixed(1)}`)).join("");
+  const ops = g.operacoes.map((o) => `<g><path d="M${xt(o.entrada_em)},${y(o.preco_entrada) + 10}l-5,8h10z" fill="#2E9E5B"/>
+    ${o.saida_em ? `<path d="M${xt(o.saida_em)},${y(o.preco_saida) - 10}l-5,-8h10z" fill="${(o.resultado || 0) > 0 ? "#2E9E5B" : "#D2483A"}"/>` : `<line x1="${xt(o.entrada_em)}" x2="${W - R}" y1="${y(o.stop)}" y2="${y(o.stop)}" stroke="#D2483A" stroke-dasharray="4 3"/><line x1="${xt(o.entrada_em)}" x2="${W - R}" y1="${y(o.alvo)}" y2="${y(o.alvo)}" stroke="#2E9E5B" stroke-dasharray="4 3"/>`}</g>`).join("");
+  const hora = (ts) => new Date(ts * 1000).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  return `<svg class="dt-grafico" viewBox="0 0 ${W} ${H}" role="img" aria-label="Velas de 5 minutos de ${esc(g.par)} na sessão, com VWAP">
+    <text class="g-eixo" x="${L - 6}" y="${y(hi) + 4}" text-anchor="end">${esc(trdPreco(hi))}</text>
+    <text class="g-eixo" x="${L - 6}" y="${y(lo) + 4}" text-anchor="end">${esc(trdPreco(lo))}</text>
+    ${velas}<path d="${vw}" fill="none" stroke="#E8B23A" stroke-width="1.6"/>${ops}
+    <text class="g-eixo" x="${L}" y="${H - 5}">${hora(vs[0].t)}</text><text class="g-eixo" x="${W - R}" y="${H - 5}" text-anchor="end">${hora(vs[vs.length - 1].t)}</text>
+    <text class="g-eixo" x="${W - R}" y="${T + 10}" text-anchor="end" fill="#E8B23A">— VWAP</text></svg>`;
+}
+
+function dtBoleta(b, validade) {
+  const resta = Math.max(0, Math.round(b.vence_em - Date.now() / 1000));
+  const barras = b.prob_alvo == null ? '<p class="sub">Máquina do tempo sem histórico para este par.</p>' : `
+    <div class="dt-maquina" aria-label="Máquina do tempo">
+      ${[["Alvo", b.prob_alvo, "alvo"], ["Stop", b.prob_stop, "stop"], ["Nenhum", b.prob_nenhum, "nenhum"]].map(([n, v, c]) => `
+        <div class="dt-coluna"><div class="dt-barra"><span class="${c}" style="height:${Math.max(2, v)}%"></span></div><b>${trdNum(v, 0)}%</b><small>${n}</small></div>`).join("")}
+    </div><p class="sub">${trdNum(b.simulacoes, 0)} simulações com velas de 5 min dos últimos 60 dias. Não é previsão.</p>`;
+  return `<article class="dt-boleta" data-boleta="${b.id}">
+    <header><strong>Comprar ${esc(dtMoeda(b.par))}?</strong><span class="dt-tempo" data-vence="${b.vence_em}">${Math.floor(resta / 60)}:${String(resta % 60).padStart(2, "0")}</span></header>
+    <p class="trd-niveis">${trdNum(b.qtd, 6)} a ${trdPreco(b.entrada)} · stop ${trdPreco(b.stop)} · alvo ${trdPreco(b.alvo)}</p>
+    <p>${esc(b.motivo)}</p>${barras}
+    <div class="dt-sim-nao"><button class="botao" data-boleta-nao="${b.id}">Não</button><button class="botao primario" data-boleta-sim="${b.id}">Sim, comprar</button></div>
+    <p class="sub">Ordem simulada. Se o preço andar mais de 0,3% até você responder, ela é cancelada.</p></article>`;
+}
+
+ROTAS.daytrade = async () => {
+  main.innerHTML = `${trdAbas("day")}
+    <div class="topo"><div><h1>Day trade · cripto</h1><p class="sub" id="dt-sub">Preço real da Binance, dinheiro fictício.</p></div>
+      <div class="traf-topo-botoes"><button class="botao" id="dt-config">Configurar</button><button class="botao primario" id="dt-ligar">Ligar robô</button></div></div>
+    <div id="dt-corpo"><p class="vazio">Carregando…</p></div>`;
+  const corpo = $("#dt-corpo");
+  let d = null, timer = null, par = null, grafico = null, ultGraf = 0;
+  try { par = localStorage.getItem("dt-par"); } catch (e) {}
+  const desenhar = async () => {
+    if (!document.body.contains(corpo)) { clearTimeout(timer); return; }
+    try { d = await api("GET", "daytrade"); } catch (e) { corpo.innerHTML = `<div class="traf-faixa erro">${esc(e.message)}</div>`; return; }
+    const c = d.config, e = d.estado, st = d.estatisticas, pl = d.placar;
+    if (!par || !c.pares.includes(par)) par = c.pares[0];
+    if (Date.now() - ultGraf > 20000 || grafico?.par !== par) {
+      try { grafico = await api("GET", `daytrade/grafico?par=${encodeURIComponent(par)}`); ultGraf = Date.now(); } catch (err) { grafico = { erro: err.message }; }
+    }
+    $("#dt-sub").textContent = `Preço real da Binance, dinheiro fictício · sessão ${c.inicio}–${c.fim} · ${c.modo === "aprovar" ? "cada compra espera o seu SIM" : "robô executa sozinho"}`;
+    const ligar = $("#dt-ligar");
+    ligar.textContent = c.ativo ? "Desligar robô" : "Ligar robô";
+    ligar.classList.toggle("primario", !c.ativo);
+    const faixa = !c.ativo ? `<div class="traf-faixa">Robô desligado. Ligue para ele procurar entradas durante a sessão.</div>`
+      : e.travado ? `<div class="traf-faixa erro">Perda máxima do dia atingida: robô parado até amanhã. É a regra fazendo o trabalho dela.</div>`
+      : !d.na_sessao ? `<div class="traf-faixa">Fora da sessão (${esc(c.inicio)}–${esc(c.fim)}). O robô volta sozinho no horário.</div>`
+      : `<div class="traf-faixa"><span class="traf-girando" aria-hidden="true"></span>Robô operando · confere o preço a cada 15 s${d.robo.planejando ? " · analistas montando o plano do dia" : ""}</div>`;
+    const erro = d.robo.erro ? `<div class="traf-faixa erro">${esc(d.robo.erro)}</div>` : "";
+    const pend = d.pendentes.length ? `<section class="dt-boletas">${d.pendentes.map((b) => dtBoleta(b, c.validade_boleta)).join("")}</section>` : "";
+    const traders = Object.entries(d.traders).map(([k, t]) => `<li><i class="trd-bola" style="background:${esc(t.cor)}"></i><span><strong>${esc(t.nome)}</strong> <span class="sub">${esc(t.titulo)} · ${t.vitorias}V ${t.derrotas}D · ${moeda(t.resultado)}</span>${t.motivo ? `<br><span class="sub">${esc(t.motivo)}</span>` : ""}</span><span class="dt-humor h-${t.humor}">${esc(DT_HUMOR[t.humor])}</span></li>`).join("");
+    const bolinhas = Array.from({ length: Math.max(c.max_operacoes_dia, pl.sequencia.length) }, (_, i) => `<i class="dt-bolinha ${pl.sequencia[i] || ""}"></i>`).join("");
+    const pos = e.posicoes.map((o) => `<tr><td><strong>${esc(dtMoeda(o.par))}</strong> <span class="sub">${esc(d.traders[o.estrategia]?.nome || o.estrategia)}</span></td>
+      <td>${trdNum(o.qtd, 6)}</td><td>${trdPreco(o.preco_entrada)}</td><td>${trdPreco(o.ultimo)}</td>
+      <td class="${trdCor(o.resultado_pct)}">${trdSinal(o.resultado_pct)}<br><span class="sub">${moeda(o.resultado_rs)}</span></td>
+      <td>${trdPreco(o.stop)}</td><td>${trdPreco(o.alvo)}</td></tr>`).join("");
+    const hoje = d.operacoes.filter((o) => o.dia === d.operacoes[0]?.dia).slice(0, 20);
+    const hora = (ts) => (ts ? new Date(ts * 1000).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : "—");
+    const linhasOps = d.operacoes.slice(0, 25).map((o) => `<tr><td>${esc(o.dia.slice(8, 10))}/${esc(o.dia.slice(5, 7))} ${hora(o.entrada_em)}</td><td><strong>${esc(dtMoeda(o.par))}</strong></td>
+      <td>${esc(d.traders[o.estrategia]?.nome || o.estrategia)}</td><td>${trdPreco(o.preco_entrada)} → ${o.preco_saida ? trdPreco(o.preco_saida) : "aberta"}</td>
+      <td class="${trdCor(o.resultado)}">${o.resultado == null ? "—" : moeda(o.resultado)}${o.r != null ? ` <span class="sub">(${o.r > 0 ? "+" : ""}${trdNum(o.r, 1)}R)</span>` : ""}</td>
+      <td class="sub">${esc(o.motivo_saida || "")}${o.prob_alvo != null ? ` · máquina: ${trdNum(o.prob_alvo, 0)}% alvo` : ""}</td></tr>`).join("");
+    const testes = (d.testes || []).filter((t) => !t.erro).map((t) => `<tr><td>${esc(dtMoeda(t.par))}</td><td>${esc(d.traders[t.estrategia]?.nome || t.estrategia)}</td><td>${t.operacoes}</td><td>${t.acerto == null ? "—" : `${trdNum(t.acerto, 0)}%`}</td><td class="${trdCor(t.r_medio)}">${t.r_medio == null ? "—" : `${trdNum(t.r_medio, 2)}R`}</td></tr>`).join("");
+    const eventos = d.robo.eventos.map((ev) => `<li><span>${esc(ev.texto)}</span><span class="meta">${hora(ev.quando)}</span></li>`).join("");
+    corpo.innerHTML = `${faixa}${erro}${pend}
+      <div class="trd-kpis">
+        <div class="trd-kpi"><span>Patrimônio simulado</span><b>${moeda(e.patrimonio)}</b><small>começou com ${moeda(e.inicial)} · ${trdSinal(e.resultado_pct)}</small></div>
+        <div class="trd-kpi"><span>Hoje</span><b class="${trdCor(e.dia_rs)}">${moeda(e.dia_rs)}</b><small>${trdSinal(e.dia_pct)} · para em −${trdNum(c.perda_max_dia, 1)}%</small></div>
+        <div class="trd-kpi"><span>Placar de hoje</span><b>${pl.vitorias}V · ${pl.derrotas}D</b><div class="dt-bolinhas">${bolinhas}</div></div>
+        <div class="trd-kpi"><span>Desde o início</span><b>${st.operacoes} operações</b><small>${st.acerto == null ? "sem histórico ainda" : `${trdNum(st.acerto, 0)}% de acerto · ${st.r_medio ?? "—"}R por operação · taxas ${moeda(st.taxas)}`}</small></div>
+      </div>
+      <section class="bloco"><div class="bloco-topo"><h2>Ao vivo</h2><div class="dt-pares">${c.pares.map((p) => `<button class="botao pequeno ${p === par ? "primario" : ""}" data-par="${esc(p)}">${esc(dtMoeda(p))} <span class="sub">${d.precos[p] ? trdPreco(d.precos[p]) : ""}</span></button>`).join("")}</div></div>
+        ${grafico?.erro ? `<p class="vazio">${esc(grafico.erro)}</p>` : dtGrafico(grafico)}
+        <p class="sub">Velas de 5 min da sessão. ▲ entrada, ▼ saída; tracejado: stop (vermelho) e alvo (verde) da posição aberta.</p></section>
+      <div class="trd-duas">
+        <section class="bloco"><h2>Mesa de operações</h2><ul class="lista trd-equipe">${traders}</ul>
+          <p class="sub">Humor: perde uma, fica em alerta e arrisca metade; perde ${trdNum(c.max_perdas_seguidas, 0)} seguidas, para por hoje. Ganhar não aumenta a mão.</p></section>
+        <section class="bloco"><div class="bloco-topo"><h2>Posições abertas</h2>${e.posicoes.length ? '<button class="botao pequeno" id="dt-zerar">Zerar tudo agora</button>' : ""}</div>
+          ${e.posicoes.length ? `<div class="tabela-caixa" style="border:0"><table><thead><tr><th>Par</th><th>Qtd</th><th>Entrada</th><th>Agora</th><th>Resultado</th><th>Stop</th><th>Alvo</th></tr></thead><tbody>${pos}</tbody></table></div>` : '<p class="vazio">Nenhuma posição aberta.</p>'}</section>
+      </div>
+      <section class="bloco"><div class="bloco-topo"><h2>Plano do dia</h2><button class="botao pequeno" id="dt-plano" ${d.robo.planejando ? "disabled" : ""}>${d.robo.planejando ? "Fazendo…" : "Refazer agora"}</button></div>
+        ${c.plano_texto ? mdSimples(c.plano_texto) : '<p class="vazio">Os analistas fazem o plano uma vez por dia, no começo da sessão: revisão de ontem, notícias, teste das estratégias e parâmetros de hoje.</p>'}
+        ${(c.evitar || []).length && c.plano_dia ? `<p class="sub">Sem entradas: ${c.evitar.map((x) => `${esc(x.inicio)}–${esc(x.fim)} (${esc(x.motivo)})`).join(" · ")}</p>` : ""}
+        ${testes ? `<h3>Teste nos últimos 7 dias (com taxas)</h3><div class="tabela-caixa" style="border:0"><table><thead><tr><th>Par</th><th>Trader</th><th>Operações</th><th>Acerto</th><th>Média</th></tr></thead><tbody>${testes}</tbody></table></div>` : ""}</section>
+      <section class="bloco"><h2>Operações</h2>${linhasOps ? `<div class="tabela-caixa" style="border:0"><table><thead><tr><th>Quando</th><th>Par</th><th>Trader</th><th>Preço</th><th>Resultado</th><th>Saída</th></tr></thead><tbody>${linhasOps}</tbody></table></div>` : '<p class="vazio">Nenhuma operação ainda.</p>'}</section>
+      ${eventos ? `<section class="bloco"><h2>O que o robô fez</h2><ul class="lista">${eventos}</ul></section>` : ""}
+      <p class="sub trd-aviso">Simulação: preços reais, dinheiro fictício, nenhuma ordem vai para a Binance. Day trade é risco: dá para perder e não há lucro garantido. Não é recomendação de investimento.</p>`;
+    $$("[data-par]", corpo).forEach((b) => b.addEventListener("click", () => { par = b.dataset.par; try { localStorage.setItem("dt-par", par); } catch (err) {} ultGraf = 0; desenhar(); }));
+    $$("[data-boleta-sim],[data-boleta-nao]", corpo).forEach((b) => b.addEventListener("click", async () => {
+      const sim = !!b.dataset.boletaSim, id = b.dataset.boletaSim || b.dataset.boletaNao;
+      b.disabled = true;
+      try { await api("POST", `daytrade/boletas/${id}/${sim ? "sim" : "nao"}`, {}); avisar(sim ? "Comprado (simulado)" : "Boleta recusada"); } catch (err) { avisar(err.message); }
+      ultGraf = 0; desenhar();
+    }));
+    $("#dt-zerar", corpo)?.addEventListener("click", async () => {
+      if (!(await confirmarAcao("Vender todas as posições simuladas agora, pelo preço atual?", "Zerar tudo"))) return;
+      try { await api("POST", "daytrade/zerar-posicoes", {}); } catch (err) { avisar(err.message); }
+      desenhar();
+    });
+    $("#dt-plano", corpo)?.addEventListener("click", async () => { try { await api("POST", "daytrade/plano", {}); avisar("Analistas montando o plano (leva alguns minutos)"); setTimeout(desenhar, 1500); } catch (err) { avisar(err.message); } });
+    clearTimeout(timer);
+    timer = setTimeout(desenhar, d.pendentes.length || e.posicoes.length ? 3000 : 6000);
+  };
+  // contagem regressiva das boletas
+  const relogio = setInterval(() => {
+    if (!document.body.contains(corpo)) { clearInterval(relogio); return; }
+    $$("[data-vence]", corpo).forEach((el) => { const r = Math.max(0, Math.round(+el.dataset.vence - Date.now() / 1000)); el.textContent = `${Math.floor(r / 60)}:${String(r % 60).padStart(2, "0")}`; });
+  }, 1000);
+  $("#dt-ligar").addEventListener("click", async () => {
+    if (!d) return;
+    try { await api("POST", "daytrade/config", { ativo: !d.config.ativo }); avisar(d.config.ativo ? "Robô desligado" : "Robô ligado (simulado)"); } catch (err) { avisar(err.message); }
+    desenhar();
+  });
+  $("#dt-config").addEventListener("click", () => d && dialogo({
+    titulo: "Day trade · cripto (simulado)",
+    corpo: `<div class="campos">
+      ${campo({ nome: "modo", rotulo: "Como as compras acontecem", tipo: "select", valor: d.config.modo, opcoes: [["aprovar", "Cada compra espera o meu SIM"], ["automatico", "O robô executa sozinho (simulado)"]], largo: true })}
+      ${campo({ nome: "validade_boleta", rotulo: "Minutos para eu responder", tipo: "number", valor: d.config.validade_boleta })}
+      ${campo({ nome: "whatsapp", rotulo: "Avisar cada boleta no meu WhatsApp", tipo: "checkbox", valor: d.config.whatsapp })}
+      ${campo({ nome: "pares", rotulo: "Moedas (pares em reais na Binance, ex.: BTCBRL, ETHBRL, SOLBRL)", valor: d.config.pares.join(", "), largo: true })}
+      ${campo({ nome: "inicio", rotulo: "Sessão começa", tipo: "time", valor: d.config.inicio })}
+      ${campo({ nome: "fim", rotulo: "Sessão termina (zera tudo)", tipo: "time", valor: d.config.fim })}
+      ${campo({ nome: "risco_por_operacao", rotulo: "Risco por operação (% do patrimônio)", tipo: "number", valor: d.config.risco_por_operacao })}
+      ${campo({ nome: "perda_max_dia", rotulo: "Perda máxima no dia (%)", tipo: "number", valor: d.config.perda_max_dia })}
+      ${campo({ nome: "max_operacoes_dia", rotulo: "Máximo de operações por dia", tipo: "number", valor: d.config.max_operacoes_dia })}
+      ${campo({ nome: "max_perdas_seguidas", rotulo: "Perdas seguidas que param o trader", tipo: "number", valor: d.config.max_perdas_seguidas })}
+      ${campo({ nome: "max_posicoes", rotulo: "Posições ao mesmo tempo", tipo: "number", valor: d.config.max_posicoes })}
+      ${campo({ nome: "minutos_max", rotulo: "Tempo máximo numa posição (min)", tipo: "number", valor: d.config.minutos_max })}
+      ${campo({ nome: "rompimento", rotulo: `${d.traders.rompimento.nome}: ${d.nomes.rompimento}`, tipo: "checkbox", valor: d.config.estrategias.rompimento.ligada, largo: true })}
+      ${campo({ nome: "vwap", rotulo: `${d.traders.vwap.nome}: ${d.nomes.vwap}`, tipo: "checkbox", valor: d.config.estrategias.vwap.ligada, largo: true })}
+      ${campo({ nome: "plano_ia", rotulo: "Plano e revisão diários pelos analistas (1 uso do Claude por dia)", tipo: "checkbox", valor: d.config.plano_ia, largo: true })}
+      </div>
+      <details class="trd-zerar"><summary>Recomeçar o day trade simulado</summary><div class="campos">
+        ${campo({ nome: "inicial", rotulo: "Capital inicial fictício (R$)", tipo: "number", valor: d.config.capital_inicial })}
+        ${campo({ nome: "confirmar", rotulo: "Digite ZERAR para apagar operações e placar" })}</div></details>`,
+    acoes: [{ texto: "Cancelar", acao: () => {} }, { texto: "Salvar", classe: "primario", enviar: true, acao: async (v) => {
+      await api("POST", "daytrade/config", { modo: v.modo, validade_boleta: +v.validade_boleta, whatsapp: !!v.whatsapp, pares: v.pares,
+        inicio: v.inicio, fim: v.fim, risco_por_operacao: +v.risco_por_operacao, perda_max_dia: +v.perda_max_dia,
+        max_operacoes_dia: +v.max_operacoes_dia, max_perdas_seguidas: +v.max_perdas_seguidas, max_posicoes: +v.max_posicoes,
+        minutos_max: +v.minutos_max, plano_ia: !!v.plano_ia, estrategias: { rompimento: { ligada: !!v.rompimento }, vwap: { ligada: !!v.vwap } } });
+      if (v.confirmar) await api("POST", "daytrade/recomecar", { inicial: +v.inicial, confirmar: v.confirmar.trim() });
       avisar("Salvo"); desenhar();
     } }],
   }));

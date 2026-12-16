@@ -225,7 +225,7 @@ def rodada(analistas=None) -> dict:
         cfg = config()
         carteira.criar(cfg["capital_inicial"])
         regras = risco.regras(cfg.get("regras"))
-        rodada_id = dt.datetime.now().strftime("%Y-%m-%d %H:%M")
+        rodada_id = dados.agora().strftime("%Y-%m-%d %H:%M")
 
         _fase("dados", "conferindo ordens e stops")
         for e in carteira.conferir(barras_do_dia=True):
@@ -344,7 +344,7 @@ def _avisar_whatsapp(aprovadas, vetadas, e) -> None:
 
 # ── agenda ────────────────────────────────────────────────────────────────────
 def hora_de_rodar(agora: dt.datetime | None = None) -> bool:
-    agora = agora or dt.datetime.now()
+    agora = agora or dados.agora()
     c = config()
     if not c["ativa"] or agora.weekday() >= 5 or c["ultima_rodada"] == agora.date().isoformat():
         return False
@@ -404,7 +404,7 @@ def em_segundo_plano() -> None:
 
 # ── para o prédio e para a tela ───────────────────────────────────────────────
 def _mercado_b3_aberto(agora: dt.datetime | None = None) -> bool:
-    agora = agora or dt.datetime.now()
+    agora = agora or dados.agora()
     return agora.weekday() < 5 and dt.time(10, 0) <= agora.time() <= dt.time(18, 0)
 
 
@@ -440,7 +440,12 @@ def para_o_predio() -> dict:
         resumo = f"Carteira simulada {e['resultado_pct']:+.2f}% · {len(e['posicoes'])} posição(ões)"
     except Exception:  # noqa: BLE001
         resumo = "Carteira simulada"
-    return {"equipe": equipe(), "resumo": resumo, "fase": ESTADO["fase"]}
+    try:
+        from haizen.trade import daytrade
+        traders = daytrade.traders_predio()
+    except Exception:  # noqa: BLE001
+        traders = []
+    return {"equipe": equipe() + traders, "resumo": resumo, "fase": ESTADO["fase"]}
 
 
 def painel() -> dict:
