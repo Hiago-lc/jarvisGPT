@@ -162,8 +162,10 @@ if (EXPORTANDO) document.documentElement.classList.add("exportando");
 // exportação de PDF/JPG usam o layout simples (lá não há espaço para o prédio).
 const TEMA_PIXEL = !APP && !EXPORTANDO;
 const SEDE_ATIVA = TEMA_PIXEL && !EMBUTIDO && typeof EscritorioIso !== "undefined";
-if (TEMA_PIXEL) document.body.classList.add("tema-pixel");
-if (SEDE_ATIVA) document.body.classList.add("sede");
+document.body.classList.toggle("tema-pixel", TEMA_PIXEL);
+document.body.classList.toggle("sede", SEDE_ATIVA);
+if (!SEDE_ATIVA) document.body.classList.remove("carregando");
+setTimeout(() => document.body.classList.remove("carregando"), 4000);
 
 async function navegar() {
   const padrao = SEDE_ATIVA ? "sede" : PONTE ? "jarvis" : "painel";
@@ -3045,6 +3047,7 @@ async function sedeAtualizar() {
   $("#sede-equipe-lista").innerHTML = htmlEquipe(novo);
   $("#sede-feed").innerHTML = SEDE.feed.html();
   $("#sede-resumo").textContent = resumoEscritorio(novo);
+  document.body.classList.remove("carregando");
 }
 // Selos do menu também aparecem em cima do objeto de cada área no prédio
 function sedeSelos() {
