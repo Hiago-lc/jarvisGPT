@@ -962,23 +962,73 @@
       else if (alvo.tipo === "mesa") cb.aoAgente?.(alvo.o.dono);
     }
 
-    let arrasto = null;
+    let arrasto = null, pinca = null, ultimoToque = null;
+    const dedos = new Map();                       // dedos na tela (pinça com dois)
     const pos = (e) => { const r = canvas.getBoundingClientRect(), f = dpr(); return [(e.clientX - r.left) * f, (e.clientY - r.top) * f]; };
-    const onDown = (e) => { canvas.setPointerCapture?.(e.pointerId); const [x, y] = pos(e); arrasto = { x, y, px: panX, py: panY, moveu: false }; };
+    const meioEDistancia = () => {
+      const [a, c] = [...dedos.values()];
+      return { x: (a[0] + c[0]) / 2, y: (a[1] + c[1]) / 2, d: Math.max(1, Math.hypot(a[0] - c[0], a[1] - c[1])) };
+    };
+    const onDown = (e) => {
+      canvas.setPointerCapture?.(e.pointerId);
+      const [x, y] = pos(e);
+      dedos.set(e.pointerId, [x, y]);
+      if (dedos.size === 2) {                      // começou a pinça: para de arrastar
+        const m = meioEDistancia();
+        pinca = { ...m, zoom, px: panX, py: panY };
+        arrasto = null;
+        return;
+      }
+      if (dedos.size === 1) arrasto = { x, y, px: panX, py: panY, moveu: false };
+    };
     const onMove = (e) => {
       const [x, y] = pos(e);
+      if (dedos.has(e.pointerId)) dedos.set(e.pointerId, [x, y]);
+      if (pinca && dedos.size >= 2) {
+        const m = meioEDistancia();
+        const novo = Math.max(0.5, Math.min(5, pinca.zoom * m.d / pinca.d));
+        // o ponto do prédio que estava entre os dedos continua entre os dedos (e acompanha se eles andarem)
+        panX = Math.round(m.x - (pinca.x - pinca.px) * novo / pinca.zoom);
+        panY = Math.round(m.y - (pinca.y - pinca.py) * novo / pinca.zoom);
+        zoom = novo; ajustado = true;
+        return;
+      }
       if (arrasto) {
         if (Math.abs(x - arrasto.x) + Math.abs(y - arrasto.y) > 6) arrasto.moveu = true;
         if (arrasto.moveu) { panX = arrasto.px + x - arrasto.x; panY = arrasto.py + y - arrasto.y; ajustado = true; }
         return;
       }
+      if (e.pointerType === "touch") return;
       const a = emQuem(x, y);
       hover = a?.tipo === "pessoa" ? a.p.id : a?.tipo === "mesa" ? a.o.dono : null;
       hoverArea = a?.tipo === "area" ? a.o : null;
       canvas.style.cursor = a ? "pointer" : "grab";
     };
     const onUp = (e) => {
-      if (arrasto && !arrasto.moveu) { const [x, y] = pos(e); clique(emQuem(x, y)); }
+      const tinha = dedos.size;
+      dedos.delete(e.pointerId);
+      if (pinca) {
+        if (dedos.size < 2) pinca = null;
+        if (dedos.size === 1) {                    // sobrou um dedo: continua arrastando dali, sem virar clique
+          const [x, y] = [...dedos.values()][0];
+          arrasto = { x, y, px: panX, py: panY, moveu: true };
+        }
+        return;
+      }
+      if (e.type === "pointerup" && tinha === 1 && arrasto && !arrasto.moveu) {
+        const [x, y] = pos(e);
+        const alvo = emQuem(x, y);
+        // toque duplo no chão: aproxima ali
+        const agora = performance.now();
+        if (!alvo && e.pointerType === "touch" && ultimoToque && agora - ultimoToque.t < 320 &&
+            Math.hypot(x - ultimoToque.x, y - ultimoToque.y) < 40 * dpr()) {
+          if (zoom >= 3) { ajustado = false; zoom = 0; tamanho(); } else mudarZoom(1, x, y);
+          ultimoToque = null;
+        } else {
+          ultimoToque = { t: agora, x, y };
+          clique(alvo);
+        }
+      }
       arrasto = null;
     };
     const onWheel = (e) => { e.preventDefault(); const [x, y] = pos(e); mudarZoom(e.deltaY < 0 ? 0.5 : -0.5, x, y); };
@@ -992,6 +1042,7 @@
     canvas.addEventListener("pointerdown", onDown);
     canvas.addEventListener("pointermove", onMove);
     canvas.addEventListener("pointerup", onUp);
+    canvas.addEventListener("pointercancel", onUp);
     canvas.addEventListener("wheel", onWheel, { passive: false });
     const ro = new ResizeObserver(() => tamanho());
     ro.observe(canvas);
@@ -1001,7 +1052,8 @@
     function destruir() {
       rodando = false; ro.disconnect();
       canvas.removeEventListener("pointerdown", onDown); canvas.removeEventListener("pointermove", onMove);
-      canvas.removeEventListener("pointerup", onUp); canvas.removeEventListener("wheel", onWheel);
+      canvas.removeEventListener("pointerup", onUp); canvas.removeEventListener("pointercancel", onUp);
+      canvas.removeEventListener("wheel", onWheel);
     }
     return {
       atualizar, destruir,
