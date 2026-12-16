@@ -2932,6 +2932,72 @@ function abrirJanela(tela) {
 }
 ROTAS.sede = async () => { main.innerHTML = ""; sedeAtualizar().catch(() => {}); };
 
+// Janela das telas: no computador dá para arrastar pela barra, puxar pelo canto e maximizar.
+// O tamanho e a posição ficam guardados neste navegador. No celular ela ocupa a tela toda.
+function janelaFlexivel() {
+  const jan = $("#janela"), topo = $(".janela-topo", jan), bot = $("#janela-max");
+  const celular = () => matchMedia("(max-width: 760px)").matches;
+  const ler = () => { try { return JSON.parse(localStorage.getItem("janela-geo") || "null"); } catch (e) { return null; } };
+  const gravar = (g) => { try { g ? localStorage.setItem("janela-geo", JSON.stringify(g)) : localStorage.removeItem("janela-geo"); } catch (e) {} };
+  const limites = (g) => {
+    const W = innerWidth, H = innerHeight - 90;               // não cobre a doca
+    const w = Math.min(Math.max(g.w, 420), W - 16), h = Math.min(Math.max(g.h, 300), H - 8);
+    return { x: Math.min(Math.max(g.x, 8), W - w - 8), y: Math.min(Math.max(g.y, 8), H - h), w, h };
+  };
+  const aplicar = (g) => {
+    if (!g || celular()) { jan.classList.remove("solta"); Object.assign(jan.style, { left: "", top: "", width: "", height: "", bottom: "" }); return; }
+    g = limites(g);
+    jan.classList.add("solta");
+    Object.assign(jan.style, { left: `${g.x}px`, top: `${g.y}px`, width: `${g.w}px`, height: `${g.h}px`, bottom: "auto" });
+  };
+  const atual = () => { const r = jan.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; };
+  const maximizar = (sim) => {
+    jan.classList.toggle("maxima", sim);
+    bot.textContent = sim ? "❐" : "⤢";
+    bot.title = sim ? "Voltar ao tamanho anterior" : "Maximizar (ou dê dois cliques na barra)";
+    try { localStorage.setItem("janela-max", sim ? "1" : "0"); } catch (e) {}
+  };
+  try { if (localStorage.getItem("janela-max") === "1") maximizar(true); } catch (e) {}
+  aplicar(ler());
+  bot.addEventListener("click", () => maximizar(!jan.classList.contains("maxima")));
+  topo.addEventListener("dblclick", (e) => { if (!e.target.closest("button")) maximizar(!jan.classList.contains("maxima")); });
+  // arrastar pela barra de título
+  topo.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || e.target.closest("button") || celular() || jan.classList.contains("maxima")) return;
+    const ini = atual(), px = e.clientX, py = e.clientY;
+    topo.setPointerCapture(e.pointerId);
+    const mover = (ev) => aplicar({ ...ini, x: ini.x + ev.clientX - px, y: ini.y + ev.clientY - py });
+    const soltar = () => { topo.removeEventListener("pointermove", mover); topo.removeEventListener("pointerup", soltar); gravar(atual()); };
+    topo.addEventListener("pointermove", mover); topo.addEventListener("pointerup", soltar);
+  });
+  // puxar pelas bordas e cantos
+  for (const lado of ["d", "b", "e", "db", "eb"]) {
+    const al = document.createElement("span");
+    al.className = `janela-alca alca-${lado}`; al.setAttribute("aria-hidden", "true");
+    jan.appendChild(al);
+    al.addEventListener("pointerdown", (e) => {
+      if (celular() || jan.classList.contains("maxima")) return;
+      e.preventDefault();
+      const ini = atual(), px = e.clientX, py = e.clientY;
+      al.setPointerCapture(e.pointerId);
+      document.body.classList.add("redimensionando");
+      const mover = (ev) => {
+        const dx = ev.clientX - px, dy = ev.clientY - py, g = { ...ini };
+        if (lado.includes("d")) g.w = ini.w + dx;
+        if (lado.includes("e")) { g.w = ini.w - dx; g.x = ini.x + dx; }
+        if (lado.includes("b")) g.h = ini.h + dy;
+        aplicar(g);
+      };
+      const soltar = () => { al.removeEventListener("pointermove", mover); al.removeEventListener("pointerup", soltar);
+        document.body.classList.remove("redimensionando"); gravar(atual()); };
+      al.addEventListener("pointermove", mover); al.addEventListener("pointerup", soltar);
+    });
+  }
+  // duplo clique numa alça: volta ao tamanho padrão
+  jan.addEventListener("dblclick", (e) => { if (e.target.closest(".janela-alca")) { gravar(null); aplicar(null); } });
+  addEventListener("resize", () => aplicar(ler()));
+}
+
 // Equipe e atividade: usados no prédio (sede) e na tela Escritório em pixel art.
 function novoFeed() {
   const itens = [];
@@ -3050,6 +3116,7 @@ function iniciarSede() {
     e.preventDefault(); abrirTrabalho(+l.dataset.trab, sedeAtualizar);
   });
   const fechar = () => { location.hash = "#/sede"; };
+  janelaFlexivel();
   $("#janela-fechar").addEventListener("click", fechar);
   $("#janela-predio").addEventListener("click", fechar);
   document.addEventListener("keydown", (e) => {
