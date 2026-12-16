@@ -22,7 +22,10 @@ import urllib.request
 from pathlib import Path
 
 BRAPI = "https://brapi.dev/api"
-BINANCE = "https://api.binance.com/api/v3"
+# Só dados públicos de mercado: o endereço "market data only" da Binance não bloqueia por país (o
+# api.binance.com responde 451 para servidores em lugares restritos, como os EUA). O outro fica de reserva.
+BINANCE_HOSTS = ["https://data-api.binance.vision/api/v3", "https://api.binance.com/api/v3"]
+BINANCE = BINANCE_HOSTS[0]
 BCB = "https://api.bcb.gov.br/dados/serie/bcdata.sgs.{serie}/dados/ultimos/{n}?formato=json"
 TETO_MENSAL = int(os.environ.get("HAIZEN_BRAPI_TETO", "14000"))     # o gratuito dá 15.000
 SEM_TOKEN = {"PETR4", "VALE3", "ITUB4", "MGLU3"}                       # a brapi libera estes sem chave
@@ -107,6 +110,25 @@ def _get(url: str, headers: dict | None = None, timeout: int = 20):
                                                **(headers or {})})
     with urllib.request.urlopen(req, timeout=timeout) as r:      # noqa: S310 (URLs fixas acima)
         return json.loads(r.read().decode("utf-8"))
+
+
+_BINANCE_OK = {"host": BINANCE_HOSTS[0]}
+
+
+def binance(caminho: str, params: dict, timeout: int = 15):
+    """GET num endpoint público da Binance, tentando os endereços em ordem (lembra o que funcionou)."""
+    ordem = [_BINANCE_OK["host"]] + [h for h in BINANCE_HOSTS if h != _BINANCE_OK["host"]]
+    ultimo = ""
+    for host in ordem:
+        try:
+            r = _get(f"{host}{caminho}?{urllib.parse.urlencode(params)}", timeout=timeout)
+            _BINANCE_OK["host"] = host
+            return r
+        except urllib.error.HTTPError as e:
+            ultimo = "a Binance bloqueia o país deste servidor (451)" if e.code == 451 else f"HTTP {e.code}"
+        except (urllib.error.URLError, TimeoutError, ValueError) as e:
+            ultimo = str(e)[:160]
+    raise SemDados(f"Binance indisponível: {ultimo}")
 
 
 def _brapi(caminho: str, params: dict) -> dict:
@@ -209,10 +231,7 @@ def _hist_brapi(ticker: str) -> list[dict]:
 
 
 def _hist_binance(par: str) -> list[dict]:
-    try:
-        linhas = _get(f"{BINANCE}/klines?{urllib.parse.urlencode({'symbol': par, 'interval': '1d', 'limit': 100})}")
-    except (urllib.error.URLError, TimeoutError, ValueError) as e:
-        raise SemDados(f"Binance fora do ar ({e})") from None
+    linhas = binance("/klines", {"symbol": par, "interval": "1d", "limit": 100})
     barras = [{"t": int(l[0]) // 1000, "o": float(l[1]), "h": float(l[2]), "l": float(l[3]), "c": float(l[4]),
                "v": float(l[7])} for l in linhas]       # l[7] = volume em reais (quote asset)
     if not barras:
@@ -229,7 +248,7 @@ def cotacao(ticker: str) -> dict:
         return c
     try:
         if classe(ticker) == "cripto":
-            d = _get(f"{BINANCE}/ticker/24hr?symbol={urllib.parse.quote(ticker)}")
+            d = binance("/ticker/24hr", {"symbol": ticker})
             c = {"preco": float(d["lastPrice"]), "variacao": float(d["priceChangePercent"]),
                  "maxima": float(d["highPrice"]), "minima": float(d["lowPrice"]), "quando": int(time.time())}
         else:

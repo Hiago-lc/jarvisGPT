@@ -188,3 +188,24 @@ class BacktestPlanoTests(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BinanceTests(unittest.TestCase):
+    def test_451_tenta_o_endereco_so_de_dados(self):
+        import urllib.error
+        from haizen.trade import dados
+        dados._BINANCE_OK["host"] = dados.BINANCE_HOSTS[1]          # como se tivesse começado pelo bloqueado
+        chamadas = []
+        def get(url, headers=None, timeout=20):
+            chamadas.append(url)
+            if "api.binance.com" in url:
+                raise urllib.error.HTTPError(url, 451, "", {}, None)
+            return [[0, "1", "2", "0.5", "1.5", "1", 0, "10"]]
+        with mock.patch.object(dados, "_get", side_effect=get):
+            self.assertEqual(dados.binance("/klines", {"symbol": "BTCBRL"})[0][4], "1.5")
+            dados.binance("/klines", {"symbol": "BTCBRL"})
+        self.assertIn("data-api.binance.vision", chamadas[1])
+        self.assertIn("data-api.binance.vision", chamadas[2])            # lembra o que funcionou
+        with mock.patch.object(dados, "_get", side_effect=urllib.error.HTTPError("u", 451, "", {}, None)):
+            with self.assertRaisesRegex(dados.SemDados, "451"):
+                dados.binance("/klines", {})

@@ -124,10 +124,7 @@ def velas(par: str, intervalo: str = "5m", limite: int = 288, fim_ms: int | None
     q = {"symbol": par, "interval": intervalo, "limit": limite}
     if fim_ms:
         q["endTime"] = fim_ms
-    try:
-        linhas = dados._get(f"{dados.BINANCE}/klines?{urllib.parse.urlencode(q)}", timeout=10)
-    except (urllib.error.URLError, TimeoutError, ValueError) as e:
-        raise dados.SemDados(f"Binance fora do ar ({e})") from None
+    linhas = dados.binance("/klines", q, timeout=10)
     agora = time.time() * 1000
     return [{"t": int(l[0]) // 1000, "o": float(l[1]), "h": float(l[2]), "l": float(l[3]), "c": float(l[4]),
              "v": float(l[7]), "fechada": int(l[6]) < agora} for l in linhas]

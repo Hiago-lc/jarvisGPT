@@ -114,6 +114,20 @@ def claude() -> bool:
     return rc == 0
 
 
+def mercado() -> bool:
+    print("\nSala de Trade")
+    from haizen.trade import dados
+    try:
+        v = dados.binance("/klines", {"symbol": "BTCBRL", "interval": "1m", "limit": 1})
+        _linha(OK, "Binance (day trade)", f"BTC a R$ {float(v[-1][4]):,.0f} via {dados._BINANCE_OK['host'].split('/')[2]}".replace(",", "."))
+        ok = True
+    except dados.SemDados as e:
+        _linha(FALHA, "Binance (day trade)", str(e))
+        ok = False
+    _linha(OK if dados.tem_token() else AVISO, "brapi (swing B3)", "chave salva" if dados.tem_token() else "sem chave (Trade → Swing → salvar token)")
+    return ok
+
+
 def saude() -> bool:
     print("\nSaúde")
     from haizen import vigia
@@ -139,6 +153,8 @@ def main(argv: list[str] | None = None) -> int:
         resultados.append(motion(renderizar="--rapido" not in args))
     if not args or "claude" in args:
         resultados.append(claude())
+    if not args or "trade" in args:
+        resultados.append(mercado())
     if not args or "saude" in args:
         resultados.append(saude())
     print("\nTudo certo." if all(resultados) else "\nHá itens com ✘ acima. Me mande essa saída que eu resolvo.")
