@@ -160,9 +160,64 @@ class TrafegoTests(unittest.TestCase):
         with patch("haizen.worker.iniciar"), patch("haizen.servicos.criar_projeto",
                                                    return_value={"projeto": {"id": 7}, "aviso": ""}) as cp:
             r = self.t.aprovar(a["id"])
-        self.assertEqual(r["status"], "aplicada")
+        self.assertEqual(r["status"], "produzindo")                  # fica esperando a equipe
         self.assertIn("projeto 7", r["resultado"])
         self.assertEqual(cp.call_args[0][1], "Viagens Sol")
+        self.assertEqual(json.loads(r["detalhes"])["projeto_id"], 7)
+        self.assertEqual([x["id"] for x in self.t.acoes("produzindo")], [a["id"]])
+        self.t.sincronizar_criativos()                                # o projeto 7 não existe aqui: some da lista
+        self.assertEqual(self.t.acao(a["id"])["status"], "rejeitada")
+
+    def _projeto_com_peca(self, status="aprovado"):
+        from haizen import store
+        pasta = Path(self.dir.name) / "CLIENTES" / "Viagens Sol" / "02 - criativos"
+        pasta.mkdir(parents=True, exist_ok=True)
+        (pasta / "01 - Feed.png").write_bytes(b"png")
+        (pasta / "Textos.txt").write_text("Feed: Porto Seguro em janeiro", encoding="utf-8")
+        pr = store.criar_projeto("Criativos", "pedido", 1)
+        g = store.criar_trabalho("gerente", "plano", "claude", 1, projeto_id=pr["id"], etapa=0)
+        store.atualizar(g["id"], status="aprovado")
+        t = store.criar_trabalho("criativos", "posts", "claude", 1, projeto_id=pr["id"], etapa=1)
+        store.atualizar(t["id"], status=status, pasta=str(pasta))
+        return pr["id"], t["id"], pasta
+
+    def test_pecas_aprovadas_voltam_como_subir_criativo(self):
+        self._conectar()
+        pid, tid, pasta = self._projeto_com_peca(status="aguardando_aprovacao")
+        a = self.t.propor("act_1", "criativo", "Remarketing", "fadiga", "conjunto", "120400", para="2 vídeos")
+        with patch("haizen.worker.iniciar"), patch("haizen.servicos.criar_projeto",
+                                                   return_value={"projeto": {"id": pid}, "aviso": ""}):
+            self.t.aprovar(a["id"])
+        self.assertEqual(self.t.sincronizar_criativos(), [])          # ainda esperando a sua aprovação
+        self.assertEqual(self.t.acao(a["id"])["status"], "produzindo")
+        from haizen import store
+        store.atualizar(tid, status="aprovado")
+        with patch.object(self.t, "preparar_criativos", return_value={"id": 99}) as prep, \
+                patch("threading.Thread", side_effect=lambda target, **kw: type("T", (), {"start": lambda s: target()})()):
+            self.assertEqual(self.t.sincronizar_criativos(), [a["id"]])
+        self.assertEqual(prep.call_args.kwargs["trabalhos"], [tid])
+        self.assertIn("120400", prep.call_args[0][1])                 # prefere o conjunto que pediu
+        r = self.t.acao(a["id"])
+        self.assertEqual(r["status"], "aplicada")
+        self.assertIn("proposta 99", r["resultado"])
+        with patch.object(self.t, "preparar_criativos") as prep2:
+            self.t.sincronizar_criativos()
+        prep2.assert_not_called()                                    # volta uma vez só
+
+    def test_pedido_antigo_tambem_volta_e_desistir(self):
+        self._conectar()
+        pid, tid, _ = self._projeto_com_peca(status="executando")
+        a = self.t.propor("act_1", "criativo", "Remarketing", "fadiga", "conjunto", "9")
+        self.t._mudar(a["id"], "aplicada", f"projeto {pid} aberto para a equipe de criação")   # versão anterior
+        self.t.sincronizar_criativos()
+        self.assertEqual(self.t.acao(a["id"])["status"], "produzindo")
+        r = self.t.rejeitar(a["id"])
+        self.assertEqual(r["status"], "rejeitada")
+        from haizen import store
+        store.atualizar(tid, status="aprovado")
+        with patch.object(self.t, "preparar_criativos") as prep:
+            self.t.sincronizar_criativos()
+        prep.assert_not_called()
 
     def test_horario_e_resumo(self):
         self._conectar()

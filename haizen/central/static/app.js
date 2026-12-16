@@ -1708,7 +1708,17 @@ const numBR = (v, casas = 0) => (v === null || v === undefined || v === "" || Nu
 
 function cartaoAcao(a) {
   const mud = a.de || a.para ? `<span class="traf-mudanca">${esc(a.tipo === "orcamento" ? `R$ ${a.de}` : a.de)} → <strong>${esc(a.tipo === "orcamento" ? `R$ ${a.para}` : a.para)}</strong></span>` : "";
-  const estado = a.status === "aplicando" ? '<span class="traf-estado">Aplicando no Meta…</span>'
+  if (a.status === "produzindo") {
+    const pid = a.detalhes?.projeto_id;
+    return `<article class="traf-acao traf-na-equipe">
+    <div class="traf-acao-topo"><span class="traf-tipo tipo-${esc(a.tipo)}">${esc(TRAF_TIPOS[a.tipo] || a.tipo)}</span>
+      <span class="sub">${esc(a.conta_nome || a.conta_id)}${a.nivel ? ` · ${esc(TRAF_NIVEL[a.nivel] || a.nivel)}` : ""}</span></div>
+    <p class="traf-alvo">${esc(a.alvo_nome || "—")}</p>
+    <p class="traf-estado">Na equipe de criação${pid ? ` (projeto ${pid})` : ""}. Quando você aprovar as peças no Escritório, elas voltam aqui como "Subir criativos", com conjunto e textos prontos.</p>
+    <div class="traf-botoes"><button class="botao" data-rejeitar="${a.id}">Não subir mais</button>
+      <a class="botao" href="#/escritorio">Ver no Escritório</a></div></article>`;
+  }
+  const estado = a.status === "aplicando" ? `<span class="traf-estado">${a.tipo === "criativo" ? esc(a.resultado || "Montando a subida…") : "Aplicando no Meta…"}</span>`
     : a.status === "falhou" ? `<details class="traf-falha" open><summary>Não terminou: o gestor explica e pergunta</summary><p>${esc(a.resultado)}</p></details>
       <label class="traf-nota">Responda ao gestor antes de tentar de novo (opcional)<textarea data-nota="${a.id}" rows="2" placeholder="Ex.: mexi no Gerenciador, confira o estado atual; no lugar do criativo arquivado use o vídeo Depoimento Ana"></textarea></label>` : "";
   const botoes = a.status === "aplicando" ? "" : `<div class="traf-botoes">

@@ -598,8 +598,11 @@ def editar(aid: int, campos: dict) -> dict:
 
 def rejeitar(aid: int, motivo: str = "") -> dict:
     a = acao(aid)
-    if a["status"] not in ("proposta", "falhou"):
+    if a["status"] not in ("proposta", "falhou", "produzindo"):
         raise ValueError(f"a ação {aid} está {a['status']}")
+    if a["status"] == "produzindo":                  # desistiu: as peças não voltam mais para cá
+        _guardar_detalhes(aid, devolvido=True)
+        return _mudar(aid, "rejeitada", motivo or "você desistiu de subir as peças desta ação")
     return _mudar(aid, "rejeitada", motivo or "rejeitada por você")
 
 
@@ -613,6 +616,10 @@ def aprovar(aid: int, em_segundo_plano: bool = True, ativar: bool = False, nota:
     if a["tipo"] == "manual":
         return _mudar(aid, "anotada", "aprovada: é para fazer à mão (o Atlas não altera isso sozinho)")
     if a["tipo"] == "criativo":
+        if _detalhes(a).get("projeto_id"):
+            # já tem projeto na equipe: tentar de novo é só refazer a volta das peças, não abrir outro
+            _mudar(aid, "produzindo", f"projeto {_detalhes(a)['projeto_id']} na equipe de criação")
+            return devolver_criativos(aid, em_segundo_plano=em_segundo_plano)
         return _criativo(a)
     if not a["alvo_id"] and a["tipo"] not in CRIAM:
         raise ValueError("a ação não tem o id do Meta; peça uma nova análise")
@@ -630,13 +637,112 @@ def aprovar(aid: int, em_segundo_plano: bool = True, ativar: bool = False, nota:
 
 
 def _criativo(a: dict) -> dict:
+    """Abre o projeto na equipe de criação. A ação fica 'produzindo' e volta sozinha para o Tráfego
+    quando você aprovar as peças no Escritório (devolver_criativos)."""
     from haizen import servicos, worker
     c = conta(a["conta_id"])
     pedido = (f"Criativos novos para o Meta Ads da conta {c['nome']} ({a['nivel']} \"{a['alvo_nome']}\").\n"
-              f"Por quê: {a['motivo']}\nO que se espera: {a['impacto']}\n{a['para']}")
+              f"Por quê: {a['motivo']}\nO que se espera: {a['impacto']}\n{a['para']}\n"
+              "Entregue as peças finais (PNG/JPG/MP4) e um Textos.txt com texto principal, título e CTA de cada uma: "
+              "depois de aprovadas elas voltam para o Tráfego para subir como anúncios.")
     r = servicos.criar_projeto(pedido, c.get("cliente_nome") or "", f"Criativos Meta Ads - {c['nome']}"[:80])
     worker.iniciar()
-    return _mudar(a["id"], "aplicada", f"projeto {r['projeto']['id']} aberto para a equipe de criação")
+    _guardar_detalhes(a["id"], projeto_id=r["projeto"]["id"])
+    return _mudar(a["id"], "produzindo", f"projeto {r['projeto']['id']} na equipe de criação: quando você aprovar "
+                                         "as peças no Escritório, elas voltam aqui prontas para subir")
+
+
+def _guardar_detalhes(aid: int, **novos) -> None:
+    det = {**_detalhes(acao(aid)), **novos}
+    with store.conexao() as con:
+        con.execute("UPDATE trafego_acoes SET detalhes=? WHERE id=?", (json.dumps(det, ensure_ascii=False)[:12000], aid))
+
+
+_PROJ_ANTIGO = re.compile(r"projeto (\d+) aberto para a equipe de criação")
+_DEVOLVENDO: set[int] = set()
+
+
+def _projeto_da_acao(a: dict) -> int | None:
+    pid = _detalhes(a).get("projeto_id")
+    if not pid and a["status"] == "aplicada":           # pedidos de antes desta versão: o id está no texto
+        m = _PROJ_ANTIGO.search(a.get("resultado") or "")
+        pid = int(m.group(1)) if m else None
+    return int(pid) if pid else None
+
+
+def pecas_do_projeto(pid: int) -> list[int]:
+    """Trabalhos aprovados do projeto que têm imagem ou vídeo final."""
+    ids = []
+    for t in store.trabalhos_do_projeto(pid):
+        if t["status"] != "aprovado" or not t.get("pasta") or not Path(t["pasta"]).is_dir():
+            continue
+        if any(f.is_file() and f.suffix.lower() in _IMAGENS + _VIDEOS for f in Path(t["pasta"]).iterdir()):
+            ids.append(t["id"])
+    return ids
+
+
+def sincronizar_criativos() -> list[int]:
+    """Pedidos de criativo na equipe: projeto concluído (tudo aprovado no Escritório) → monta a proposta
+    'subir criativo' com as peças aprovadas. Devolve os ids das ações que voltaram."""
+    from haizen import servicos
+    voltaram = []
+    limite = time.time() - 60 * 86400
+    for a in acoes(("produzindo", "aplicada"), 200):
+        if a["tipo"] != "criativo" or a["id"] in _DEVOLVENDO or _detalhes(a).get("devolvido"):
+            continue
+        if a["status"] == "aplicada" and (a.get("atualizado_em") or 0) < limite:
+            continue
+        pid = _projeto_da_acao(a)
+        if not pid:
+            continue
+        proj = store.projeto(pid)
+        if proj is None:
+            _guardar_detalhes(a["id"], devolvido=True)
+            if a["status"] == "produzindo":          # antigo sem projeto: só deixa quieto no histórico
+                _mudar(a["id"], "rejeitada", f"o projeto {pid} foi excluído no Escritório")
+            continue
+        if servicos.situacao_projeto(store.trabalhos_do_projeto(pid)) != "concluido":
+            if a["status"] == "aplicada":           # antigo: passa a aparecer como 'na equipe'
+                _guardar_detalhes(a["id"], projeto_id=pid)
+                _mudar(a["id"], "produzindo", f"projeto {pid} na equipe de criação")
+            continue
+        _guardar_detalhes(a["id"], projeto_id=pid)
+        devolver_criativos(a["id"])
+        voltaram.append(a["id"])
+    return voltaram
+
+
+def devolver_criativos(aid: int, em_segundo_plano: bool = True) -> dict:
+    """As peças aprovadas do projeto viram uma proposta 'subir criativo' (o gestor escolhe o conjunto e
+    escreve os textos; nada sobe antes da sua aprovação)."""
+    a = acao(aid)
+    pid = _projeto_da_acao(a)
+    if not pid:
+        raise ValueError("esta ação não tem projeto na equipe")
+    if aid in _DEVOLVENDO:
+        return a
+    _DEVOLVENDO.add(aid)
+    _mudar(aid, "aplicando", f"peças do projeto {pid} aprovadas: o gestor está montando a subida (conjunto e textos)")
+
+    def _fazer():
+        try:
+            trabalhos = pecas_do_projeto(pid)
+            if not trabalhos:
+                _guardar_detalhes(aid, devolvido=True)
+                return _mudar(aid, "aplicada", f"projeto {pid} concluído, mas sem imagem ou vídeo final para subir")
+            pedido = (f"Peças novas aprovadas para o {a['nivel']} \"{a['alvo_nome']}\" (id {a['alvo_id']}). "
+                      f"Prefira esse {a['nivel']} se ainda estiver ativo e fizer sentido. Por que foram pedidas: {a['motivo']}")
+            nova = preparar_criativos(a["conta_id"], pedido, trabalhos=trabalhos)
+            _guardar_detalhes(aid, devolvido=True, proposta_id=nova["id"])
+            return _mudar(aid, "aplicada", f"peças do projeto {pid} voltaram: proposta {nova['id']} pronta para subir")
+        except Exception as e:  # noqa: BLE001
+            return _mudar(aid, "falhou", f"as peças do projeto {pid} estão aprovadas, mas não montei a subida: {e}"[:1500])
+        finally:
+            _DEVOLVENDO.discard(aid)
+    if em_segundo_plano:
+        threading.Thread(target=_fazer, daemon=True, name=f"trafego-devolver-{aid}").start()
+        return acao(aid)
+    return _fazer()
 
 
 def instrucao_aplicar(a: dict) -> str:
@@ -848,13 +954,16 @@ def arquivos_do_trabalho(tid: int) -> tuple[list[Path], str]:
 
 
 def preparar_criativos(conta_id: str, pedido: str, trabalho_id: int | None = None,
-                       anexos: list | None = None) -> dict:
+                       anexos: list | None = None, trabalhos: list[int] | None = None) -> dict:
     """O gestor monta a proposta 'subir criativo': escolhe o conjunto, escreve o texto
     principal, o título e o CTA de cada peça. Nada sobe antes da sua aprovação."""
     c = conta(conta_id)
     arquivos, textos = ([], "")
-    if trabalho_id:
-        arquivos, textos = arquivos_do_trabalho(trabalho_id)
+    for tid in ([trabalho_id] if trabalho_id else []) + list(trabalhos or []):
+        fs, tx = arquivos_do_trabalho(tid)
+        arquivos += fs
+        textos = (textos + "\n\n" + tx).strip() if tx else textos
+    textos = textos[:8000]
     if anexos:
         from haizen.central import anexos as _anexos
         arquivos += [Path(d["caminho"]) for d in _anexos.varios(anexos)]
@@ -1019,6 +1128,10 @@ def iniciar_agenda() -> None:
     def _laco():
         while True:
             try:
+                sincronizar_criativos()
+            except Exception as e:  # noqa: BLE001
+                print(f"[Tráfego] criativos da equipe: {e}")
+            try:
                 if hora_de_rodar() and executor.claude_disponivel():
                     rodada_diaria()
             except Exception as e:  # noqa: BLE001
@@ -1060,10 +1173,14 @@ def situacao_envio() -> dict:
 
 
 def painel() -> dict:
+    try:
+        sincronizar_criativos()
+    except Exception as e:  # noqa: BLE001
+        print(f"[Tráfego] criativos da equipe: {e}")
     c = config()
     return {"config": {k: c[k] for k in ("horario", "whatsapp_ativo", "whatsapp_contato", "ultima_rodada",
                                            "aviso_conexao")}, "envio": situacao_envio(),
             "conectado": bool(c["conectado_em"]), "conectado_em": c["conectado_em"],
             "estado": dict(ESTADO), "contas": contas_lista(), "analises": ultimas_analises(),
-            "acoes": [{**a, "detalhes": _detalhes(a)} for a in acoes(("proposta", "aplicando", "falhou"))],
+            "acoes": [{**a, "detalhes": _detalhes(a)} for a in acoes(("proposta", "aplicando", "falhou", "produzindo"))],
             "historico": acoes(("aplicada", "rejeitada", "anotada"), 20)}
