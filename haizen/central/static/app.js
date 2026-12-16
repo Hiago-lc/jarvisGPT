@@ -158,10 +158,9 @@ let NATIVO = null;          // quem, na tela atual, quer saber do estado da jane
 const EXPORTANDO = new URLSearchParams(location.search).has("exportar");
 if (EXPORTANDO) document.documentElement.classList.add("exportando");
 
-// Visual: "pixel" (padrão: prédio como central, telas em janelas) ou "classico". A janela do
-// Atlas no PC (?app=1), a central embutida e a exportação continuam no visual clássico.
-const TEMA = (() => { try { return localStorage.getItem("tema") || "pixel"; } catch (e) { return "pixel"; } })();
-const TEMA_PIXEL = TEMA === "pixel" && !APP && !EXPORTANDO;
+// Visual da sede: prédio como central e telas em janelas. Só a janela do Atlas no PC (?app=1) e a
+// exportação de PDF/JPG usam o layout simples (lá não há espaço para o prédio).
+const TEMA_PIXEL = !APP && !EXPORTANDO;
 const SEDE_ATIVA = TEMA_PIXEL && !EMBUTIDO && typeof EscritorioIso !== "undefined";
 if (TEMA_PIXEL) document.body.classList.add("tema-pixel");
 if (SEDE_ATIVA) document.body.classList.add("sede");
@@ -2895,7 +2894,7 @@ function iniciarSede() {
     aoVoce: () => suaMesa(SEDE.dados, sedeAtualizar),
     aoAtlas: () => { location.hash = "#/jarvis"; },
     aoArea: (rota) => { location.hash = `#/${rota}`; },
-    fonte: '"Pixelify Sans", system-ui, sans-serif',
+    fonte: '"Nunito", system-ui, sans-serif',
     margem: () => {                       // o prédio se enquadra no espaço que os painéis e a doca deixam
       const celular = matchMedia("(max-width: 760px)").matches;
       const aberto = (id) => !$(`#${id}`).classList.contains("min");
@@ -4206,15 +4205,6 @@ ROTAS.uso = async () => {
 async function iniciar() {
   // Doca do tema pixel: o nome de cada área aparece ao passar o mouse
   $$(".trilho nav a").forEach((a) => { if (!a.title) a.title = $("span", a)?.textContent.trim() || ""; });
-  const tema = $("#trocar-tema");
-  if (tema) {
-    $("span", tema).textContent = TEMA_PIXEL ? "Visual clássico" : "Visual novo";
-    tema.hidden = APP || EXPORTANDO;
-    tema.addEventListener("click", () => {
-      try { localStorage.setItem("tema", TEMA_PIXEL ? "classico" : "pixel"); } catch (e) {}
-      location.reload();
-    });
-  }
   iniciarSede();
   lacoAvisos();
   try { await api("GET", "janela/estado"); PONTE = true; } catch (_) { PONTE = false; }

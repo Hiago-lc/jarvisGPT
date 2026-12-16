@@ -66,19 +66,21 @@ class TemaPixelTests(unittest.TestCase):
         html = (STATIC / "index.html").read_text(encoding="utf-8")
         self.assertIn("/tema-pixel.css", html)
         css = (STATIC / "tema-pixel.css").read_text(encoding="utf-8")
-        for peso in (400, 600, 700):
-            self.assertIn(f"/pixel/pixelify-{peso}.woff2", css)
-            self.assertTrue((STATIC / "pixel" / f"pixelify-{peso}.woff2").is_file())
-        self.assertTrue((STATIC / "pixel" / "OFL-Pixelify-Sans.txt").is_file())   # licença da fonte junto
+        for peso in (400, 600, 700, 800):
+            self.assertIn(f"/fontes/nunito-{peso}.woff2", css)
+            self.assertTrue((STATIC / "fontes" / f"nunito-{peso}.woff2").is_file())
+        self.assertTrue((STATIC / "fontes" / "OFL-Nunito.txt").is_file())   # licença da fonte junto
+        self.assertNotIn("Pixelify", css)
         self.assertEqual(servidor._TIPOS[".woff2"], "font/woff2")
 
-    def test_sede_tem_janela_e_volta_ao_classico(self):
+    def test_sede_sempre_com_janela(self):
         html = (STATIC / "index.html").read_text(encoding="utf-8")
-        for id_ in ('id="sede-canvas"', 'id="janela"', 'id="janela-fechar"', 'id="trocar-tema"', 'id="conteudo"'):
+        for id_ in ('id="sede-canvas"', 'id="janela"', 'id="janela-fechar"', 'id="conteudo"'):
             self.assertIn(id_, html)
+        self.assertNotIn('id="trocar-tema"', html)             # o visual antigo saiu
         js = (STATIC / "app.js").read_text(encoding="utf-8")
-        self.assertIn('localStorage.getItem("tema")', js)
-        self.assertIn("TEMA_PIXEL && !EMBUTIDO", js)          # central embutida e janela do PC: visual clássico
+        self.assertIn("const TEMA_PIXEL = !APP && !EXPORTANDO;", js)
+        self.assertNotIn('localStorage.getItem("tema")', js)
 
     def test_cada_area_tem_um_lugar_no_predio(self):
         js = (STATIC / "escritorio.js").read_text(encoding="utf-8")
