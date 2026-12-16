@@ -60,7 +60,7 @@ case "$comando" in
     # os pacotes do Node instalados acima ficam visíveis para os scripts das skills
     grep -q '^NODE_PATH=' "$ENVF" || echo "NODE_PATH=/var/lib/jarvis/.npm-global/lib/node_modules" >> "$ENVF"
     grep -q 'npm-global/bin' "$ENVF" || sed -i 's#^PATH=#PATH=/var/lib/jarvis/.npm-global/bin:#' "$ENVF"
-    comoJarvis "$APP/.venv/bin/python" -c "from haizen import skills; print(skills.instalar()['mensagem'])"
+    comoJarvis env PYTHONPATH="$APP" "$APP/.venv/bin/python" -c "from haizen import skills; print(skills.instalar()['mensagem'])"
     echo "Preparando o Remotion (motion graphics), uma vez só..."
     sudo -u jarvis -H bash -c 'set -e; mkdir -p ~/remotion; cd ~/remotion
       [ -f base/package.json ] || npx --yes create-video@latest --yes --blank --no-tailwind base >/dev/null
@@ -150,7 +150,7 @@ EOF
     # Confere Drive (e o link "Abrir pasta"), motion (render de teste de 2 s), Claude e saúde.
     # Partes: sudo jarvis diagnostico drive | motion | claude | trade | saude   (motion --rapido pula o render)
     shift || true
-    comoJarvis "$APP/.venv/bin/python" -c "import sys; from haizen import diagnostico; sys.exit(diagnostico.main(sys.argv[1:]))" "$@"
+    comoJarvis env PYTHONPATH="$APP" "$APP/.venv/bin/python" -c "import sys; from haizen import diagnostico; sys.exit(diagnostico.main(sys.argv[1:]))" "$@"
     ;;
   *)
     echo "Uso: sudo jarvis drive | pastas | fontes | skills | claude | importar [arquivo] | diagnostico [drive|motion|claude|trade|saude] | iniciar | reiniciar | parar | status | logs | atualizar"
