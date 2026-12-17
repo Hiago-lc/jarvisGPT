@@ -44,15 +44,52 @@ def salvar(nome: str, dados: bytes) -> dict:
     return descrever(aid)
 
 
+_ID = re.compile(r"(\d{8}-\d{6}-\d{3})-")
+
+
+def _normal(nome: str) -> str:
+    """Forma comparável de um nome: o agente às vezes redigita o nome com outra forma de acento
+    (NFD do Mac x NFC), "x" no lugar de "×", traço longo, espaço duplo ou outra caixa."""
+    import unicodedata
+    n = unicodedata.normalize("NFC", str(nome or "")).casefold()
+    for de, para in (("×", "x"), ("–", "-"), ("—", "-"), ("_", " ")):
+        n = n.replace(de, para)
+    return " ".join(n.replace(" - ", "-").replace(" -", "-").replace("- ", "-").split())
+
+
 def caminho(aid: str) -> Path:
-    """O arquivo de um id (ou de um caminho dentro da pasta de anexos). Nada fora dela."""
+    """O arquivo de um id, de um caminho na pasta de anexos ou do nome original. Nada fora dela."""
     raiz = pasta().resolve()
-    bruto = str(aid or "").strip()
-    p = Path(bruto) if Path(bruto).is_absolute() else raiz / _nome_seguro(bruto)
-    p = p.resolve()
-    if p.parent != raiz or not p.is_file():
-        raise KeyError(f"anexo não encontrado: {Path(bruto).name}")
-    return p
+    bruto = str(aid or "").strip().strip("[]").removeprefix("anexo:").strip()
+    nome = Path(bruto.replace("\\", "/")).name
+    p = (Path(bruto) if Path(bruto).is_absolute() else raiz / _nome_seguro(bruto)).resolve()
+    if p.parent == raiz and p.is_file():
+        return p
+    achado = _procurar(raiz, nome)
+    if achado is None:
+        raise KeyError(f"não achei o arquivo \"{nome_original(nome)}\" entre os que você enviou: mande de novo")
+    return achado
+
+
+def _procurar(raiz: Path, nome: str) -> Path | None:
+    # 1. pelo id do envio (data, hora e milésimos no começo: único)
+    m = _ID.match(nome)
+    if m:
+        cand = [f for f in raiz.glob(f"{m.group(1)}-*") if f.is_file()]
+        if len(cand) == 1:
+            return cand[0].resolve()
+        alvo = _normal(nome)
+        for f in cand:
+            if _normal(f.name) == alvo:
+                return f.resolve()
+    # 2. pelo nome (com ou sem o id), o envio mais recente primeiro
+    alvo = _normal(nome_original(nome))
+    if not alvo:
+        return None
+    for f in sorted((f for f in raiz.iterdir() if f.is_file()), key=lambda f: f.name, reverse=True):
+        if _normal(nome_original(f.name)) == alvo:
+            return f.resolve()
+    return None
 
 
 def nome_original(aid: str) -> str:
@@ -97,7 +134,9 @@ def copiar_para(ids, destino: Path) -> list[Path]:
 
 
 def texto_para_o_claude(lista: list[dict]) -> str:
-    linhas = [f"- {d['nome']}: {d['caminho']}" for d in lista]
+    linhas = [f"- {d['nome']} · id [anexo:{d['id']}] · {d['caminho']}" for d in lista]
     return ("\n\n[Arquivos que o usuário enviou junto com esta mensagem. Abra com a ferramenta Read "
-            "(imagens e PDFs você vê). Para usar num projeto, passe estes caminhos em `anexos` "
-            "do projeto_criar ou do trabalho_refazer.]\n" + "\n".join(linhas))
+            "(imagens e PDFs você vê). Para usar num projeto, no tráfego ou em outra mensagem depois, passe o "
+            "id [anexo:...] COPIADO exatamente (não redigite o nome) em `anexos` do projeto_criar, do "
+            "trabalho_refazer ou do trafego_subir_criativos. Eles ficam guardados: valem nas próximas mensagens.]\n"
+            + "\n".join(linhas))

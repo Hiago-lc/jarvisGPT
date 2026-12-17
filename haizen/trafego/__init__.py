@@ -547,15 +547,10 @@ def _caminho_peca(ref: str) -> str:
     if alvo.is_file():
         return str(alvo)
     from haizen.central import anexos as _anexos
-    m = re.fullmatch(r"\[?(?:anexo:)?([^\]/\\]+)\]?", ref)
-    if m:
-        try:
-            p = _anexos.caminho(m.group(1))
-            if p.is_file():
-                return str(p)
-        except Exception:  # noqa: BLE001
-            pass
-    raise ValueError(f"arquivo não encontrado: {ref}")
+    try:
+        return str(_anexos.caminho(ref))        # id, [anexo:ID], caminho ou nome do que você enviou
+    except KeyError as e:
+        raise ValueError(str(e).strip("'\"")) from None
 
 
 def editar(aid: int, campos: dict) -> dict:
@@ -966,7 +961,10 @@ def preparar_criativos(conta_id: str, pedido: str, trabalho_id: int | None = Non
     textos = textos[:8000]
     if anexos:
         from haizen.central import anexos as _anexos
-        arquivos += [Path(d["caminho"]) for d in _anexos.varios(anexos)]
+        try:
+            arquivos += [Path(d["caminho"]) for d in _anexos.varios(anexos)]   # aceita id, caminho ou nome redigitado
+        except KeyError as e:
+            raise ValueError(str(e).strip("'\"")) from None
     arquivos = [f for f in arquivos if f.suffix.lower() in _IMAGENS + _VIDEOS][:10]
     if not arquivos:
         raise ValueError("escolha as peças (um trabalho da HAIZEN com PNG/JPG/MP4 ou arquivos enviados)")
