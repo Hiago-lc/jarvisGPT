@@ -39,3 +39,32 @@ class BuscaDeAnexosTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MidiaEPastaTests(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.p = mock.patch("core.data_paths.data_dir", return_value=self.dir.name)
+        self.p.start()
+        from haizen.central import anexos
+        self.s = anexos.salvar("01 - Chapecó SC - Reels Stories Shorts 1080x1920.mp4", b"mp4")
+
+    def tearDown(self):
+        self.p.stop()
+        self.dir.cleanup()
+
+    def test_ferramenta_de_midia_acha_id_com_espaco_e_acento(self):
+        from haizen.googleads import midia
+        self.assertEqual(midia.arquivo(self.s["id"]).name, self.s["id"])
+        self.assertEqual(midia.arquivo(f"[anexo:{self.s['id']}]").name, self.s["id"])
+        self.assertEqual(midia.arquivo("01 - Chapeco SC - Reels Stories Shorts 1080x1920.mp4".replace("Chapeco", "Chapecó")).name, self.s["id"])
+
+    def test_pasta_com_uma_peca_vale_e_com_varias_pergunta(self):
+        from pathlib import Path
+        from haizen import trafego
+        from haizen.central import anexos
+        pasta = anexos.pasta()
+        self.assertTrue(trafego._caminho_peca(str(pasta)).endswith(".mp4"))
+        anexos.salvar("outro.png", b"png")
+        with self.assertRaisesRegex(ValueError, "diga qual"):
+            trafego._caminho_peca(str(pasta))

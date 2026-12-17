@@ -544,6 +544,9 @@ def _caminho_peca(ref: str) -> str:
     """Caminho do arquivo de uma peça: aceita o id do anexo ([anexo:ID]) ou o caminho."""
     ref = str(ref or "").strip()
     alvo = Path(ref)
+    if alvo.is_dir():                       # apontou a pasta: vale se tiver uma peça só
+        from haizen.googleads.midia import unico_arquivo_da_pasta
+        return str(unico_arquivo_da_pasta(alvo))
     if alvo.is_file():
         return str(alvo)
     from haizen.central import anexos as _anexos

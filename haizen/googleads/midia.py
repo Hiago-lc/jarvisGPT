@@ -51,22 +51,29 @@ def _raizes() -> list[Path]:
 def arquivo(ref: str) -> Path:
     """'anexo:ID', o id de um anexo, ou um caminho dentro das pastas permitidas."""
     ref = str(ref or "").strip().strip('"')
-    m = re.fullmatch(r"(?:\[?anexo:)?([A-Za-z0-9_.-]+?)\]?", ref)
-    if m and "/" not in ref and "\\" not in ref:
-        try:
-            from haizen.central import anexos
-            p = anexos.caminho(m.group(1))
-            if p.is_file():
-                return p
-        except Exception:  # noqa: BLE001
-            pass
     p = Path(ref).expanduser()
+    if p.is_dir():
+        p = unico_arquivo_da_pasta(p)
     if p.is_file():
         p = p.resolve()
         if any(r == p or r in p.parents for r in _raizes()):
             return p
         raise ValueError(f"o arquivo precisa estar nos anexos, nas pastas dos clientes ou nas entregas: {ref}")
-    raise ValueError(f"arquivo não encontrado: {ref}")
+    try:                                    # id (com espaço e acento), [anexo:ID], caminho ou nome redigitado
+        from haizen.central import anexos
+        return anexos.caminho(ref)
+    except KeyError as e:
+        raise ValueError(str(e).strip("'\"")) from None
+
+
+def unico_arquivo_da_pasta(pasta: Path) -> Path:
+    """Quando apontam uma pasta: usa a peça se for a única imagem/vídeo dela; senão diz quais existem."""
+    pecas = sorted(f for f in pasta.iterdir() if f.is_file() and f.suffix.lower() in IMAGENS + VIDEOS)
+    if len(pecas) == 1:
+        return pecas[0]
+    if not pecas:
+        raise ValueError(f"a pasta {pasta.name} não tem imagem nem vídeo")
+    raise ValueError(f"a pasta {pasta.name} tem {len(pecas)} peças; diga qual: " + ", ".join(f.name for f in pecas[:8]))
 
 
 def conferir_imagem(ref: str) -> dict:
