@@ -961,39 +961,58 @@ const STATUS_TRAB = { na_fila: "Na fila", executando: "Em execução", aguardand
 // Os arquivos que o agente produziu: miniaturas das imagens, vídeos e PDFs
 // (buscados com o cabeçalho da central e mostrados como blob).
 // ── anexos: fotos, vídeos, PDFs que você envia ao Atlas e aos projetos ─────
-async function anexoApi(url, corpo) {
-  let r;
-  try {
-    r = await fetch(url, { method: "POST", headers: { "X-Central": "1", "Content-Type": "application/octet-stream" }, body: corpo });
-  } catch (e) {
-    const err = new Error("a conexão caiu"); err.rede = true; throw err;
-  }
-  const d = await r.json().catch(() => ({}));
-  if (!r.ok) { const err = new Error(d.erro || (r.status === 413 ? "arquivo grande demais para o servidor" : `erro ${r.status}`)); err.rede = r.status >= 500 || r.status === 0; throw err; }
-  return d;
+// Envio com XMLHttpRequest: mostra o progresso byte a byte (o fetch não mostra) e desiste de uma
+// conexão travada depois de `limite` ms para tentar de novo.
+function anexoApi(url, corpo, aoProgresso = () => {}, limite = 0) {
+  return new Promise((ok, falha) => {
+    const x = new XMLHttpRequest();
+    x.open("POST", url);
+    x.setRequestHeader("X-Central", "1");
+    x.setRequestHeader("Content-Type", "application/octet-stream");
+    if (limite) x.timeout = limite;
+    x.upload.onprogress = (e) => { if (e.lengthComputable) aoProgresso(e.loaded); };
+    const erroRede = (msg) => { const e = new Error(msg); e.rede = true; falha(e); };
+    x.onerror = () => erroRede("a conexão caiu");
+    x.ontimeout = () => erroRede("a conexão travou");
+    x.onload = () => {
+      let d = {};
+      try { d = JSON.parse(x.responseText || "{}"); } catch (_) {}
+      if (x.status >= 200 && x.status < 300) return ok(d);
+      const e = new Error(d.erro || (x.status === 413 ? "arquivo grande demais para o servidor" : `erro ${x.status}`));
+      e.rede = x.status >= 500 || x.status === 0;
+      falha(e);
+    };
+    x.send(corpo);
+  });
 }
 
-// Arquivo pequeno vai de uma vez; vídeo vai em pedaços de 8 MB, cada um com novas tentativas
-// (rede de celular oscila). `progresso(0..1)` atualiza a porcentagem.
+// Arquivo pequeno vai de uma vez; vídeo vai em pedaços de 4 MB, cada um com novas tentativas
+// (rede de celular oscila). `progresso({pct, mbps, falta})` atualiza a tela.
 async function enviarAnexo(arquivo, progresso = () => {}) {
   const nome = encodeURIComponent(arquivo.name || "arquivo");
-  if (arquivo.size <= 4 * 1024 * 1024) return anexoApi(`/api/anexos?nome=${nome}`, arquivo);
-  const ini = await anexoApi(`/api/anexos/inicio?nome=${nome}&tamanho=${arquivo.size}`, new Blob([]));
-  const passo = ini.pedaco || 8 * 1024 * 1024;
+  const total = arquivo.size || 1, inicio = Date.now();
+  const contar = (feitos) => {
+    const seg = Math.max(0.5, (Date.now() - inicio) / 1000), vel = feitos / seg;
+    progresso({ pct: Math.min(99, Math.floor(feitos / total * 100)), mbps: vel / 1e6, falta: vel > 0 ? (total - feitos) / vel : null });
+  };
+  if (arquivo.size <= 2 * 1024 * 1024) return anexoApi(`/api/anexos?nome=${nome}`, arquivo, contar, 120000);
+  const ini = await anexoApi(`/api/anexos/inicio?nome=${nome}&tamanho=${arquivo.size}`, new Blob([]), () => {}, 30000);
+  const passo = 4 * 1024 * 1024;
   for (let pos = 0; pos < arquivo.size; pos += passo) {
     const parte = arquivo.slice(pos, Math.min(arquivo.size, pos + passo));
     for (let tentativa = 1; ; tentativa++) {
       try {
-        await anexoApi(`/api/anexos/parte?upload=${ini.upload}&inicio=${pos}`, parte);
+        // até 3 min por pedaço de 4 MB (mesmo numa rede bem lenta); travou, tenta de novo
+        await anexoApi(`/api/anexos/parte?upload=${ini.upload}&inicio=${pos}`, parte, (n) => contar(pos + n), 180000);
         break;
       } catch (e) {
-        if (!e.rede || tentativa >= 5) throw new Error(`${e.message} (parte ${Math.floor(pos / passo) + 1} de ${Math.ceil(arquivo.size / passo)})`);
+        if (!e.rede || tentativa >= 6) throw new Error(`${e.message} (parte ${Math.floor(pos / passo) + 1} de ${Math.ceil(arquivo.size / passo)})`);
+        contar(pos);
         await new Promise((ok) => setTimeout(ok, 1500 * tentativa));
       }
     }
-    progresso(Math.min(1, (pos + passo) / arquivo.size));
   }
-  return anexoApi(`/api/anexos/fim?upload=${ini.upload}`, new Blob([]));
+  return anexoApi(`/api/anexos/fim?upload=${ini.upload}`, new Blob([]), () => {}, 60000);
 }
 
 const tamanhoLegivel = (n) => (n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
@@ -1009,7 +1028,7 @@ function seletorAnexos(caixa, alvo = caixa, { compacto = false } = {}) {
   const desenhar = () => {
     lista.innerHTML = itens.map((a, i) => `<span class="anexo-chip${a.erro ? " erro" : ""}" title="${esc(a.erro || a.nome)}">
       ${a.url ? `<img src="${a.url}" alt="">` : '<span class="anexo-icone" aria-hidden="true">📎</span>'}
-      <span class="anexo-nome">${esc(a.nome)}</span><span class="meta">${a.enviando ? (a.pct != null ? `enviando ${a.pct}%` : "na fila…") : a.erro ? "falhou" : tamanhoLegivel(a.tamanho)}</span>
+      <span class="anexo-nome">${esc(a.nome)}</span><span class="meta">${a.enviando ? (a.pct != null ? `${a.pct}% de ${tamanhoLegivel(a.tamanho)}${a.falta != null && a.pct > 0 ? ` · ${a.mbps >= 1 ? a.mbps.toFixed(1) + " MB/s" : Math.round(a.mbps * 1000) + " KB/s"} · faltam ${a.falta > 90 ? Math.ceil(a.falta / 60) + " min" : Math.ceil(a.falta) + " s"}` : ""}` : `na fila · ${tamanhoLegivel(a.tamanho)}`) : a.erro ? "falhou" : tamanhoLegivel(a.tamanho)}</span>
       ${a.erro ? `<button type="button" class="anexo-repetir" data-repetir="${i}">Tentar de novo</button><span class="anexo-erro">${esc(a.erro)}</span>` : ""}
       <button type="button" class="anexo-tirar" data-tirar="${i}" aria-label="Tirar ${esc(a.nome)}">×</button></span>`).join("");
     $$("[data-tirar]", lista).forEach((b) => b.addEventListener("click", () => {
@@ -1032,7 +1051,11 @@ function seletorAnexos(caixa, alvo = caixa, { compacto = false } = {}) {
       const a = fila.shift();
       a.pct = 0; desenhar();
       try {
-        const d = await enviarAnexo(a.arquivo, (f) => { a.pct = Math.round(f * 100); desenhar(); });
+        let ultimo = 0;
+        const d = await enviarAnexo(a.arquivo, (p) => {
+          Object.assign(a, p);
+          if (Date.now() - ultimo > 400) { ultimo = Date.now(); desenhar(); }   // não redesenhar a cada byte
+        });
         Object.assign(a, { id: d.id, enviando: false });
       } catch (e) {
         Object.assign(a, { enviando: false, erro: e.message });
