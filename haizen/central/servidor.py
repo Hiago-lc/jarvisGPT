@@ -501,6 +501,12 @@ class _Handler(BaseHTTPRequestHandler):
             from haizen.central import anexos
             if len(partes) == 1 and metodo == "POST":
                 return anexos.salvar(q.get("nome") or "arquivo", self._bruto(anexos.LIMITE))
+            if partes[1:] == ["inicio"] and metodo == "POST":            # envio em pedaços (celular)
+                return anexos.iniciar_envio(q.get("nome") or "arquivo", int(q.get("tamanho") or 0))
+            if partes[1:] == ["parte"] and metodo in ("POST", "PUT"):
+                return anexos.gravar_parte(q.get("upload", ""), int(q.get("inicio") or 0), self._bruto(anexos.PEDACO_MAX))
+            if partes[1:] == ["fim"] and metodo == "POST":
+                return anexos.concluir_envio(q.get("upload", ""))
             if len(partes) == 2 and metodo == "GET":
                 arq = anexos.caminho(unquote(partes[1]))
                 return _Arquivo(arq.read_bytes(), anexos.tipo(arq))

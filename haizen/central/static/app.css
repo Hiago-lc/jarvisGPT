@@ -1022,3 +1022,7 @@ html.exportando .ind-resultado { display: none; }
 .soc-passos { padding-left: 20px; line-height: 1.6; }
 .soc-passos code { overflow-wrap: anywhere; }
 .soc-com .tag, .soc-eng .tag, .soc-ideia .tag { display: inline-block; padding: 2px 8px; border-radius: 999px; background: #E7ECEB; color: var(--tinta); font-size: 12px; font-weight: 700; }
+.anexo-chip.erro { flex-wrap: wrap; }
+.anexo-erro { flex-basis: 100%; font-size: 12px; color: #B3392D; white-space: normal; }
+.anexo-repetir { border: 0; background: none; color: var(--petroleo, #16323B); font: 700 12px var(--texto); text-decoration: underline; cursor: pointer; padding: 0 4px; }
+.anexo-chip.erro .anexo-erro { order: 10; }

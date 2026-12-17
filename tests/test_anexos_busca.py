@@ -68,3 +68,43 @@ class MidiaEPastaTests(unittest.TestCase):
         anexos.salvar("outro.png", b"png")
         with self.assertRaisesRegex(ValueError, "diga qual"):
             trafego._caminho_peca(str(pasta))
+
+
+class EnvioEmPedacosTests(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.p = mock.patch("core.data_paths.data_dir", return_value=self.dir.name)
+        self.p.start()
+        from haizen.central import anexos
+        self.a = anexos
+
+    def tearDown(self):
+        self.p.stop()
+        self.dir.cleanup()
+
+    def test_partes_fora_de_ordem_e_repetidas_montam_o_arquivo(self):
+        dados = bytes(range(256)) * 100
+        e = self.a.iniciar_envio("KHOTZ.mp4", len(dados))
+        self.a.gravar_parte(e["upload"], 10000, dados[10000:])
+        self.a.gravar_parte(e["upload"], 0, dados[:10000])
+        self.a.gravar_parte(e["upload"], 0, dados[:10000])          # a mesma parte de novo (rede caiu) não estraga
+        d = self.a.concluir_envio(e["upload"])
+        self.assertEqual(self.a.caminho(d["id"]).read_bytes(), dados)
+        self.assertEqual(d["nome"], "KHOTZ.mp4")
+        with self.assertRaises(ValueError):
+            self.a.concluir_envio(e["upload"])                     # o envio acabou
+
+    def test_incompleto_grande_demais_e_token_invalido(self):
+        e = self.a.iniciar_envio("v.mp4", 100)
+        self.a.gravar_parte(e["upload"], 0, b"x" * 50)
+        with self.assertRaisesRegex(ValueError, "incompleto"):
+            self.a.concluir_envio(e["upload"])
+        with self.assertRaises(ValueError):
+            self.a.gravar_parte(e["upload"], 90, b"x" * 20)        # passa do tamanho
+        with self.assertRaisesRegex(ValueError, "grande demais"):
+            self.a.iniciar_envio("v.mp4", 3_000_000_000)
+        for t in ("../../etc/passwd", "abc"):
+            with self.assertRaises(ValueError):
+                self.a.gravar_parte(t, 0, b"x")
+        with self.assertRaises(KeyError):
+            self.a.caminho(".parciais")                             # a pasta de parciais não é anexo

@@ -6,12 +6,15 @@ copiados para a pasta do projeto, em "00 - Material enviado".
 """
 from __future__ import annotations
 
+import json
 import re
 import shutil
 import time
 from pathlib import Path
 
-LIMITE = 300_000_000            # 300 MB por arquivo (vídeos curtos de celular)
+LIMITE = 300_000_000            # 300 MB num envio único (arquivos pequenos)
+LIMITE_PARTES = 2_000_000_000   # 2 GB em pedaços (vídeos de celular)
+PEDACO_MAX = 16 * 1024 * 1024   # cada pedaço do envio em partes
 TIPOS = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
          ".webp": "image/webp", ".heic": "image/heic", ".svg": "image/svg+xml", ".pdf": "application/pdf",
          ".mp4": "video/mp4", ".mov": "video/quicktime", ".webm": "video/webm", ".mp3": "audio/mpeg",
@@ -57,6 +60,64 @@ def _normal(nome: str) -> str:
     return " ".join(n.replace(" - ", "-").replace(" -", "-").replace("- ", "-").split())
 
 
+# ── envio em pedaços (celular): cada parte vai para o disco, dá para repetir a que falhou ──
+def _parciais() -> Path:
+    p = pasta() / ".parciais"
+    p.mkdir(exist_ok=True)
+    limite = time.time() - 86400                     # restos de envios abandonados há mais de 1 dia
+    for f in p.iterdir():
+        try:
+            if f.stat().st_mtime < limite:
+                f.unlink()
+        except OSError:
+            pass
+    return p
+
+
+def iniciar_envio(nome: str, tamanho: int) -> dict:
+    import secrets
+    tamanho = int(tamanho or 0)
+    if tamanho <= 0:
+        raise ValueError("arquivo vazio")
+    if tamanho > LIMITE_PARTES:
+        raise ValueError(f"arquivo grande demais ({tamanho / 1e9:.1f} GB; máximo 2 GB)")
+    token = secrets.token_hex(16)
+    (_parciais() / f"{token}.json").write_text(json.dumps({"nome": _nome_seguro(nome), "tamanho": tamanho}), encoding="utf-8")
+    (_parciais() / token).touch()
+    return {"upload": token, "pedaco": 8 * 1024 * 1024}
+
+
+def _envio(token: str) -> tuple[Path, dict]:
+    if not re.fullmatch(r"[0-9a-f]{32}", str(token or "")):
+        raise ValueError("envio inválido")
+    arq, meta = _parciais() / token, _parciais() / f"{token}.json"
+    if not arq.exists() or not meta.exists():
+        raise ValueError("envio expirado: mande o arquivo de novo")
+    return arq, json.loads(meta.read_text(encoding="utf-8"))
+
+
+def gravar_parte(token: str, inicio: int, dados: bytes) -> dict:
+    """Grava `dados` na posição `inicio` (repetir a mesma parte é seguro)."""
+    arq, meta = _envio(token)
+    inicio = int(inicio)
+    if inicio < 0 or inicio + len(dados) > meta["tamanho"] or len(dados) > PEDACO_MAX:
+        raise ValueError("pedaço fora do tamanho do arquivo")
+    with arq.open("r+b") as f:
+        f.seek(inicio)
+        f.write(dados)
+    return {"recebido": arq.stat().st_size}
+
+
+def concluir_envio(token: str) -> dict:
+    arq, meta = _envio(token)
+    if arq.stat().st_size != meta["tamanho"]:
+        raise ValueError(f"o arquivo chegou incompleto ({arq.stat().st_size} de {meta['tamanho']} bytes): mande de novo")
+    aid = f"{time.strftime('%Y%m%d-%H%M%S')}-{int(time.time() * 1000) % 1000:03d}-{meta['nome']}"
+    arq.replace(pasta() / aid)
+    (_parciais() / f"{token}.json").unlink(missing_ok=True)
+    return descrever(aid)
+
+
 def caminho(aid: str) -> Path:
     """O arquivo de um id, de um caminho na pasta de anexos ou do nome original. Nada fora dela."""
     raiz = pasta().resolve()
@@ -86,7 +147,7 @@ def _procurar(raiz: Path, nome: str) -> Path | None:
     alvo = _normal(nome_original(nome))
     if not alvo:
         return None
-    for f in sorted((f for f in raiz.iterdir() if f.is_file()), key=lambda f: f.name, reverse=True):
+    for f in sorted((f for f in raiz.iterdir() if f.is_file() and not f.name.startswith(".")), key=lambda f: f.name, reverse=True):
         if _normal(nome_original(f.name)) == alvo:
             return f.resolve()
     return None

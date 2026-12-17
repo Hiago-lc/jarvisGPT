@@ -961,12 +961,39 @@ const STATUS_TRAB = { na_fila: "Na fila", executando: "Em execução", aguardand
 // Os arquivos que o agente produziu: miniaturas das imagens, vídeos e PDFs
 // (buscados com o cabeçalho da central e mostrados como blob).
 // ── anexos: fotos, vídeos, PDFs que você envia ao Atlas e aos projetos ─────
-async function enviarAnexo(arquivo) {
-  const r = await fetch(`/api/anexos?nome=${encodeURIComponent(arquivo.name || "arquivo")}`, {
-    method: "POST", headers: { "X-Central": "1", "Content-Type": "application/octet-stream" }, body: arquivo });
+async function anexoApi(url, corpo) {
+  let r;
+  try {
+    r = await fetch(url, { method: "POST", headers: { "X-Central": "1", "Content-Type": "application/octet-stream" }, body: corpo });
+  } catch (e) {
+    const err = new Error("a conexão caiu"); err.rede = true; throw err;
+  }
   const d = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(d.erro || `Erro ${r.status}`);
+  if (!r.ok) { const err = new Error(d.erro || (r.status === 413 ? "arquivo grande demais para o servidor" : `erro ${r.status}`)); err.rede = r.status >= 500 || r.status === 0; throw err; }
   return d;
+}
+
+// Arquivo pequeno vai de uma vez; vídeo vai em pedaços de 8 MB, cada um com novas tentativas
+// (rede de celular oscila). `progresso(0..1)` atualiza a porcentagem.
+async function enviarAnexo(arquivo, progresso = () => {}) {
+  const nome = encodeURIComponent(arquivo.name || "arquivo");
+  if (arquivo.size <= 4 * 1024 * 1024) return anexoApi(`/api/anexos?nome=${nome}`, arquivo);
+  const ini = await anexoApi(`/api/anexos/inicio?nome=${nome}&tamanho=${arquivo.size}`, new Blob([]));
+  const passo = ini.pedaco || 8 * 1024 * 1024;
+  for (let pos = 0; pos < arquivo.size; pos += passo) {
+    const parte = arquivo.slice(pos, Math.min(arquivo.size, pos + passo));
+    for (let tentativa = 1; ; tentativa++) {
+      try {
+        await anexoApi(`/api/anexos/parte?upload=${ini.upload}&inicio=${pos}`, parte);
+        break;
+      } catch (e) {
+        if (!e.rede || tentativa >= 5) throw new Error(`${e.message} (parte ${Math.floor(pos / passo) + 1} de ${Math.ceil(arquivo.size / passo)})`);
+        await new Promise((ok) => setTimeout(ok, 1500 * tentativa));
+      }
+    }
+    progresso(Math.min(1, (pos + passo) / arquivo.size));
+  }
+  return anexoApi(`/api/anexos/fim?upload=${ini.upload}`, new Blob([]));
 }
 
 const tamanhoLegivel = (n) => (n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
@@ -982,25 +1009,48 @@ function seletorAnexos(caixa, alvo = caixa, { compacto = false } = {}) {
   const desenhar = () => {
     lista.innerHTML = itens.map((a, i) => `<span class="anexo-chip${a.erro ? " erro" : ""}" title="${esc(a.erro || a.nome)}">
       ${a.url ? `<img src="${a.url}" alt="">` : '<span class="anexo-icone" aria-hidden="true">📎</span>'}
-      <span class="anexo-nome">${esc(a.nome)}</span><span class="meta">${a.enviando ? "enviando…" : a.erro ? "falhou" : tamanhoLegivel(a.tamanho)}</span>
+      <span class="anexo-nome">${esc(a.nome)}</span><span class="meta">${a.enviando ? (a.pct != null ? `enviando ${a.pct}%` : "na fila…") : a.erro ? "falhou" : tamanhoLegivel(a.tamanho)}</span>
+      ${a.erro ? `<button type="button" class="anexo-repetir" data-repetir="${i}">Tentar de novo</button><span class="anexo-erro">${esc(a.erro)}</span>` : ""}
       <button type="button" class="anexo-tirar" data-tirar="${i}" aria-label="Tirar ${esc(a.nome)}">×</button></span>`).join("");
     $$("[data-tirar]", lista).forEach((b) => b.addEventListener("click", () => {
       const [a] = itens.splice(+b.dataset.tirar, 1);
       if (a?.url) URL.revokeObjectURL(a.url);
       desenhar();
     }));
+    $$("[data-repetir]", lista).forEach((b) => b.addEventListener("click", () => {
+      const a = itens[+b.dataset.repetir];
+      if (a?.arquivo) { Object.assign(a, { erro: "", enviando: true, pct: null }); fila.push(a); pendentes++; desenhar(); andar(); }
+    }));
+  };
+  // um arquivo por vez: no celular, vários vídeos juntos disputam a mesma conexão e caem
+  const fila = [];
+  let andando = false;
+  const andar = async () => {
+    if (andando) return;
+    andando = true;
+    while (fila.length) {
+      const a = fila.shift();
+      a.pct = 0; desenhar();
+      try {
+        const d = await enviarAnexo(a.arquivo, (f) => { a.pct = Math.round(f * 100); desenhar(); });
+        Object.assign(a, { id: d.id, enviando: false });
+      } catch (e) {
+        Object.assign(a, { enviando: false, erro: e.message });
+      }
+      pendentes--; desenhar();
+    }
+    andando = false;
   };
   const adicionar = async (arquivos) => {
     for (const f of arquivos) {
-      const a = { nome: f.name || "arquivo", tamanho: f.size, enviando: true,
+      const a = { nome: f.name || "arquivo", tamanho: f.size, enviando: true, pct: null, arquivo: f,
         url: f.type?.startsWith("image/") ? URL.createObjectURL(f) : "" };
       itens.push(a);
+      fila.push(a);
       pendentes++;
-      desenhar();
-      enviarAnexo(f).then((d) => Object.assign(a, { id: d.id, enviando: false }))
-        .catch((e) => Object.assign(a, { enviando: false, erro: e.message }))
-        .finally(() => { pendentes--; desenhar(); });
     }
+    desenhar();
+    andar();
   };
   $(".anexar-botao", caixa)?.addEventListener("click", () => input.click());
   input.addEventListener("change", () => { adicionar([...input.files]); input.value = ""; });
