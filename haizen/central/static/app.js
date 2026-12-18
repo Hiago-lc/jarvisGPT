@@ -3135,8 +3135,9 @@ function socTikTok(d, op) {
       ${campo({ nome: "contato", rotulo: "Contato da HAIZEN para as páginas de termos e privacidade (e-mail ou WhatsApp)", valor: t.contato || "", largo: true })}</div>
       <div class="traf-botoes"><button class="botao" data-tt="salvar">Salvar</button>${t.app ? '<button class="botao primario" data-tt="conectar">Conectar o TikTok</button>' : ""}</div>`;
   const videos = (d.itens || []).filter((i) => (i.arquivos || []).some((a) => /\.(mp4|mov)$/i.test(a)) && ["pronto", "agendado", "publicado"].includes(i.status));
+  const cheio = (t.pendentes || 0) >= (t.limite_pendentes || 5);
   const TT_ST = { PROCESSING_UPLOAD: "TikTok processando…", PROCESSING_DOWNLOAD: "TikTok processando…", ENVIANDO: "TikTok processando…",
-    SEND_TO_USER_INBOX: "Notificação enviada: toque nela na Caixa de entrada do TikTok", PUBLISH_COMPLETE: "Publicado", FAILED: "Recusado pelo TikTok" };
+    SEND_TO_USER_INBOX: "TikTok entregou: esperando você publicar pela notificação", PUBLISH_COMPLETE: "Publicado", FAILED: "Recusado pelo TikTok" };
   const envios = (t.envios || []).map((e) => `<li class="tt-envio ${e.status === "FAILED" ? "falhou" : ""}"><span><strong>${esc(e.referencia || e.arquivo)}</strong> <span class="sub">${new Date(e.quando * 1000).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</span>
       <br><span class="tt-st">${esc(TT_ST[e.status] || e.status)}${e.motivo ? `: ${esc(e.motivo)}` : ""}</span></span>
       ${["PUBLISH_COMPLETE", "FAILED"].includes(e.status) ? "" : `<button class="botao pequeno" data-tt-status="${esc(e.publish_id)}">Atualizar</button>`}</li>`).join("");
@@ -3144,7 +3145,9 @@ function socTikTok(d, op) {
     <section class="bloco"><h2>Conectar o TikTok da HAIZEN</h2>${passos}${app}</section>`;
   return `<div class="topo"><div><h1>TikTok</h1><p class="sub">Conectado como <strong>${esc(t.usuario || "conta da HAIZEN")}</strong>. Os vídeos vão como rascunho para a caixa de entrada do TikTok: abra o app, ajuste som e capa e publique.</p></div>
       <div class="traf-topo-botoes"><button class="botao" data-tt="desconectar">Desconectar</button></div></div>
-    <section class="bloco"><h2>Vídeos prontos</h2>${videos.length ? `<ul class="lista">${videos.map((i) => `<li><span><strong>${esc(i.tema)}</strong> <span class="sub">${esc(i.formato)} · ${esc(i.status)}</span></span><button class="botao pequeno primario" data-tt-enviar="${i.id}">Mandar como rascunho</button></li>`).join("")}</ul>` : '<p class="vazio">Nenhum vídeo pronto. Os reels aprovados no calendário aparecem aqui.</p>'}
+    <section class="bloco"><h2>Vídeos prontos <span class="selo-mini">${t.pendentes || 0} de ${t.limite_pendentes || 5} esperando no TikTok (24 h)</span></h2>
+      ${cheio ? '<p class="tt-onde">O TikTok só guarda 5 vídeos esperando por conta a cada 24 h. Publique ou descarte os que estão na Caixa de entrada do app antes de mandar outro.</p>' : ""}${videos.length ? `<ul class="lista">${videos.map((i) => { const ja = (t.envios || []).find((e) => e.referencia === (i.tema || "").slice(0, 120) && e.status !== "FAILED");
+      return `<li><span><strong>${esc(i.tema)}</strong> <span class="sub">${esc(i.formato)} · ${esc(i.status)}${ja ? ` · já enviado ${new Date(ja.quando * 1000).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}` : ""}</span></span><button class="botao pequeno ${ja ? "" : "primario"}" data-tt-enviar="${i.id}" ${cheio ? "disabled" : ""}>${ja ? "Mandar de novo" : "Mandar como rascunho"}</button></li>`; }).join("")}</ul>` : '<p class="vazio">Nenhum vídeo pronto. Os reels aprovados no calendário aparecem aqui.</p>'}
       <p class="sub">O TikTok aceita até 5 rascunhos esperando a cada 24 h.</p></section>
     ${envios ? `<section class="bloco"><h2>Enviados</h2>
       <p class="tt-onde"><strong>Onde aparece no TikTok:</strong> não vai para Rascunhos. Quando o TikTok termina de processar, chega uma <strong>notificação na Caixa de entrada</strong> do app (em Notificações do sistema / atividade da conta). Toque nela: abre a edição com o vídeo para você ajustar e publicar. Use a conta que foi conectada e o app atualizado.</p>

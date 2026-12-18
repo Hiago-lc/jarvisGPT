@@ -180,6 +180,21 @@ class TikTokTests(unittest.TestCase):
         self.assertIn("quadros", r["motivo"])
         self.assertIn("quadros", self.t.situacao()["envios"][0]["motivo"])
 
+    def test_limite_de_pendentes(self):
+        import time as _t
+        agora = _t.time()
+        envios = [{"publish_id": f"p{i}", "status": "SEND_TO_USER_INBOX", "quando": agora - 60} for i in range(4)]
+        envios += [{"publish_id": "ok", "status": "PUBLISH_COMPLETE", "quando": agora},
+                   {"publish_id": "velho", "status": "SEND_TO_USER_INBOX", "quando": agora - 90000}]
+        self.t._gravar({"access_token": "x", "vence": 9e12, "envios": envios})
+        self.assertEqual(self.t.situacao()["pendentes"], 4)
+        envios.append({"publish_id": "p5", "status": "PROCESSING_UPLOAD", "quando": agora})
+        self.t._gravar({"access_token": "x", "vence": 9e12, "envios": envios})
+        video = Path(self.dir.name, "v.mp4")
+        video.write_bytes(b"x" * 10)
+        with self.assertRaisesRegex(ValueError, "5 vídeos"):
+            self.t.enviar_rascunho(video, "outro")
+
     def test_pedacos(self):
         self.assertEqual(self.t.pedacos(5_000_000), (5_000_000, 1))
         self.assertEqual(self.t.pedacos(150 * 1024 * 1024), (10 * 1024 * 1024, 15))

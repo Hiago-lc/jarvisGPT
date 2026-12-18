@@ -74,7 +74,19 @@ def situacao() -> dict:
     d = _ler()
     return {"app": bool(d.get("client_key") and d.get("client_secret")), "conectado": bool(d.get("access_token")),
             "usuario": d.get("usuario") or "", "avatar": d.get("avatar") or "", "escopos": d.get("escopos") or "",
-            "vence": d.get("refresh_vence", 0), "contato": d.get("contato", ""), "envios": (d.get("envios") or [])[:20]}
+            "vence": d.get("refresh_vence", 0), "contato": d.get("contato", ""), "envios": (d.get("envios") or [])[:20],
+            "pendentes": pendentes(d), "limite_pendentes": LIMITE_PENDENTES}
+
+
+LIMITE_PENDENTES = 5
+
+
+def pendentes(d: dict | None = None) -> int:
+    """Envios das últimas 24 h que o TikTok ainda conta como pendentes (não publicados nem recusados)."""
+    d = d if d is not None else _ler()
+    agora = time.time()
+    return sum(1 for e in d.get("envios") or [] if agora - e.get("quando", 0) < 86400
+               and e.get("status") not in ("PUBLISH_COMPLETE", "FAILED"))
 
 
 def url_autorizacao(redirect: str) -> str:
@@ -193,6 +205,9 @@ def pedacos(tamanho: int) -> tuple[int, int]:
 
 
 def enviar_rascunho(video: Path, referencia: str = "") -> dict:
+    if pendentes() >= LIMITE_PENDENTES:
+        raise ValueError("já há 5 vídeos esperando no TikTok nas últimas 24 h: publique ou descarte os que estão na "
+                         "Caixa de entrada (ou espere 24 h) antes de mandar outro")
     """Manda o MP4 como rascunho para a caixa de entrada do TikTok da HAIZEN."""
     video = Path(video)
     if not video.is_file() or video.suffix.lower() not in (".mp4", ".mov", ".webm"):
