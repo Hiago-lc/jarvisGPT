@@ -128,6 +128,37 @@ def saude() -> bool:
     return ok
 
 
+def imagens() -> bool:
+    """Fontes de imagem dos criativos: confere as chaves sem gastar (Gemini/OpenAI só consultam o modelo)."""
+    print("\nImagens (fotos de banco e IA)")
+    import os as _os
+    from haizen.producao import imagens as im
+    testes = {
+        "gemini": lambda: im._req("GET", "https://generativelanguage.googleapis.com/v1beta/models/"
+                                  + _os.environ.get("GEMINI_MODELO_IMAGEM", "gemini-3.1-flash-image"),
+                                  cab={"x-goog-api-key": im._chave("gemini")}, timeout=30),
+        "openai": lambda: im._req("GET", "https://api.openai.com/v1/models/"
+                                  + _os.environ.get("OPENAI_MODELO_IMAGEM", "gpt-image-2.5-flare"),
+                                  cab={"Authorization": f"Bearer {im._chave('openai')}"}, timeout=30),
+        "pexels": lambda: im._pexels("christmas", "vertical", 1),
+        "unsplash": lambda: im._unsplash("christmas", "vertical", 1),
+    }
+    algum = False
+    for f, info in im.situacao()["fontes"].items():
+        if not im._chave(f):
+            _linha(AVISO, f, f"sem chave ({im.CHAVES[f]} em /etc/jarvis/jarvis.env)")
+            continue
+        try:
+            testes[f]()
+            _linha(OK, f, "chave aceita" + (f", {info['mes']} imagens neste mês" if info["mes"] is not None else ""))
+            algum = True
+        except im.FalhaFonte as e:
+            _linha(FALHA, f, str(e)[:300])
+    s = im.situacao()
+    _linha(OK if algum else AVISO, "IA no mês", f"{s['ia_no_mes']} de {s['teto_ia_mes']} (HAIZEN_IMAGENS_IA_MES)")
+    return True          # sem fonte de imagem o Atlas ainda funciona (usa só o material do cliente)
+
+
 def main(argv: list[str] | None = None) -> int:
     import sys
     args = sys.argv[1:] if argv is None else argv
@@ -139,6 +170,8 @@ def main(argv: list[str] | None = None) -> int:
         resultados.append(motion(renderizar="--rapido" not in args))
     if not args or "claude" in args:
         resultados.append(claude())
+    if not args or "imagens" in args:
+        resultados.append(imagens())
     if not args or "saude" in args:
         resultados.append(saude())
     print("\nTudo certo." if all(resultados) else "\nHá itens com ✘ acima. Me mande essa saída que eu resolvo.")

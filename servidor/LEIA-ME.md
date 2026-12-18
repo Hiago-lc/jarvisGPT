@@ -71,6 +71,25 @@ Também dá para atualizar pela própria central: **Sistema → Atualizar Atlas*
 - Drive: `/srv/drive` (CLIENTES, JARVIS - backups, JARVIS - migracao)
 - O backup diário do banco continua indo para `Meu Drive/JARVIS - backups`.
 
+## Fotos e imagens por IA para os criativos (opcional)
+
+Os agentes de criação usam fundos fotográficos de verdade em vez de ilustração desenhada. Configure
+quantas fontes quiser: o Atlas usa a que estiver disponível no momento e troca sozinho se uma falhar
+(sem crédito, limite, chave recusada). Em `sudo nano /etc/jarvis/jarvis.env`:
+
+```
+PEXELS_API_KEY=chave           # grátis: https://www.pexels.com/api/
+UNSPLASH_ACCESS_KEY=chave      # grátis: https://unsplash.com/developers (Access Key)
+GEMINI_API_KEY=chave           # pago por imagem: https://aistudio.google.com/apikey
+OPENAI_API_KEY=chave           # pago por imagem: https://platform.openai.com/api-keys
+HAIZEN_IMAGENS_IA_MES=150      # teto de imagens geradas por IA por mês
+HAIZEN_IMAGENS_ORDEM=gemini,openai
+```
+
+Depois `sudo jarvis reiniciar` e confira com `sudo jarvis diagnostico imagens` (não gasta crédito).
+As chaves só vão para as ferramentas de produção: nunca para o agente nem para a pasta do cliente.
+Fotos de banco e imagens geradas nunca substituem produto, prato, loja ou equipe do cliente.
+
 ## Narração com ElevenLabs (opcional)
 
 Os vídeos com narração usam as vozes da sua conta ElevenLabs quando a chave está configurada

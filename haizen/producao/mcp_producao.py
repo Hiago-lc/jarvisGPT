@@ -455,5 +455,54 @@ def python(script: str, argumentos: list[str] | None = None) -> str:
     return _rodar([sys.executable, str(s), *[str(a) for a in (argumentos or [])]], timeout=1800)
 
 
+# ── Fotos de banco e imagens por IA (o Atlas escolhe a fonte viável no momento) ──
+@mcp.tool()
+def fontes_de_imagem() -> str:
+    """Quais fontes de imagem estão prontas agora (bancos de fotos Pexels/Unsplash e IA Gemini/OpenAI),
+    as que estão em pausa e por quê, e quantas imagens por IA já foram geradas no mês (há um teto)."""
+    import json
+    from haizen.producao import imagens
+    return json.dumps(imagens.situacao(), ensure_ascii=False, indent=1)
+
+
+@mcp.tool()
+def buscar_fotos(busca: str, pasta: str = "fontes/fotos", orientacao: str = "vertical", quantidade: int = 6) -> str:
+    """Fotos REAIS de banco (Pexels e Unsplash, uso comercial livre), em alta: ambientes, texturas, natureza,
+    objetos genéricos, pessoas genéricas. Busque em inglês e com palavras concretas ("christmas ornaments dark
+    green background bokeh lights flat lay"). orientacao: vertical, horizontal ou quadrada. Baixa as melhores
+    em `pasta` e grava os créditos em creditos.txt. Monte uma `prancha` e escolha antes de usar. Grátis."""
+    import json
+    from haizen.producao import imagens
+    try:
+        r = imagens.buscar_fotos(busca, _dentro(pasta), orientacao, quantidade)
+    except imagens.SemFonte as e:
+        return f"ERRO: {e}"
+    return json.dumps(r, ensure_ascii=False, indent=1)
+
+
+@mcp.tool()
+def gerar_imagem(descricao: str, saida: str, largura: int = 1080, altura: int = 1350, fonte: str = "auto",
+                 referencias: list[str] | None = None, sem_texto: bool = True) -> str:
+    """Gera uma imagem FOTOGRÁFICA por IA (Gemini ou OpenAI: com fonte="auto" o Atlas usa a que estiver
+    disponível e troca sozinho se uma falhar). Use para fundos, cenários, ambientação, texturas, objetos e
+    composições que o banco de fotos não tem. Descreva em inglês como um diretor de fotografia: assunto,
+    composição, ONDE fica o espaço vazio para o texto ("large empty dark area in the center for text"),
+    luz, lente, profundidade de campo, paleta (cores da marca). Sem texto na imagem (sem_texto=True):
+    títulos, logo e preços vão no HTML. referencias: até 4 imagens da pasta para guiar estilo ou objeto
+    (só o Gemini usa). Custa dinheiro por imagem e tem teto mensal: gere uma, ABRA e só gere de novo se
+    estiver errada (no máximo 3 por peça). Nunca para fingir produto, prato, loja, equipe ou cliente."""
+    import json
+    from haizen.producao import imagens
+    destino = _dentro(saida)
+    if destino.suffix.lower() not in (".png", ".jpg", ".jpeg", ".webp"):
+        destino = destino.with_suffix(".png")
+    try:
+        r = imagens.gerar(descricao, destino, largura, altura, fonte,
+                          [_dentro(x, gravar=False) for x in (referencias or [])], sem_texto)
+    except imagens.SemFonte as e:
+        return f"ERRO: {e}"
+    return json.dumps(r, ensure_ascii=False)
+
+
 if __name__ == "__main__":
     mcp.run()

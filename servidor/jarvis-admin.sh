@@ -148,11 +148,11 @@ EOF
     ;;
   diagnostico)
     # Confere Drive (e o link "Abrir pasta"), motion (render de teste de 2 s), Claude e saúde.
-    # Partes: sudo jarvis diagnostico drive | motion | claude | saude   (motion --rapido pula o render)
+    # Partes: sudo jarvis diagnostico drive | motion | claude | imagens | saude   (motion --rapido pula o render)
     shift || true
     comoJarvis env PYTHONPATH="$APP" "$APP/.venv/bin/python" -c "import sys; from haizen import diagnostico; sys.exit(diagnostico.main(sys.argv[1:]))" "$@"
     ;;
   *)
-    echo "Uso: sudo jarvis drive | pastas | fontes | skills | claude | importar [arquivo] | diagnostico [drive|motion|claude|saude] | iniciar | reiniciar | parar | status | logs | atualizar"
+    echo "Uso: sudo jarvis drive | pastas | fontes | skills | claude | importar [arquivo] | diagnostico [drive|motion|claude|imagens|saude] | iniciar | reiniciar | parar | status | logs | atualizar"
     ;;
 esac
