@@ -265,11 +265,13 @@ RECEITAS = Path(__file__).resolve().parent / "producao" / "receitas"
 _ENV_MCP = ("JARVIS_DATA_DIR", "HAIZEN_CHAVE_ARQUIVO", "HAIZEN_RAIZ_DRIVE", "HAIZEN_URL_PUBLICA",
             "HAIZEN_CENTRAL_PORTA", "ELEVENLABS_API_KEY", "ELEVENLABS_VOZ", "ELEVENLABS_VOZ_MASCULINA",
             "ELEVENLABS_VOZ_FEMININA", "ELEVENLABS_MODELO", "GEMINI_API_KEY", "OPENAI_API_KEY", "PEXELS_API_KEY",
-            "UNSPLASH_ACCESS_KEY", "GEMINI_MODELO_IMAGEM", "OPENAI_MODELO_IMAGEM", "HAIZEN_IMAGENS_ORDEM",
+            "UNSPLASH_ACCESS_KEY", "PIXABAY_API_KEY", "CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID",
+            "CLOUDFLARE_MODELO_IMAGEM", "GEMINI_MODELO_IMAGEM", "OPENAI_MODELO_IMAGEM", "HAIZEN_IMAGENS_ORDEM",
             "HAIZEN_IMAGENS_IA_MES", "HOME", "PATH", "LANG", "TZ", "LOCALAPPDATA", "APPDATA", "USERPROFILE")
 
 
-_CHAVES_IMAGEM = ("GEMINI_API_KEY", "OPENAI_API_KEY", "PEXELS_API_KEY", "UNSPLASH_ACCESS_KEY")
+_CHAVES_IMAGEM = ("GEMINI_API_KEY", "OPENAI_API_KEY", "PEXELS_API_KEY", "UNSPLASH_ACCESS_KEY", "PIXABAY_API_KEY",
+                  "CLOUDFLARE_API_TOKEN")
 _CHAVES_MCP = ("ELEVENLABS_API_KEY", *_CHAVES_IMAGEM)
 
 
@@ -1047,8 +1049,9 @@ def instrucoes_da_pasta(pasta: Path, marca: Path | None, projeto: Path | None, a
         "`kit_de_design()` (CSS + motion.js + 8 modelos de layout), `recortar(imagem, saida)` (tira o fundo), "
         "`tratar_foto(imagem, saida, estilo)`, `folha_de_contato(video)` (12 quadros numa imagem).",
         "- Imagens novas: `fontes_de_imagem()` (o que está disponível agora), `buscar_fotos(busca, pasta, orientacao)` "
-        "(fotos reais de banco, grátis) e `gerar_imagem(descricao, saida, largura, altura)` (foto por IA, paga, com teto "
-        "mensal; o Atlas escolhe Gemini ou OpenAI conforme estiver disponível).",
+        "(fotos reais de banco, grátis: Unsplash, Pixabay, Pexels) e `gerar_imagem(descricao, saida, largura, altura)` "
+        "(foto por IA; o Atlas usa primeiro a cota grátis da Cloudflare e depois Gemini/OpenAI, conforme estiver "
+        "disponível).",
         "- `ffmpeg(argumentos)`: o ffmpeg direto (último argumento = arquivo de saída nesta pasta).",
         "- `python(script, argumentos)`: roda um script .py que você gravou em `fontes/` (planilhas, ler .docx/.pdf).",
         "- Se algo falhar: `verificar()`. Caminhos relativos são desta pasta.",
@@ -1114,6 +1117,12 @@ def instrucoes_da_pasta(pasta: Path, marca: Path | None, projeto: Path | None, a
         "foto genérica serve (ambiente, textura, natureza, objetos de época); 3) `gerar_imagem` quando a cena precisa ser "
         "específica (composição com espaço para o texto, cores da marca, objeto exato). Rode `fontes_de_imagem()` antes de "
         "decidir; se nenhuma fonte estiver pronta, siga com o material do cliente e diga em Pendências.",
+        "- O fundo é UMA foto inteira que já tem a cena (ex.: \"christmas flat lay dark green background ornaments "
+        "fairy lights bokeh\", \"top view\", \"copy space\"), não vários recortes colados num degradê: recortes soltos "
+        "ficam sem sombra, com luzes diferentes e parecem adesivos. Busque várias, monte uma `prancha`, escolha a que já "
+        "tem o espaço vazio onde vai o texto e ajuste com `tratar_foto` (escurecer, aquecer) e um degradê sutil por "
+        "cima para leitura. Recorte só para produto do cliente. Nada de enfeite, luz ou objeto desenhado em CSS ao lado "
+        "de fotos.",
         "- Ao gerar: peça a cena SEM texto e já com a área vazia onde o título vai entrar; textos, logo, preços e "
         "datas são sempre HTML por cima. Abra a imagem gerada antes de usar; se tiver texto falso, mão deformada, objeto "
         "estranho ou não combinar com a marca, gere de novo corrigindo a descrição (até 3 vezes por peça).",

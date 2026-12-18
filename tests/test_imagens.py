@@ -14,7 +14,9 @@ class ImagensTests(unittest.TestCase):
         self.dir = tempfile.TemporaryDirectory()
         self.env = mock.patch.dict(os.environ, {"JARVIS_DATA_DIR": self.dir.name, "GEMINI_API_KEY": "g",
                                                 "OPENAI_API_KEY": "o", "PEXELS_API_KEY": "p",
-                                                "UNSPLASH_ACCESS_KEY": "u", "HAIZEN_IMAGENS_IA_MES": "3"})
+                                                "UNSPLASH_ACCESS_KEY": "u", "HAIZEN_IMAGENS_IA_MES": "3",
+                                                "CLOUDFLARE_API_TOKEN": "", "CLOUDFLARE_ACCOUNT_ID": "",
+                                                "PIXABAY_API_KEY": "", "HAIZEN_IMAGENS_ORDEM": ""})
         self.env.start()
         from haizen.producao import imagens
         self.im = imagens
@@ -93,6 +95,40 @@ class ImagensTests(unittest.TestCase):
         self.assertIn("Bia (Unsplash)", creditos)
         self.assertTrue(any("download" in c.args[1] for c in chamado.call_args_list))  # regra da Unsplash
         self.assertEqual(self.im.situacao()["ia_no_mes"], 0)                           # banco não conta no teto
+
+
+class FontesGratisTests(ImagensTests):
+    def test_cloudflare_primeiro_recorta_na_proporcao_e_nao_conta_no_teto(self):
+        import io
+        from PIL import Image
+        quadrada = io.BytesIO()
+        Image.new("RGB", (1024, 1024), "green").save(quadrada, "JPEG")
+        resposta = {"success": True, "result": {"image": base64.b64encode(quadrada.getvalue()).decode()}}
+        with mock.patch.dict(os.environ, {"CLOUDFLARE_API_TOKEN": "c", "CLOUDFLARE_ACCOUNT_ID": "acc"}), \
+                mock.patch.object(self.im, "_req", return_value=json.dumps(resposta).encode()) as req:
+            for i in range(4):                       # passa do teto (3) porque é a cota grátis
+                r = self.im.gerar("cena", self._saida(f"{i}.png"))
+        self.assertEqual(r["fonte"], "cloudflare")
+        self.assertIn("/accounts/acc/ai/run/@cf/black-forest-labs/flux-1-schnell", req.call_args.args[1])
+        with Image.open(self._saida("3.png")) as im:
+            self.assertEqual(im.size, (1080, 1350))
+        self.assertEqual(self.im.situacao()["ia_no_mes"], 0)
+
+    def test_pixabay(self):
+        hits = {"hits": [{"id": 5, "largeImageURL": "https://px/5.jpg", "imageWidth": 4000, "imageHeight": 6000,
+                          "user": "Caio", "pageURL": "https://pixabay.com/5", "tags": "christmas"}]}
+
+        def req(metodo, url, corpo=None, cab=None, timeout=180):
+            if url.startswith(self.im.PIXABAY_URL):
+                self.assertIn("orientation=vertical", url)
+                return json.dumps(hits).encode()
+            if url.startswith(self.im.UNSPLASH_URL):
+                return json.dumps({"results": []}).encode()
+            return b"jpg"
+        with mock.patch.dict(os.environ, {"PIXABAY_API_KEY": "k", "PEXELS_API_KEY": ""}), \
+                mock.patch.object(self.im, "_req", side_effect=req):
+            r = self.im.buscar_fotos("christmas", Path(self.dir.name, "f"))
+        self.assertEqual([f["fonte"] for f in r["fotos"]], ["pixabay"])
 
 
 class RegrasDoAgenteTests(unittest.TestCase):

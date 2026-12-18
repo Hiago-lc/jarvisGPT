@@ -5,10 +5,11 @@ pula as que falharam há pouco (sem crédito, limite, chave recusada) e respeita
 imagens por IA. As chaves ficam no ambiente do servidor de produção (nunca no agente nem na pasta
 do cliente):
 
-    GEMINI_API_KEY, OPENAI_API_KEY, PEXELS_API_KEY, UNSPLASH_ACCESS_KEY
+    CLOUDFLARE_ACCOUNT_ID + CLOUDFLARE_API_TOKEN (IA grátis por dia), GEMINI_API_KEY, OPENAI_API_KEY,
+    PEXELS_API_KEY, UNSPLASH_ACCESS_KEY, PIXABAY_API_KEY
 
-Opcionais: GEMINI_MODELO_IMAGEM, OPENAI_MODELO_IMAGEM, HAIZEN_IMAGENS_ORDEM ("gemini,openai"),
-HAIZEN_IMAGENS_IA_MES (teto mensal de imagens geradas, padrão 150).
+Opcionais: GEMINI_MODELO_IMAGEM, OPENAI_MODELO_IMAGEM, CLOUDFLARE_MODELO_IMAGEM, HAIZEN_IMAGENS_ORDEM
+("cloudflare,gemini,openai"), HAIZEN_IMAGENS_IA_MES (teto mensal das IAs PAGAS, padrão 150).
 """
 from __future__ import annotations
 
@@ -25,11 +26,14 @@ GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{modelo}:g
 OPENAI_URL = "https://api.openai.com/v1/images/generations"
 PEXELS_URL = "https://api.pexels.com/v1/search"
 UNSPLASH_URL = "https://api.unsplash.com/search/photos"
+PIXABAY_URL = "https://pixabay.com/api/"
+CLOUDFLARE_URL = "https://api.cloudflare.com/client/v4/accounts/{conta}/ai/run/{modelo}"
 
-CHAVES = {"gemini": "GEMINI_API_KEY", "openai": "OPENAI_API_KEY", "pexels": "PEXELS_API_KEY",
-          "unsplash": "UNSPLASH_ACCESS_KEY"}
-IA = ("gemini", "openai")
-BANCO = ("pexels", "unsplash")
+CHAVES = {"cloudflare": "CLOUDFLARE_API_TOKEN", "gemini": "GEMINI_API_KEY", "openai": "OPENAI_API_KEY",
+          "pexels": "PEXELS_API_KEY", "unsplash": "UNSPLASH_ACCESS_KEY", "pixabay": "PIXABAY_API_KEY"}
+IA = ("cloudflare", "gemini", "openai")
+PAGAS = ("gemini", "openai")              # só estas contam no teto mensal (a Cloudflare tem cota grátis diária)
+BANCO = ("unsplash", "pixabay", "pexels")
 PROPORCOES = ("1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9")
 SEM_TEXTO = ("No text, no letters, no words, no numbers, no logos, no watermark, no signature anywhere in the image. "
              "Photorealistic, professional commercial photography, high detail.")
@@ -69,7 +73,10 @@ def _mes() -> str:
 
 
 def _chave(fonte: str) -> str:
-    return os.environ.get(CHAVES[fonte], "").strip()
+    v = os.environ.get(CHAVES[fonte], "").strip()
+    if fonte == "cloudflare" and not os.environ.get("CLOUDFLARE_ACCOUNT_ID", "").strip():
+        return ""
+    return v
 
 
 def teto_mensal() -> int:
@@ -81,7 +88,7 @@ def teto_mensal() -> int:
 
 def usadas_no_mes(d: dict | None = None) -> int:
     d = d if d is not None else _ler()
-    return sum(int(v.get("mes", {}).get(_mes(), 0)) for k, v in d.items() if k in IA)
+    return sum(int(v.get("mes", {}).get(_mes(), 0)) for k, v in d.items() if k in PAGAS)
 
 
 def _registrar(fonte: str, ok: bool, erro: str = "", pausa: int = 0) -> None:
@@ -113,7 +120,7 @@ def situacao() -> dict:
     for f in (*IA, *BANCO):
         e = d.get(f, {})
         if not _chave(f):
-            estado = f"sem chave ({CHAVES[f]})"
+            estado = f"sem chave ({CHAVES[f]}" + (" e CLOUDFLARE_ACCOUNT_ID" if f == "cloudflare" else "") + ")"
         elif e.get("pausa_ate", 0) > agora:
             estado = f"em pausa até {time.strftime('%d/%m %H:%M', time.localtime(e['pausa_ate']))}: {e.get('ultimo_erro', '')}"
         else:
@@ -125,7 +132,7 @@ def situacao() -> dict:
 
 
 def ordem_ia() -> list[str]:
-    pedida = [x.strip().lower() for x in os.environ.get("HAIZEN_IMAGENS_ORDEM", "gemini,openai").split(",")]
+    pedida = [x.strip().lower() for x in os.environ.get("HAIZEN_IMAGENS_ORDEM", "cloudflare,gemini,openai").split(",")]
     return [x for x in pedida if x in IA] + [x for x in IA if x not in pedida]
 
 
@@ -208,18 +215,57 @@ def _openai(descricao: str, largura: int, altura: int, referencias: list[Path]) 
     raise FalhaFonte("a OpenAI não devolveu imagem")
 
 
-_GERADORES = {"gemini": _gemini, "openai": _openai}
+def _cloudflare(descricao: str, largura: int, altura: int, referencias: list[Path]) -> bytes:
+    """FLUX schnell na Workers AI (cota grátis diária). Sai quadrada: recorta no centro para a proporção da peça."""
+    modelo = os.environ.get("CLOUDFLARE_MODELO_IMAGEM", "@cf/black-forest-labs/flux-1-schnell").strip()
+    url = CLOUDFLARE_URL.format(conta=os.environ.get("CLOUDFLARE_ACCOUNT_ID", "").strip(), modelo=modelo)
+    resp = json.loads(_req("POST", url, {"prompt": descricao[:2000], "steps": 8},
+                           {"Authorization": f"Bearer {_chave('cloudflare')}"}, timeout=180))
+    img = (resp.get("result") or {}).get("image") or ""
+    if not img:
+        erros = "; ".join(str(e.get("message", e)) for e in resp.get("errors") or []) or "sem imagem na resposta"
+        raise FalhaFonte(f"a Cloudflare não devolveu imagem ({erros})", pausa=900 if "limit" in erros.lower() else 0)
+    return ajustar(base64.b64decode(img), largura, altura)
+
+
+def ajustar(dados: bytes, largura: int, altura: int) -> bytes:
+    """Recorta no centro para a proporção pedida e amplia com qualidade até o tamanho da peça (PNG)."""
+    import io
+    try:
+        from PIL import Image
+    except ImportError:
+        return dados
+    with Image.open(io.BytesIO(dados)) as im:
+        im = im.convert("RGB")
+        alvo = largura / max(1, altura)
+        w, h = im.size
+        if w / h > alvo:
+            nw = round(h * alvo)
+            im = im.crop(((w - nw) // 2, 0, (w - nw) // 2 + nw, h))
+        else:
+            nh = round(w / alvo)
+            im = im.crop((0, (h - nh) // 2, w, (h - nh) // 2 + nh))
+        if im.width < largura:
+            im = im.resize((largura, altura), Image.LANCZOS)
+        out = io.BytesIO()
+        im.save(out, "PNG")
+        return out.getvalue()
+
+
+_GERADORES = {"cloudflare": _cloudflare, "gemini": _gemini, "openai": _openai}
 
 
 def gerar(descricao: str, saida: Path, largura: int = 1080, altura: int = 1350, fonte: str = "auto",
           referencias: list[Path] | None = None, sem_texto: bool = True) -> dict:
     """Gera a imagem pela fonte de IA mais viável agora (ou a pedida) e grava em `saida`."""
-    if usadas_no_mes() >= teto_mensal():
-        raise SemFonte(f"chegou ao teto de {teto_mensal()} imagens por IA neste mês (HAIZEN_IMAGENS_IA_MES): "
-                       "use fotos do banco (buscar_fotos) ou o material do cliente")
     candidatas = _prontas(IA) if fonte == "auto" else [fonte] if fonte in IA else []
     if fonte in IA and not _chave(fonte):
         raise SemFonte(f"{fonte} sem chave ({CHAVES[fonte]})")
+    if usadas_no_mes() >= teto_mensal():
+        candidatas = [f for f in candidatas if f not in PAGAS]
+        if not candidatas:
+            raise SemFonte(f"chegou ao teto de {teto_mensal()} imagens pagas por IA neste mês (HAIZEN_IMAGENS_IA_MES): "
+                           "use fotos do banco (buscar_fotos) ou o material do cliente")
     if not candidatas:
         raise SemFonte("nenhuma fonte de IA pronta agora: " + "; ".join(
             f"{f}: {v['estado']}" for f, v in situacao()["fontes"].items() if f in IA))
@@ -264,7 +310,17 @@ def _unsplash(busca: str, orientacao: str, n: int) -> list[dict]:
             for p in resp.get("results") or []]
 
 
-_BANCOS = {"pexels": _pexels, "unsplash": _unsplash}
+def _pixabay(busca: str, orientacao: str, n: int) -> list[dict]:
+    q = {"key": _chave("pixabay"), "q": busca[:100], "image_type": "photo", "safesearch": "true",
+         "per_page": max(3, min(n, 20)), **({"orientation": "vertical" if orientacao == "vertical" else "horizontal"}
+                                             if orientacao in ("vertical", "horizontal") else {})}
+    resp = json.loads(_req("GET", PIXABAY_URL + "?" + urllib.parse.urlencode(q)))
+    return [{"fonte": "pixabay", "id": str(p["id"]), "url": p.get("largeImageURL") or p.get("webformatURL"),
+             "largura": p.get("imageWidth"), "altura": p.get("imageHeight"), "autor": p.get("user", ""),
+             "pagina": p.get("pageURL", ""), "descricao": p.get("tags", "")} for p in (resp.get("hits") or [])[:n]]
+
+
+_BANCOS = {"pexels": _pexels, "unsplash": _unsplash, "pixabay": _pixabay}
 
 
 def buscar_fotos(busca: str, pasta: Path, orientacao: str = "vertical", quantidade: int = 6) -> dict:

@@ -144,6 +144,9 @@ def imagens(liberar: bool = False) -> bool:
         "openai": lambda: im._req("GET", "https://api.openai.com/v1/models/"
                                   + _os.environ.get("OPENAI_MODELO_IMAGEM", "gpt-image-2.5-flare"),
                                   cab={"Authorization": f"Bearer {im._chave('openai')}"}, timeout=30),
+        "cloudflare": lambda: im._req("GET", "https://api.cloudflare.com/client/v4/user/tokens/verify",
+                                      cab={"Authorization": f"Bearer {im._chave('cloudflare')}"}, timeout=30),
+        "pixabay": lambda: im._pixabay("christmas", "vertical", 3),
         "pexels": lambda: im._pexels("christmas", "vertical", 1),
         "unsplash": lambda: im._unsplash("christmas", "vertical", 1),
     }

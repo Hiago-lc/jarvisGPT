@@ -78,12 +78,15 @@ quantas fontes quiser: o Atlas usa a que estiver disponível no momento e troca 
 (sem crédito, limite, chave recusada). Em `sudo nano /etc/jarvis/jarvis.env`:
 
 ```
+CLOUDFLARE_ACCOUNT_ID=id       # IA grátis (cota diária): dash.cloudflare.com → Workers AI
+CLOUDFLARE_API_TOKEN=token     # token com permissão "Workers AI: Read"
+PIXABAY_API_KEY=chave          # grátis: https://pixabay.com/api/docs/ (a chave aparece logado)
 PEXELS_API_KEY=chave           # grátis: https://www.pexels.com/api/
 UNSPLASH_ACCESS_KEY=chave      # grátis: https://unsplash.com/developers (Access Key)
 GEMINI_API_KEY=chave           # pago por imagem: https://aistudio.google.com/apikey
 OPENAI_API_KEY=chave           # pago por imagem: https://platform.openai.com/api-keys
 HAIZEN_IMAGENS_IA_MES=150      # teto de imagens geradas por IA por mês
-HAIZEN_IMAGENS_ORDEM=gemini,openai
+HAIZEN_IMAGENS_ORDEM=cloudflare,gemini,openai
 ```
 
 Depois `sudo jarvis reiniciar` e confira com `sudo jarvis diagnostico imagens` (não gasta crédito).
