@@ -1031,3 +1031,11 @@ html.exportando .ind-resultado { display: none; }
 .tt-envio.falhou .tt-st { color: #B3392D; }
 .cv-passos { margin: 6px 0 12px; padding-left: 20px; line-height: 1.55; }
 .cv-passos code { word-break: break-all; background: #F3F7F6; padding: 1px 5px; border-radius: 5px; }
+.soc-ed-pecas-caixa { display: flex; flex-direction: column; gap: 8px; }
+.soc-ed-peca { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 6px; border: 1px solid #E3E8E6; border-radius: 10px; }
+.soc-ed-mini { width: 56px; height: 70px; border-radius: 6px; overflow: hidden; background: #EEF2F1; display: block; }
+.soc-ed-mini img, .soc-ed-mini video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.soc-ed-nome { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.soc-ed-botoes { display: flex; gap: 4px; }
+.soc-ed-add { align-self: flex-start; cursor: pointer; }
+@media (max-width: 560px) { .soc-ed-peca { grid-template-columns: 48px minmax(0, 1fr); } .soc-ed-botoes { grid-column: 1 / -1; } }

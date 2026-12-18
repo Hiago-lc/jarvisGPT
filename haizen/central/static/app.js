@@ -2834,8 +2834,8 @@ function cartaoPost(it) {
   const acoes = {
     ideia: `<button class="botao" data-soc-descartar="${it.id}">Descartar</button><button class="botao" data-soc-editar="${it.id}">Editar</button><button class="botao primario" data-soc-aprovar="${it.id}">Aprovar e produzir</button>`,
     produzindo: it.trabalho_id ? `<a class="botao" href="#/agentes/${it.trabalho_id}">Ver na equipe</a>` : "",
-    pronto: `<button class="botao" data-soc-editar="${it.id}">Editar legenda</button><button class="botao" data-soc-agendar="${it.id}">Agendar</button><button class="botao primario" data-soc-publicar="${it.id}">Publicar agora</button>`,
-    agendado: `<span class="sub">Vai ao ar em ${it.publicar_em ? new Date(it.publicar_em * 1000).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "—"}</span><button class="botao" data-soc-publicar="${it.id}">Publicar agora</button>`,
+    pronto: `<button class="botao" data-soc-editar="${it.id}">Editar</button><button class="botao" data-soc-agendar="${it.id}">Agendar</button><button class="botao primario" data-soc-publicar="${it.id}">Publicar agora</button>`,
+    agendado: `<span class="sub soc-quando">Vai ao ar em ${it.publicar_em ? new Date(it.publicar_em * 1000).toLocaleString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "—"}</span><button class="botao" data-soc-editar="${it.id}">Editar</button><button class="botao" data-soc-desagendar="${it.id}">Cancelar agendamento</button><button class="botao" data-soc-publicar="${it.id}">Publicar agora</button>`,
     publicado: it.permalink ? `<a class="botao" href="${esc(it.permalink)}" target="_blank" rel="noopener">Ver no Instagram</a>` : "",
     erro: `<button class="botao" data-soc-editar="${it.id}">Editar</button><button class="botao primario" data-soc-${it.arquivos.length ? "publicar" : "aprovar"}="${it.id}">Tentar de novo</button>`,
   }[it.status] || "";
@@ -2862,10 +2862,57 @@ async function hidratarSocial(caixa) {
   }
 }
 
+const paraDataHoraLocal = (ts) => { if (!ts) return ""; const d = new Date(ts * 1000);
+  const p = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
+
 function editarPost(it, recarregar) {
+  const comPecas = it.id && ["pronto", "agendado", "erro"].includes(it.status) && (it.arquivos || []).length;
+  // peças: {ref, nome, url?, i?} — ref é o caminho atual ou o id do arquivo enviado agora
+  let pecas = comPecas ? it.arquivos.map((f, i) => ({ ref: f, nome: f.split(/[\\/]/).pop(), i })) : [];
+  let mexeuPecas = false, enviando = 0;
+  const desenharPecas = (caixa) => {
+    caixa.innerHTML = pecas.map((p, k) => `<div class="soc-ed-peca" data-k="${k}">
+        <span class="soc-ed-mini">${p.url ? (p.video ? `<video src="${p.url}" muted></video>` : `<img src="${p.url}" alt="">`) : ""}</span>
+        <span class="soc-ed-nome">${k + 1}. ${esc(p.nome)}${p.enviando ? ` <small>enviando ${p.enviando}</small>` : ""}</span>
+        <span class="soc-ed-botoes"><button type="button" class="botao pequeno" data-sobe="${k}" ${k ? "" : "disabled"} aria-label="Subir">↑</button>
+        <button type="button" class="botao pequeno" data-desce="${k}" ${k < pecas.length - 1 ? "" : "disabled"} aria-label="Descer">↓</button>
+        <button type="button" class="botao pequeno" data-tira="${k}" aria-label="Remover">Remover</button></span></div>`).join("")
+      || '<p class="sub">Nenhuma peça: adicione pelo menos uma.</p>';
+    const mover = (k, d) => { const [x] = pecas.splice(k, 1); pecas.splice(k + d, 0, x); mexeuPecas = true; desenharPecas(caixa); };
+    $$("[data-sobe]", caixa).forEach((b) => b.addEventListener("click", () => mover(+b.dataset.sobe, -1)));
+    $$("[data-desce]", caixa).forEach((b) => b.addEventListener("click", () => mover(+b.dataset.desce, 1)));
+    $$("[data-tira]", caixa).forEach((b) => b.addEventListener("click", () => { pecas.splice(+b.dataset.tira, 1); mexeuPecas = true; desenharPecas(caixa); }));
+  };
+  const blocoPecas = comPecas ? `<div class="largo soc-ed-pecas-caixa"><span class="rotulo">Peças (na ordem do post)</span>
+      <div id="soc-ed-pecas"></div>
+      <label class="botao pequeno soc-ed-add">Adicionar ou trocar peça<input type="file" accept="image/png,image/jpeg,video/mp4,video/quicktime" multiple hidden id="soc-ed-arq"></label></div>` : "";
+  const blocoQuando = comPecas ? campo({ nome: "quando", rotulo: it.status === "agendado" ? "Dia e hora da publicação" : "Agendar para (opcional)",
+    tipo: "datetime-local", valor: it.status === "agendado" ? paraDataHoraLocal(it.publicar_em) : "", largo: true }) : "";
   dialogo({
-    titulo: it.id ? "Editar post" : "Novo post",
+    titulo: it.id ? (it.status === "agendado" ? "Editar post agendado" : "Editar post") : "Novo post",
+    aoAbrir: (corpoDlg) => {
+      const caixa = $("#soc-ed-pecas", corpoDlg);
+      if (!caixa) return;
+      desenharPecas(caixa);
+      pecas.forEach(async (p) => {            // miniaturas das peças atuais
+        try { const r = await fetch(`/api/social/itens/${it.id}/arquivo?i=${p.i}`, { headers: { "X-Central": "1" } });
+          if (!r.ok) return; const b = await r.blob(); p.url = URL.createObjectURL(b); p.video = b.type.startsWith("video/"); desenharPecas(caixa); } catch (_) {}
+      });
+      $("#soc-ed-arq", corpoDlg).addEventListener("change", async (e) => {
+        for (const arq of [...e.target.files]) {
+          const p = { ref: "", nome: arq.name, url: URL.createObjectURL(arq), video: arq.type.startsWith("video/"), enviando: "0%" };
+          pecas.push(p); mexeuPecas = true; enviando++; desenharPecas(caixa);
+          try { const r = await enviarAnexo(arq, (x) => { p.enviando = `${x.pct}%`; desenharPecas(caixa); }); p.ref = r.id; p.enviando = ""; }
+          catch (err) { pecas.splice(pecas.indexOf(p), 1); avisar(`${arq.name}: ${err.message}`); }
+          enviando--; desenharPecas(caixa);
+        }
+        e.target.value = "";
+      });
+    },
     corpo: `<div class="campos">
+      ${blocoQuando}
+      ${blocoPecas}
       ${campo({ nome: "tema", rotulo: "Tema", valor: it.tema || "", largo: true, obrig: true })}
       ${campo({ nome: "formato", rotulo: "Formato", tipo: "select", opcoes: Object.entries(SOC_FORMATO), valor: it.formato || "carrossel" })}
       ${campo({ nome: "data", rotulo: "Data", tipo: "date", valor: it.data || "" })}
@@ -2874,8 +2921,15 @@ function editarPost(it, recarregar) {
       ${campo({ nome: "legenda", rotulo: "Legenda", tipo: "textarea", valor: it.legenda || "", largo: true })}
     </div>`,
     acoes: [{ texto: "Cancelar", acao: () => {} }, { texto: "Salvar", classe: "primario", enviar: true, acao: async (v) => {
+      if (enviando) throw new Error("espere as peças terminarem de enviar");
+      if (comPecas && mexeuPecas) {
+        if (!pecas.length) throw new Error("o post precisa de pelo menos uma peça");
+        v.arquivos = pecas.map((p) => p.ref);
+      }
+      if (comPecas && it.status === "agendado" && !v.quando) throw new Error("escolha o dia e a hora (ou use Cancelar agendamento no cartão)");
+      if (comPecas && it.status === "agendado" && v.quando === paraDataHoraLocal(it.publicar_em)) delete v.quando;
       if (it.id) await api("PATCH", `social/itens/${it.id}`, v); else await api("POST", "social/itens", v);
-      avisar("Salvo"); recarregar();
+      avisar(v.quando ? "Salvo e agendado" : "Salvo"); recarregar();
     } }],
   });
 }
@@ -2981,6 +3035,10 @@ ROTAS.social = async () => {
     const chamar = async (fn, msg) => { try { await fn(); if (msg) avisar(msg); desenhar(); } catch (e) { avisar(e.message); } };
     on("[data-soc-aprovar]", (b) => chamar(() => api("POST", `social/itens/${b.dataset.socAprovar}/aprovar`, {}), "Aprovado: a equipe vai produzir"));
     on("[data-soc-descartar]", (b) => chamar(() => api("POST", `social/itens/${b.dataset.socDescartar}/descartar`, {}), "Descartado"));
+    on("[data-soc-desagendar]", async (b) => {
+      if (!(await confirmarAcao("Cancelar o agendamento? O post volta para Pronto e não sai sozinho.", "Cancelar agendamento"))) return;
+      chamar(() => api("POST", `social/itens/${b.dataset.socDesagendar}/desagendar`, {}), "Agendamento cancelado");
+    });
     on("[data-soc-editar]", (b) => editarPost(dados.itens.find((i) => i.id === +b.dataset.socEditar), desenhar));
     on("[data-soc-publicar]", async (b) => {
       if (!(await confirmarAcao("Publicar agora no Instagram da HAIZEN?", "Publicar"))) return;

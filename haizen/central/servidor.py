@@ -1151,6 +1151,8 @@ class _Handler(BaseHTTPRequestHandler):
                 return social.editar_item(iid, self._corpo())
             if acao == "aprovar" and metodo == "POST":
                 return social.aprovar_item(iid)
+            if acao == "desagendar" and metodo == "POST":
+                return social.desagendar(iid)
             if acao == "descartar" and metodo == "POST":
                 return social.descartar(iid)
             if acao == "publicar" and metodo == "POST":

@@ -196,6 +196,45 @@ class SocialTests(unittest.TestCase):
         self.assertTrue(any(b"CAROUSEL" in (d or b"") and b"Legenda+final" in (d or b"") for _, _, d in posts))
         self.assertTrue((pasta / "a.instagram.jpg").is_file())                  # PNG vira JPEG
 
+    def test_editar_post_agendado_horario_pecas_e_cancelar(self):
+        it = self.s.criar_item({"tema": "Natal", "formato": "carrossel", "legenda": "Legenda com erro"})
+        pasta = Path(self.dir.name) / "p2"
+        pasta.mkdir()
+        a, b = pasta / "a.png", pasta / "b.png"
+        a.write_bytes(b"png")
+        b.write_bytes(b"png")
+        self.s._mudar(it["id"], status="pronto", arquivos=[str(a), str(b)])
+        amanha = (dt.datetime.now() + dt.timedelta(days=1)).strftime("%Y-%m-%dT%H:%M")
+        self.s.publicar_item(it["id"], amanha)
+        # corrige legenda, muda o horário, tira uma peça, inverte e acrescenta um arquivo enviado
+        from haizen.central import anexos
+        novo = anexos.salvar("capa nova.png", b"png")
+        depois = (dt.datetime.now() + dt.timedelta(days=2)).replace(second=0, microsecond=0)
+        e = self.s.editar_item(it["id"], {"legenda": "Legenda certa", "quando": depois.strftime("%Y-%m-%dT%H:%M"),
+                                          "arquivos": [novo["id"], str(b)]})
+        self.assertEqual((e["status"], e["legenda"]), ("agendado", "Legenda certa"))
+        self.assertEqual(e["publicar_em"], depois.timestamp())
+        self.assertEqual([Path(f).name for f in e["arquivos"]], [novo["id"], "b.png"])
+        for ruim, msg in (({"quando": "2020-01-01T10:00"}, "2 minutos"), ({"arquivos": []}, "pelo menos uma"),
+                          ({"arquivos": ["/etc/passwd"]}, "mande de novo"), ({"legenda": "x" * 2300}, "2.200")):
+            with self.assertRaisesRegex(ValueError, msg):
+                self.s.editar_item(it["id"], ruim)
+        p = self.s.desagendar(it["id"])
+        self.assertEqual((p["status"], p["publicar_em"]), ("pronto", None))
+        with self.assertRaises(ValueError):
+            self.s.desagendar(it["id"])
+
+    def test_agenda_nao_publica_o_que_foi_remarcado(self):
+        import time as _t
+        it = self.s.criar_item({"tema": "x", "formato": "estatico"})
+        self.s._mudar(it["id"], status="agendado", arquivos=["/x.png"], publicar_em=_t.time() + 3600)
+        self.assertFalse(self.s._pegar_agendado(it["id"], _t.time()))       # remarcado para depois: não pega
+        self.s._mudar(it["id"], publicar_em=_t.time() - 5)
+        self.assertTrue(self.s._pegar_agendado(it["id"], _t.time()))
+        self.assertEqual(self.s.item_(it["id"])["status"], "publicando")
+        with self.assertRaisesRegex(ValueError, "já foi publicado"):
+            self.s.editar_item(it["id"], {"legenda": "tarde demais"})
+
     def test_raio_x_de_referencia_e_adaptacao(self):
         self._conectar()
         self.respostas.append(json.dumps({"titulo": "Gancho de dor", "nota": 8, "gancho": "pergunta direta",

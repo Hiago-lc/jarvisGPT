@@ -372,15 +372,64 @@ def _mudar(iid: int, **campos) -> dict:
     return item_(iid)
 
 
+MIDIAS = (".png", ".jpg", ".jpeg", ".mp4", ".mov")
+
+
 def editar_item(iid: int, campos: dict) -> dict:
+    """Corrige um post antes de ir ao ar, inclusive agendado: textos, horário e peças (tirar, reordenar,
+    trocar por arquivo enviado)."""
     it = item_(iid)
     if it["status"] in ("publicando", "publicado"):
-        raise ValueError("este post já foi publicado")
+        raise ValueError("este post já foi publicado (ou está publicando agora): não dá mais para editar")
     permitidos = {k: str(v)[:6000] for k, v in campos.items() if k in ("legenda", "data", "tema", "gancho", "roteiro",
                                                                      "cta", "formato")}
     if "formato" in permitidos and permitidos["formato"] not in FORMATOS:
         raise ValueError("formato inválido")
-    return _mudar(iid, **permitidos)
+    if "legenda" in permitidos and len(permitidos["legenda"]) > 2200:
+        raise ValueError("a legenda passou de 2.200 caracteres (limite do Instagram)")
+    extra: dict = {}
+    if campos.get("arquivos") is not None:
+        if it["status"] not in ("pronto", "agendado", "erro"):
+            raise ValueError("as peças só podem ser trocadas depois de prontas")
+        from haizen.central import anexos
+        atuais, novos = set(it["arquivos"]), []
+        for ref in campos["arquivos"] or []:
+            ref = str(ref)
+            if ref in atuais:
+                f = ref
+            else:
+                try:
+                    f = str(anexos.caminho(ref))
+                except KeyError as e:
+                    raise ValueError(str(e).strip("'\"")) from None
+            if Path(f).suffix.lower() not in MIDIAS:
+                raise ValueError(f"{Path(f).name}: só imagem (PNG/JPG) ou vídeo (MP4/MOV)")
+            if f not in novos:
+                novos.append(f)
+        if not novos:
+            raise ValueError("o post precisa de pelo menos uma peça")
+        if len(novos) > 10:
+            raise ValueError("o Instagram aceita no máximo 10 peças por post")
+        extra["arquivos"] = novos
+    quando = str(campos.get("quando") or "").strip()
+    if quando:
+        if it["status"] not in ("pronto", "agendado", "erro") or not (extra.get("arquivos") or it["arquivos"]):
+            raise ValueError("só dá para agendar um post pronto (peça aprovada)")
+        try:
+            momento = dt.datetime.fromisoformat(quando)
+        except ValueError:
+            raise ValueError("data e hora inválidas") from None
+        if momento.timestamp() <= time.time() + 60:
+            raise ValueError("escolha um horário daqui a pelo menos 2 minutos (ou use Publicar agora)")
+        extra.update(status="agendado", publicar_em=momento.timestamp(), resultado="")
+    return _mudar(iid, **permitidos, **extra)
+
+
+def desagendar(iid: int) -> dict:
+    """Tira do agendamento: o post volta para pronto e não sai sozinho."""
+    if item_(iid)["status"] != "agendado":
+        raise ValueError("este post não está agendado")
+    return _mudar(iid, status="pronto", publicar_em=None, resultado="")
 
 
 def descartar(iid: int) -> dict:
@@ -625,6 +674,15 @@ def rodada_semanal() -> None:
 _AGENDA = {"thread": None}
 
 
+def _pegar_agendado(iid: int, agora: float) -> bool:
+    """Marca como publicando só se ainda estiver agendado para agora (sem corrida com uma edição)."""
+    with store.conexao() as con:
+        _garantir(con)
+        cur = con.execute("UPDATE social_itens SET status='publicando', atualizado_em=? WHERE id=? AND status='agendado'"
+                          " AND COALESCE(publicar_em, 0) <= ?", (time.time(), int(iid), agora))
+        return cur.rowcount == 1
+
+
 def iniciar_agenda() -> None:
     if os.environ.get("HAIZEN_SOCIAL_AGENDA", "1") == "0":
         return
@@ -642,8 +700,8 @@ def iniciar_agenda() -> None:
                 sincronizar()
                 agora = time.time()
                 for it in [i for i in itens() if i["status"] == "agendado" and (i["publicar_em"] or 0) <= agora]:
-                    _mudar(it["id"], status="publicando")
-                    _publicar(it["id"])
+                    if _pegar_agendado(it["id"], agora):     # se você mudou o horário ou cancelou agora, não sai
+                        _publicar(it["id"])
                 if hora_da_semana() and executor.claude_disponivel() and not ESTADO["fazendo"]:
                     em_segundo_plano(rodada_semanal, "analisando o perfil")
             except Exception as e:  # noqa: BLE001
