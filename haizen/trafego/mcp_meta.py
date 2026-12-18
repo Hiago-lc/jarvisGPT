@@ -341,6 +341,11 @@ def _pastas_permitidas() -> list[Path]:
         pastas.append(Path(store.pasta_entregas()).resolve())
     except Exception:  # noqa: BLE001
         pass
+    try:                                   # arquivos que o dono mandou no chat
+        from haizen.central import anexos
+        pastas.append(anexos.pasta().resolve())
+    except Exception:  # noqa: BLE001
+        pass
     return pastas
 
 
@@ -348,10 +353,15 @@ def _pastas_permitidas() -> list[Path]:
 def ads_upload_media(account_id: str, arquivo: str) -> dict:
     """Envia uma imagem (PNG/JPG) ou vídeo (MP4/MOV) das pastas dos clientes para a biblioteca da conta de
     anúncios e devolve image_hash (imagem) ou video_id (vídeo), para usar em ads_create_creative.
-    Não cria nem altera anúncio. Use o caminho exato do arquivo aprovado."""
-    arq = Path(arquivo).expanduser().resolve()
+    Não cria nem altera anúncio. arquivo: o caminho do arquivo aprovado ou o id do anexo ([anexo:ID]) que o
+    dono mandou no chat."""
+    try:
+        from haizen.trafego import _caminho_peca
+        arq = Path(_caminho_peca(arquivo)).expanduser().resolve()
+    except ValueError as e:
+        return {"erro": str(e)}
     if not any(arq.is_relative_to(p) for p in _pastas_permitidas()):
-        return {"erro": "só envio arquivos das pastas dos clientes ou das entregas do Atlas"}
+        return {"erro": "só envio arquivos das pastas dos clientes, das entregas do Atlas ou enviados no chat"}
     if not arq.is_file():
         return {"erro": f"arquivo não encontrado: {arquivo}"}
     ext = arq.suffix.lower()

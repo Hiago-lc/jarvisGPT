@@ -526,6 +526,11 @@ def propor(conta_id: str, tipo: str, alvo_nome: str, motivo: str, nivel: str = "
     tipo = tipo if tipo in TIPOS else "manual"
     if tipo == "subir_criativo":
         raise ValueError("para subir criativos use o fluxo 'Subir criativos' (trafego_subir_criativos)")
+    detalhes = dict(detalhes or {})
+    if detalhes.get("pecas"):              # peças pelo id do anexo ou caminho: já vira o caminho certo
+        detalhes["pecas"] = [{**p, "arquivo": _caminho_peca(p.get("arquivo"))} if isinstance(p, dict)
+                             else {"arquivo": _caminho_peca(p)} for p in detalhes["pecas"]]
+        detalhes["arquivos"] = [p["arquivo"] for p in detalhes["pecas"]]
     agora = time.time()
     with store.conexao() as con:
         cur = con.execute(
@@ -887,6 +892,15 @@ def arquivos_citados(texto: str) -> list[Path]:
                 inicio = f.stem.split(" ")[0].strip()
                 if inicio and re.search(rf"(?<![\w]){re.escape(inicio)}(?![\w])", texto.replace(str(d), "")):
                     achados.append(f)
+    # arquivos enviados no chat citados pelo id ([anexo:ID] ou o id puro)
+    from haizen.central import anexos as _anexos
+    for m in re.finditer(r"\[anexo:([^\]]+)\]|(?<![\w/])(\d{8}-\d{6}-\d{3}-[^\s\"',;)\]]+)", texto):
+        try:
+            f = Path(_anexos.caminho((m.group(1) or m.group(2)).strip()))
+        except (KeyError, ValueError, OSError):
+            continue
+        if f.suffix.lower() in (*envio.IMAGENS, *envio.VIDEOS) and f not in achados:
+            achados.append(f)
     return achados[:20]
 
 

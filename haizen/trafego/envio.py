@@ -134,6 +134,53 @@ def _multipart(campos: dict, arquivo: Path, nome_campo: str = "source") -> tuple
     return b"".join(partes), f"multipart/form-data; boundary={limite}"
 
 
+LIMITE_ENVIO_UNICO = 20_000_000          # acima disso o vídeo vai em partes (envio único de 70 MB+ caía no meio)
+
+
+def _campos_multipart(campos: dict, pedaco: bytes | None = None, nome: str = "chunk") -> tuple[bytes, str]:
+    limite = uuid.uuid4().hex
+    partes = [f"--{limite}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n".encode() for k, v in campos.items()]
+    if pedaco is not None:
+        partes.append(f"--{limite}\r\nContent-Disposition: form-data; name=\"video_file_chunk\"; filename=\"{nome}\"\r\n"
+                      "Content-Type: application/octet-stream\r\n\r\n".encode() + pedaco + b"\r\n")
+    partes.append(f"--{limite}--\r\n".encode())
+    return b"".join(partes), f"multipart/form-data; boundary={limite}"
+
+
+def _subir_video_em_partes(conta_id: str, arquivo: Path, titulo: str, tk: str, tentativas: int = 4) -> str:
+    """Envio retomável do Meta (upload_phase start → transfer → finish): manda o vídeo em pedaços,
+    repetindo só o pedaço que falhar."""
+    url = f"{GRAPH_VIDEO}/{_act(conta_id)}/advideos"
+    tamanho = arquivo.stat().st_size
+
+    def _post(campos, pedaco=None, timeout=600):
+        corpo, tipo = _campos_multipart({"access_token": tk, **campos}, pedaco, arquivo.name)
+        return _http("POST", url, corpo, {"Content-Type": tipo}, timeout=timeout)
+
+    ini = _post({"upload_phase": "start", "file_size": tamanho}, timeout=120)
+    sessao, vid = str(ini.get("upload_session_id") or ""), str(ini.get("video_id") or "")
+    if not sessao:
+        raise ErroEnvio(f"o Meta não abriu o envio do vídeo: {ini}")
+    comeco, fim = int(ini.get("start_offset", 0)), int(ini.get("end_offset", 0))
+    with arquivo.open("rb") as fh:
+        while comeco < fim:
+            fh.seek(comeco)
+            pedaco = fh.read(fim - comeco)
+            for n in range(tentativas):
+                try:
+                    r = _post({"upload_phase": "transfer", "upload_session_id": sessao, "start_offset": comeco}, pedaco)
+                    break
+                except ErroEnvio:
+                    if n == tentativas - 1:
+                        raise
+                    time.sleep(3 * (n + 1))
+            comeco, fim = int(r.get("start_offset", fim)), int(r.get("end_offset", fim))
+    fim_r = _post({"upload_phase": "finish", "upload_session_id": sessao, "title": titulo or arquivo.stem}, timeout=180)
+    if not vid or fim_r.get("success") is False:
+        raise ErroEnvio(f"o Meta não concluiu o envio do vídeo: {fim_r}")
+    return vid
+
+
 def subir_video(conta_id: str, arquivo: Path, titulo: str = "", esperar: int = 900) -> dict:
     """{video_id, thumbnail_url} do vídeo na conta, esperando o Meta processar."""
     tk = token()
@@ -141,11 +188,14 @@ def subir_video(conta_id: str, arquivo: Path, titulo: str = "", esperar: int = 9
         raise ErroEnvio("sem token do Meta Ads (Tráfego → Configurar)")
     if arquivo.stat().st_size > 1_000_000_000:
         raise ErroEnvio("vídeo acima de 1 GB: suba pelo Gerenciador")
-    corpo, tipo = _multipart({"access_token": tk, "name": titulo or arquivo.stem}, arquivo)
-    r = _http("POST", f"{GRAPH_VIDEO}/{_act(conta_id)}/advideos", corpo, {"Content-Type": tipo}, timeout=3600)
-    vid = str(r.get("id") or "")
-    if not vid:
-        raise ErroEnvio(f"o Meta não devolveu o id do vídeo: {r}")
+    if arquivo.stat().st_size > LIMITE_ENVIO_UNICO:
+        vid = _subir_video_em_partes(conta_id, arquivo, titulo, tk)
+    else:
+        corpo, tipo = _multipart({"access_token": tk, "name": titulo or arquivo.stem}, arquivo)
+        r = _http("POST", f"{GRAPH_VIDEO}/{_act(conta_id)}/advideos", corpo, {"Content-Type": tipo}, timeout=3600)
+        vid = str(r.get("id") or "")
+        if not vid:
+            raise ErroEnvio(f"o Meta não devolveu o id do vídeo: {r}")
     fim = time.time() + esperar
     miniatura = ""
     while time.time() < fim:

@@ -350,7 +350,10 @@ def trafego_propor(conta_id: str, tipo: str, alvo_nome: str, motivo: str, nivel:
     completa para publico (o que muda na segmentação) e estrutura (o que criar; nasce pausado).
     Em estrutura com anúncios, ponha em detalhes["criativos"] a lista exata (id, nome, formato,
     custo_resultado_30d, resultados_30d, roas_30d, porque), escolhida pelo custo por resultado no
-    objetivo da campanha e pela relevância da oferta, nunca só pelo CTR. Consulte os números antes."""
+    objetivo da campanha e pela relevância da oferta, nunca só pelo CTR. Consulte os números antes.
+    Peças NOVAS (vídeo/imagem que o usuário mandou no chat ou de uma entrega): ponha em
+    detalhes["pecas"] = [{"arquivo": "<id do anexo, como aparece em [anexo:ID], ou o caminho>",
+    "texto_principal": "...", "titulo": "...", "cta": "..."}]. O Atlas sobe para o Meta ao aprovar."""
     return _api("POST", "trafego/acoes", {"conta_id": conta_id, "tipo": tipo, "alvo_nome": alvo_nome,
                                           "motivo": motivo, "nivel": nivel, "alvo_id": alvo_id, "de": de,
                                           "para": para, "impacto": impacto, "detalhes": detalhes or {}})
