@@ -3147,10 +3147,10 @@ function socTikTok(d, op) {
       <div class="traf-topo-botoes"><button class="botao" data-tt="desconectar">Desconectar</button></div></div>
     <section class="bloco"><h2>Vídeos prontos <span class="selo-mini">${t.pendentes || 0} de ${t.limite_pendentes || 5} esperando no TikTok (24 h)</span></h2>
       ${cheio ? '<p class="tt-onde">O TikTok só guarda 5 vídeos esperando por conta a cada 24 h. Publique ou descarte os que estão na Caixa de entrada do app antes de mandar outro.</p>' : ""}${videos.length ? `<ul class="lista">${videos.map((i) => { const ja = (t.envios || []).find((e) => e.referencia === (i.tema || "").slice(0, 120) && e.status !== "FAILED");
-      return `<li><span><strong>${esc(i.tema)}</strong> <span class="sub">${esc(i.formato)} · ${esc(i.status)}${ja ? ` · já enviado ${new Date(ja.quando * 1000).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}` : ""}</span></span><button class="botao pequeno ${ja ? "" : "primario"}" data-tt-enviar="${i.id}" ${cheio ? "disabled" : ""}>${ja ? "Mandar de novo" : "Mandar como rascunho"}</button></li>`; }).join("")}</ul>` : '<p class="vazio">Nenhum vídeo pronto. Os reels aprovados no calendário aparecem aqui.</p>'}
+      return `<li><span><strong>${esc(i.tema)}</strong> <span class="sub">${esc(i.formato)} · ${esc(i.status)}${ja ? ` · já enviado ${new Date(ja.quando * 1000).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}` : ""}</span></span><button class="botao pequeno ${ja ? "" : "primario"}" data-tt-enviar="${i.id}" ${cheio ? "disabled" : ""}>${ja ? "Mandar de novo" : "Mandar como rascunho"}</button>${i.legenda ? `<button class="botao pequeno" data-tt-legenda="${i.id}">Copiar legenda</button>` : ""}</li>`; }).join("")}</ul>` : '<p class="vazio">Nenhum vídeo pronto. Os reels aprovados no calendário aparecem aqui.</p>'}
       <p class="sub">O TikTok aceita até 5 rascunhos esperando a cada 24 h.</p></section>
     ${envios ? `<section class="bloco"><h2>Enviados</h2>
-      <p class="tt-onde"><strong>Onde aparece no TikTok:</strong> não vai para Rascunhos. Quando o TikTok termina de processar, chega uma <strong>notificação na Caixa de entrada</strong> do app (em Notificações do sistema / atividade da conta). Toque nela: abre a edição com o vídeo para você ajustar e publicar. Use a conta que foi conectada e o app atualizado.</p>
+      <p class="tt-onde"><strong>Onde aparece no TikTok:</strong> não vai para Rascunhos. Quando o TikTok termina de processar, chega uma <strong>notificação na Caixa de entrada</strong> do app (em Notificações do sistema / atividade da conta). Toque nela: abre a edição com o vídeo para você ajustar e publicar. Use a conta que foi conectada e o app atualizado. <strong>A legenda não vai junto</strong> (o TikTok não aceita legenda nesse tipo de envio): o Atlas copia ela quando você manda, é só colar no campo de descrição.</p>
       <ul class="lista">${envios}</ul></section>` : ""}`;
 }
 
@@ -3197,7 +3197,14 @@ function ligarSocial(corpo, aba, d, op, desenhar) {
     if (k === "conectar") { try { const r = await api("POST", "social/tiktok/conectar", {}); location.href = r.url; } catch (e) { avisar(e.message); } return; }
     if (k === "desconectar") { if (await confirmarAcao("Desconectar o TikTok? As chaves de acesso guardadas são apagadas.", "Desconectar")) tenta(() => api("POST", "social/tiktok/desconectar", {}), "Desconectado"); }
   }));
-  $$("[data-tt-enviar]", corpo).forEach((b) => b.addEventListener("click", () => { b.disabled = true; b.textContent = "Enviando…"; tenta(() => api("POST", `social/itens/${b.dataset.ttEnviar}/tiktok`, {}), "Enviado ao TikTok. Em alguns minutos chega uma notificação na Caixa de entrada do app: toque nela para publicar"); }));
+  const legendaDe = (id) => ((d.itens || []).find((v) => String(v.id) === String(id)) || {}).legenda || "";
+  $$("[data-tt-legenda]", corpo).forEach((b) => b.addEventListener("click", async () => avisar(await socCopiar(legendaDe(b.dataset.ttLegenda)) ? "Legenda copiada: cole no TikTok antes de publicar" : "Não consegui copiar")));
+  $$("[data-tt-enviar]", corpo).forEach((b) => b.addEventListener("click", async () => {
+    const leg = legendaDe(b.dataset.ttEnviar), copiou = leg && await socCopiar(leg);
+    b.disabled = true; b.textContent = "Enviando…";
+    tenta(() => api("POST", `social/itens/${b.dataset.ttEnviar}/tiktok`, {}),
+      `Enviado ao TikTok. Toque na notificação da Caixa de entrada para publicar.${copiou ? " A legenda já está copiada: cole no campo de descrição." : ""}`);
+  }));
   $$("[data-tt-status]", corpo).forEach((b) => b.addEventListener("click", () => tenta(() => api("POST", `social/tiktok/status/${encodeURIComponent(b.dataset.ttStatus)}`, {}))));
 }
 
