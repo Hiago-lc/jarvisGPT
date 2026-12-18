@@ -4598,8 +4598,51 @@ const fmtTokens = (n) => (n >= 1e6 ? `${(n / 1e6).toLocaleString("pt-BR", { maxi
 const fmtUsd = (v) => `US$ ${(+v || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 // ── Skills dos agentes ────────────────────────────────────────────────────
+function blocoCanva(c) {
+  if (!c) return "";
+  const passos = `<ol class="cv-passos">
+      <li>Abra <a href="https://www.canva.com/developers/" target="_blank" rel="noopener">canva.com/developers</a> (a mesma conta Pro) e crie um app (Create an app).</li>
+      <li>No app, ligue o <strong>Canva MCP</strong> e, em Redirect URLs, cadastre: <code>${esc(c.retorno)}</code></li>
+      <li>Em Credentials, copie o <strong>Client ID</strong> e gere o <strong>Client secret</strong>. Cole abaixo e salve.</li>
+      <li>Clique em <strong>Conectar ao Canva</strong> e autorize com a sua conta.</li></ol>`;
+  return `<section class="bloco" id="cv-bloco"><h2>Canva ${c.conectado ? '<span class="tag tag-ok">conectado</span>' : c.app ? '<span class="tag">falta conectar</span>' : ""}</h2>
+    <p class="sub" style="margin-top:0">Com o Canva ligado, os agentes de criação montam as peças no seu Canva Pro (fotos e elementos premium, tipografia) e trazem o PNG pronto. Os designs ficam na sua conta para ajustar à mão.</p>
+    ${c.erro ? `<p class="anexo-erro">${esc(c.erro)}</p>` : ""}
+    ${c.conectado ? `<p>Conectado${c.desde ? ` desde ${new Date(c.desde * 1000).toLocaleDateString("pt-BR")}` : ""}${c.usuario ? ` · ${esc(c.usuario)}` : ""}.</p>
+      <div class="acoes"><button class="botao" id="cv-testar">Testar</button> <button class="botao" id="cv-conectar">Conectar de novo</button> <button class="botao" id="cv-sair">Desconectar</button></div>`
+    : `${passos}
+      <form id="cv-form" class="campos">
+        <label>Client ID<input name="client_id" autocomplete="off" placeholder="${c.app ? "salvo (cole para trocar)" : ""}"></label>
+        <label>Client secret<input name="client_secret" type="password" autocomplete="off" placeholder="${c.app ? "salvo (cole para trocar)" : ""}"></label>
+        <div class="acoes"><button class="botao">Salvar</button> ${c.app ? '<button type="button" class="botao primario" id="cv-conectar">Conectar ao Canva</button>' : ""}</div>
+      </form>`}
+  </section>`;
+}
+
+function ligarCanva() {
+  const f = $("#cv-form");
+  if (f) f.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const d = Object.fromEntries(new FormData(f));
+    try { await api("POST", "canva/app", d); avisar("Salvo"); ROTAS.skills(); } catch (err) { avisar(err.message); }
+  });
+  const con = $("#cv-conectar");
+  if (con) con.addEventListener("click", async () => {
+    try { const r = await api("POST", "canva/conectar", {}); location.href = r.url; } catch (err) { avisar(err.message); }
+  });
+  const sair = $("#cv-sair");
+  if (sair) sair.addEventListener("click", async () => { await api("POST", "canva/desconectar", {}); ROTAS.skills(); });
+  const t = $("#cv-testar");
+  if (t) t.addEventListener("click", async () => {
+    t.disabled = true; t.textContent = "Testando…";
+    try { const r = await api("POST", "canva/testar", {}); avisar(`Canva respondeu: ${r.ferramentas.length} ferramentas disponíveis`); }
+    catch (err) { avisar(err.message); }
+    t.disabled = false; t.textContent = "Testar";
+  });
+}
+
 ROTAS.skills = async () => {
-  const [st, ags] = await Promise.all([api("GET", "skills"), api("GET", "agentes").catch(() => [])]);
+  const [st, ags, cv] = await Promise.all([api("GET", "skills"), api("GET", "agentes").catch(() => []), api("GET", "canva").catch(() => null)]);
   const nomes = Object.fromEntries((ags || []).map((a) => [a.nome, a.titulo || a.nome]));
   const agentes = [...new Set([...Object.keys(nomes), ...Object.keys(st.agentes)])].filter((a) => a !== "revisor").sort();
   const inst = st.skills.filter((x) => x.instalada).length;
@@ -4608,6 +4651,7 @@ ROTAS.skills = async () => {
       <div class="acoes-topo">${st.instalando ? `<span class="sub">${esc(st.mensagem || "Instalando…")}</span>` : ""}
         <button class="botao primario" id="sk-instalar" ${st.instalando ? "disabled" : ""}>${inst ? "Atualizar skills" : "Instalar skills da Anthropic"}</button></div></div>
     ${st.mensagem && !st.instalando ? `<p class="sub">${esc(st.mensagem)}</p>` : ""}
+    ${blocoCanva(cv)}
     <section class="bloco"><h2>Skills (${inst} instaladas)</h2>
       <ul class="lista">${st.skills.map((x) => `<li><div><strong>${esc(x.nome)}</strong><br><span class="sub">${esc(x.descricao || "")}</span></div>
         <span class="meta">${x.instalada ? "instalada" : "não instalada"}</span></li>`).join("")}</ul></section>
@@ -4615,6 +4659,7 @@ ROTAS.skills = async () => {
       <div class="sk-grade">${agentes.map((a) => `<fieldset class="sk-agente" data-agente="${esc(a)}"><legend>${esc(nomes[a] || a)}</legend>
         ${st.skills.map((x) => `<label class="sk-op"><input type="checkbox" value="${esc(x.nome)}" ${(st.agentes[a] || []).includes(x.nome) ? "checked" : ""}> ${esc(x.nome)}</label>`).join("")}
       </fieldset>`).join("")}</div></section>`;
+  ligarCanva();
   $("#sk-instalar").addEventListener("click", async () => {
     await api("POST", "skills/instalar", {}); avisar("Baixando as skills… leva alguns segundos"); ROTAS.skills();
     const t = setInterval(async () => { const e = await api("GET", "skills").catch(() => null);

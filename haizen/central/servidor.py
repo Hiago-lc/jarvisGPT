@@ -430,8 +430,12 @@ class _Handler(BaseHTTPRequestHandler):
         if not self._host_ok():
             return self._erro(HTTPStatus.FORBIDDEN, "host não permitido")
         url = urlparse(self.path)
+        if url.path.startswith("/canva/arquivo/") and metodo == "GET":   # o Canva busca a foto daqui: público,
+            return self._arquivo_canva(url)                              # só pelo token temporário
         if self._login(url):
             return
+        if url.path == "/canva/retorno" and metodo == "GET":
+            return self._retorno_canva(url)
         if url.path == "/oauth/google-ads" and metodo == "GET":
             return self._retorno_google_ads(url)
         if url.path == "/tiktok/retorno" and metodo == "GET":
@@ -472,6 +476,8 @@ class _Handler(BaseHTTPRequestHandler):
             return self._trabalhos(metodo, partes[1:], q)
         if partes == ["escritorio"] and metodo == "GET":
             return escritorio()
+        if partes and partes[0] == "canva":
+            return self._canva(metodo, partes[1:])
         if partes and partes[0] == "skills":
             from haizen import skills
             if len(partes) == 1 and metodo == "GET":
@@ -921,6 +927,61 @@ class _Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(corpo)))
         self.end_headers()
         self.wfile.write(corpo)
+
+    def _arquivo_canva(self, url):
+        import mimetypes
+        from haizen import canva
+        pedacos = url.path.split("/")
+        f = canva.arquivo_do_link(pedacos[3] if len(pedacos) > 3 else "")
+        if not f:
+            return self._erro(HTTPStatus.NOT_FOUND, "link vencido")
+        dados = f.read_bytes()
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", mimetypes.guess_type(f.name)[0] or "application/octet-stream")
+        self.send_header("Content-Length", str(len(dados)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(dados)
+
+    def _retorno_canva(self, url):
+        """O Canva volta aqui depois de você autorizar."""
+        from haizen import canva
+        q = {k: v[-1] for k, v in parse_qs(url.query).items()}
+        try:
+            if q.get("error"):
+                raise ValueError(f"o Canva não autorizou ({q.get('error_description') or q['error']})")
+            canva.concluir(q.get("state", ""), q.get("code", ""))
+            titulo, texto = "Canva conectado", "Os agentes de criação já podem usar o seu Canva. Pode voltar para o Atlas."
+        except Exception as e:  # noqa: BLE001
+            titulo, texto = "Não conectou", str(e)
+        import html as _html
+        self._pagina((f"<!doctype html><meta charset=utf-8><title>{_html.escape(titulo)}</title>"
+                      f"<body style='font:18px system-ui;max-width:560px;margin:80px auto;padding:0 20px'>"
+                      f"<h1>{_html.escape(titulo)}</h1><p>{_html.escape(texto)}</p>"
+                      f"<p><a href='/#/skills'>Voltar para o Atlas</a></p></body>").encode("utf-8"))
+
+    def _canva(self, metodo, partes):
+        from haizen import canva
+        rota = partes[0] if partes else ""
+        if rota == "" and metodo == "GET":
+            return {**canva.situacao(), "retorno": self._url_retorno("/canva/retorno")}
+        if rota == "app" and metodo == "POST":
+            c = self._corpo()
+            return canva.salvar_app(str(c.get("client_id") or ""), str(c.get("client_secret") or ""),
+                                    str(c.get("mcp_url") or ""))
+        if rota == "conectar" and metodo == "POST":
+            return {"url": canva.url_autorizacao(self._url_retorno("/canva/retorno"))}
+        if rota == "desconectar" and metodo == "POST":
+            return canva.desconectar()
+        if rota == "testar" and metodo == "POST":
+            return {"ferramentas": [t["nome"] for t in canva.ferramentas()]}
+        raise KeyError("rota do Canva não encontrada")
+
+    def _url_retorno(self, caminho: str) -> str:
+        from haizen.central import acesso
+        if acesso.ativo():
+            return f"{acesso.url_publica()}{caminho}"
+        return f"http://{self.headers.get('Host', f'127.0.0.1:{PORTA}')}{caminho}"
 
     def _retorno_tiktok(self, url):
         """O TikTok volta aqui depois de você autorizar."""

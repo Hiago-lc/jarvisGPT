@@ -504,5 +504,56 @@ def gerar_imagem(descricao: str, saida: str, largura: int = 1080, altura: int = 
     return json.dumps(r, ensure_ascii=False)
 
 
+# ── Canva (a conta Pro da HAIZEN, pelo servidor MCP oficial do Canva) ──
+@mcp.tool()
+def canva_ferramentas() -> str:
+    """O que dá para fazer no Canva da HAIZEN agora: lista as ferramentas do Canva (nome, para que serve e
+    parâmetros). Se o Canva não estiver conectado, diz isso: siga sem ele e avise em Pendências."""
+    import json
+    from haizen import canva
+    try:
+        return json.dumps(canva.ferramentas(), ensure_ascii=False)[:60000]
+    except canva.ErroCanva as e:
+        return f"ERRO: {e}"
+
+
+@mcp.tool()
+def canva_usar(ferramenta: str, argumentos: dict | None = None) -> str:
+    """Chama uma ferramenta do Canva (veja canva_ferramentas): generate-design, create-design-from-candidate,
+    start-editing-transaction, perform-editing-operations, commit-editing-transaction, upload-asset-from-url,
+    export-design, search-designs, list-brand-kits etc. Tudo fica na conta Canva da HAIZEN. generate-design
+    gasta créditos de IA do Canva: gere com um pedido completo e escolha entre os candidatos antes de gerar de novo."""
+    import json
+    from haizen import canva
+    try:
+        r = canva.usar(ferramenta, argumentos or {})
+    except canva.ErroCanva as e:
+        return f"ERRO: {e}"
+    return json.dumps(r, ensure_ascii=False)[:60000]
+
+
+@mcp.tool()
+def canva_link_publico(arquivo: str) -> str:
+    """Link público temporário (30 min) para o Canva buscar um arquivo da pasta do trabalho ou do cliente
+    (foto real, logo) com upload-asset-from-url. Use o asset_id que o Canva devolver nas edições."""
+    from haizen import canva
+    try:
+        return canva.link_publico(_dentro(arquivo, gravar=False))
+    except (canva.ErroCanva, ValueError) as e:
+        return f"ERRO: {e}"
+
+
+@mcp.tool()
+def canva_baixar(url: str, saida: str) -> str:
+    """Baixa para a pasta do trabalho o arquivo que export-design devolveu (PNG, JPG, PDF, MP4). Os links do
+    Canva vencem rápido: baixe logo depois de exportar e ABRA o arquivo para conferir."""
+    import json
+    from haizen import canva
+    try:
+        return json.dumps(canva.baixar(url, _dentro(saida)), ensure_ascii=False)
+    except (canva.ErroCanva, ValueError) as e:
+        return f"ERRO: {e}"
+
+
 if __name__ == "__main__":
     mcp.run()

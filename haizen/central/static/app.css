@@ -1029,3 +1029,5 @@ html.exportando .ind-resultado { display: none; }
 .tt-onde { background: #F3F7F6; border-radius: 10px; padding: 10px 12px; font-size: 14px; margin: 0 0 10px; }
 .tt-envio .tt-st { font-size: 13px; color: var(--cinza); }
 .tt-envio.falhou .tt-st { color: #B3392D; }
+.cv-passos { margin: 6px 0 12px; padding-left: 20px; line-height: 1.55; }
+.cv-passos code { word-break: break-all; background: #F3F7F6; padding: 1px 5px; border-radius: 5px; }

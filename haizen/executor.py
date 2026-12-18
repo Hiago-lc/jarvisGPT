@@ -1052,6 +1052,8 @@ def instrucoes_da_pasta(pasta: Path, marca: Path | None, projeto: Path | None, a
         "(fotos reais de banco, grátis: Unsplash, Pixabay, Pexels) e `gerar_imagem(descricao, saida, largura, altura)` "
         "(foto por IA; o Atlas usa primeiro a cota grátis da Cloudflare e depois Gemini/OpenAI, conforme estiver "
         "disponível).",
+        "- Canva da HAIZEN (conta Pro): `canva_ferramentas()`, `canva_usar(ferramenta, argumentos)`, "
+        "`canva_link_publico(arquivo)` e `canva_baixar(url, saida)`.",
         "- `ffmpeg(argumentos)`: o ffmpeg direto (último argumento = arquivo de saída nesta pasta).",
         "- `python(script, argumentos)`: roda um script .py que você gravou em `fontes/` (planilhas, ler .docx/.pdf).",
         "- Se algo falhar: `verificar()`. Caminhos relativos são desta pasta.",
@@ -1123,6 +1125,15 @@ def instrucoes_da_pasta(pasta: Path, marca: Path | None, projeto: Path | None, a
         "tem o espaço vazio onde vai o texto e ajuste com `tratar_foto` (escurecer, aquecer) e um degradê sutil por "
         "cima para leitura. Recorte só para produto do cliente. Nada de enfeite, luz ou objeto desenhado em CSS ao lado "
         "de fotos.",
+        "- Com o Canva conectado (rode `canva_ferramentas()`; se der ERRO, siga sem ele), posts, stories, carrosséis e "
+        "banners podem sair do Canva, que tem fotos e elementos premium e tipografia de agência: 1) `generate-design` com "
+        "um pedido completo (formato e tamanho, tema, textos EXATOS, paleta e fontes da marca, estilo da referência); "
+        "2) escolha o melhor candidato e `create-design-from-candidate`; 3) troque o que precisar numa transação de "
+        "edição (textos, cores, logo e fotos reais do cliente via `canva_link_publico` + `upload-asset-from-url`) e dê "
+        "commit; 4) `export-design` em PNG no tamanho da peça e `canva_baixar` para a pasta; 5) ABRA o PNG e confira "
+        "textos, logo e margens. No máximo 2 rodadas de generate-design por peça (gasta créditos do Canva). Ponha o link "
+        "do design do Canva na entrega para o dono ajustar à mão. A regra de nunca usar foto genérica no lugar de "
+        "produto, prato, loja ou equipe do cliente vale também no Canva.",
         "- Ao gerar: peça a cena SEM texto e já com a área vazia onde o título vai entrar; textos, logo, preços e "
         "datas são sempre HTML por cima. Abra a imagem gerada antes de usar; se tiver texto falso, mão deformada, objeto "
         "estranho ou não combinar com a marca, gere de novo corrigindo a descrição (até 3 vezes por peça).",
