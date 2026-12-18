@@ -98,6 +98,14 @@ def _registrar(fonte: str, ok: bool, erro: str = "", pausa: int = 0) -> None:
     _gravar(d)
 
 
+def liberar() -> list[str]:
+    """Tira as pausas (ex.: depois de pôr crédito na conta) sem perder a contagem do mês."""
+    d = _ler()
+    soltas = [f for f, e in d.items() if isinstance(e, dict) and e.pop("pausa_ate", None)]
+    _gravar(d)
+    return soltas
+
+
 def situacao() -> dict:
     """Quais fontes estão prontas agora, e por quê as outras não."""
     d, agora = _ler(), time.time()
@@ -140,7 +148,7 @@ def _req(metodo: str, url: str, corpo: dict | None = None, cab: dict | None = No
         if e.code in (401, 403):
             raise FalhaFonte(f"chave recusada ({e.code}): {detalhe}", pausa=6 * 3600) from None
         if e.code == 429:
-            raise FalhaFonte(f"limite ou sem crédito (429): {detalhe}", pausa=3600) from None
+            raise FalhaFonte(f"limite ou sem crédito (429): {detalhe}", pausa=900) from None
         if e.code == 402:
             raise FalhaFonte(f"sem crédito (402): {detalhe}", pausa=6 * 3600) from None
         raise FalhaFonte(f"HTTP {e.code}: {detalhe}", pausa=0) from None

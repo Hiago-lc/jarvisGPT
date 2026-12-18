@@ -128,11 +128,15 @@ def saude() -> bool:
     return ok
 
 
-def imagens() -> bool:
-    """Fontes de imagem dos criativos: confere as chaves sem gastar (Gemini/OpenAI só consultam o modelo)."""
+def imagens(liberar: bool = False) -> bool:
+    """Fontes de imagem dos criativos: confere as chaves sem gastar (Gemini/OpenAI só consultam o modelo).
+    liberar=True tira as pausas de "sem crédito" (rode depois de pôr crédito na conta)."""
     print("\nImagens (fotos de banco e IA)")
     import os as _os
     from haizen.producao import imagens as im
+    if liberar:
+        soltas = im.liberar()
+        _linha(OK, "pausas", "liberadas: " + ", ".join(soltas) if soltas else "nenhuma fonte estava em pausa")
     testes = {
         "gemini": lambda: im._req("GET", "https://generativelanguage.googleapis.com/v1beta/models/"
                                   + _os.environ.get("GEMINI_MODELO_IMAGEM", "gemini-3.1-flash-image"),
@@ -145,6 +149,9 @@ def imagens() -> bool:
     }
     algum = False
     for f, info in im.situacao()["fontes"].items():
+        if "pausa" in info["estado"]:
+            _linha(AVISO, f, info["estado"][:300] + " (depois de pôr crédito: sudo jarvis diagnostico imagens --liberar)")
+            continue
         if not im._chave(f):
             _linha(AVISO, f, f"sem chave ({im.CHAVES[f]} em /etc/jarvis/jarvis.env)")
             continue
@@ -171,7 +178,7 @@ def main(argv: list[str] | None = None) -> int:
     if not args or "claude" in args:
         resultados.append(claude())
     if not args or "imagens" in args:
-        resultados.append(imagens())
+        resultados.append(imagens(liberar="--liberar" in args))
     if not args or "saude" in args:
         resultados.append(saude())
     print("\nTudo certo." if all(resultados) else "\nHá itens com ✘ acima. Me mande essa saída que eu resolvo.")
