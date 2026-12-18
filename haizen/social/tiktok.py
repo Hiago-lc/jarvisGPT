@@ -222,20 +222,59 @@ def enviar_rascunho(video: Path, referencia: str = "") -> dict:
                     raise ErroTikTok(f"o envio do vídeo parou no pedaço {i + 1} de {total} (HTTP {e.code})") from None
     d = _ler()
     d["envios"] = [{"publish_id": pid, "arquivo": video.name, "referencia": referencia[:120], "quando": time.time(),
-                    "status": "ENVIANDO"}, *(d.get("envios") or [])][:50]
+                    "status": "PROCESSING_UPLOAD", "motivo": ""}, *(d.get("envios") or [])][:50]
     _gravar(d)
-    return {"publish_id": pid}
+    acompanhar(pid)
+    return {"publish_id": pid, "aviso": AVISO_CAIXA}
 
 
-def status(publish_id: str) -> str:
-    s = ((_json("POST", "/post/publish/status/fetch/", {"publish_id": publish_id}).get("data") or {}).get("status")) or ""
+AVISO_CAIXA = ("O TikTok processa o vídeo e manda uma NOTIFICAÇÃO na Caixa de entrada do app (não aparece em Rascunhos). "
+               "Toque nela para abrir a edição e publicar.")
+STATUS = {"PROCESSING_UPLOAD": "TikTok processando o vídeo", "PROCESSING_DOWNLOAD": "TikTok processando o vídeo",
+          "SEND_TO_USER_INBOX": "notificação enviada: abra a Caixa de entrada do TikTok e toque nela",
+          "PUBLISH_COMPLETE": "publicado", "FAILED": "o TikTok recusou o vídeo", "ENVIANDO": "TikTok processando o vídeo"}
+MOTIVOS = {
+    "file_format_check_failed": "formato não aceito (use MP4 ou MOV em H.264)",
+    "duration_check_failed": "duração fora do permitido pelo TikTok",
+    "frame_rate_check_failed": "taxa de quadros fora do permitido (use 23 a 60 fps)",
+    "picture_size_check_failed": "resolução fora do permitido (mínimo 360 px; ideal 1080x1920)",
+    "video_pull_failed": "o TikTok não conseguiu baixar o vídeo",
+    "internal": "erro interno do TikTok: tente de novo",
+    "spam_risk_too_many_pending_share": "já há 5 vídeos esperando na Caixa de entrada nas últimas 24 h: publique ou descarte alguns",
+    "spam_risk_user_banned_from_posting": "o TikTok bloqueou envios desta conta",
+    "auth_removed": "o acesso do Atlas ao TikTok foi removido: conecte de novo",
+    "user_not_found": "conta não encontrada",
+}
+
+
+def status(publish_id: str) -> dict:
+    dados = _json("POST", "/post/publish/status/fetch/", {"publish_id": publish_id}).get("data") or {}
+    s, motivo = dados.get("status") or "", dados.get("fail_reason") or ""
     d = _ler()
     for e in d.get("envios") or []:
         if e["publish_id"] == publish_id:
-            e["status"] = s
+            e["status"], e["motivo"] = s or e.get("status", ""), MOTIVOS.get(motivo, motivo)
     _gravar(d)
-    return s
+    return {"status": s, "texto": STATUS.get(s, s), "motivo": MOTIVOS.get(motivo, motivo)}
 
 
-STATUS = {"PROCESSING_UPLOAD": "enviando", "PROCESSING_DOWNLOAD": "enviando", "SEND_TO_USER_INBOX": "na caixa de entrada do TikTok",
-          "PUBLISH_COMPLETE": "publicado", "FAILED": "falhou", "ENVIANDO": "enviando"}
+def acompanhar(publish_id: str, vezes: int = 40, intervalo: float = 15) -> None:
+    """Segue o processamento (até ~10 min) para mostrar quando a notificação chegou ou por que falhou."""
+    import threading
+
+    def _seguir():
+        for _ in range(vezes):
+            time.sleep(intervalo)
+            try:
+                r = status(publish_id)
+            except Exception:  # noqa: BLE001
+                continue
+            if r["status"] in ("SEND_TO_USER_INBOX", "PUBLISH_COMPLETE", "FAILED"):
+                if r["status"] == "FAILED":
+                    try:
+                        from haizen import notificar
+                        notificar.avisar("TikTok recusou o vídeo", r["motivo"] or "sem motivo informado", "erro", "#/social")
+                    except Exception:  # noqa: BLE001
+                        pass
+                return
+    threading.Thread(target=_seguir, daemon=True, name=f"tiktok-{publish_id[-6:]}").start()

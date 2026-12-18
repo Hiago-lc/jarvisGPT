@@ -157,9 +157,11 @@ class TikTokTests(unittest.TestCase):
             self.assertNotIn('"AT"', Path(self.dir.name, "tiktok.json").read_text())
             video = Path(self.dir.name, "v.mp4")
             video.write_bytes(b"0" * 1000)
-            with mock.patch("urllib.request.urlopen") as up:
+            with mock.patch("urllib.request.urlopen") as up, mock.patch.object(self.t, "acompanhar") as seguir:
                 up.return_value.__enter__.return_value = mock.Mock()
                 r = self.t.enviar_rascunho(video, "Reels da semana")
+            seguir.assert_called_once_with("v_inbox~1")
+            self.assertIn("Caixa de entrada", r["aviso"])
             put = up.call_args[0][0]
             self.assertEqual(put.get_header("Content-range"), "bytes 0-999/1000")
         init = json.loads(next(c[2] for c in chamadas if c[1].endswith("/inbox/video/init/")))
@@ -168,6 +170,15 @@ class TikTokTests(unittest.TestCase):
         self.assertEqual(self.t.situacao()["envios"][0]["referencia"], "Reels da semana")
         with self.assertRaises(ValueError):
             self.t.concluir(state, "CODE")                       # state só vale uma vez
+
+    def test_status_recusado_mostra_o_motivo(self):
+        self.t._gravar({"access_token": "x", "vence": 9e12, "envios": [{"publish_id": "p1", "status": "PROCESSING_UPLOAD"}]})
+        with mock.patch.object(self.t, "_token", return_value="T"), \
+                mock.patch.object(self.t, "_http", return_value={"data": {"status": "FAILED", "fail_reason": "frame_rate_check_failed"}}):
+            r = self.t.status("p1")
+        self.assertEqual(r["status"], "FAILED")
+        self.assertIn("quadros", r["motivo"])
+        self.assertIn("quadros", self.t.situacao()["envios"][0]["motivo"])
 
     def test_pedacos(self):
         self.assertEqual(self.t.pedacos(5_000_000), (5_000_000, 1))

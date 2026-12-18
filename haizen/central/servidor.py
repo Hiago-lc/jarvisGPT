@@ -1154,7 +1154,7 @@ class _Handler(BaseHTTPRequestHandler):
                 tiktok.desconectar()
                 return tiktok.situacao()
             if len(resto) == 2 and resto[0] == "status" and metodo == "POST":
-                return {"status": tiktok.status(resto[1])}
+                return tiktok.status(resto[1])
         return _NAO_ACHOU
 
     def _trafego(self, metodo, partes, q=None):

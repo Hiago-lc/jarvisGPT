@@ -1026,3 +1026,6 @@ html.exportando .ind-resultado { display: none; }
 .anexo-erro { flex-basis: 100%; font-size: 12px; color: #B3392D; white-space: normal; }
 .anexo-repetir { border: 0; background: none; color: var(--petroleo, #16323B); font: 700 12px var(--texto); text-decoration: underline; cursor: pointer; padding: 0 4px; }
 .anexo-chip.erro .anexo-erro { order: 10; }
+.tt-onde { background: #F3F7F6; border-radius: 10px; padding: 10px 12px; font-size: 14px; margin: 0 0 10px; }
+.tt-envio .tt-st { font-size: 13px; color: var(--cinza); }
+.tt-envio.falhou .tt-st { color: #B3392D; }

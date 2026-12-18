@@ -3135,14 +3135,20 @@ function socTikTok(d, op) {
       ${campo({ nome: "contato", rotulo: "Contato da HAIZEN para as páginas de termos e privacidade (e-mail ou WhatsApp)", valor: t.contato || "", largo: true })}</div>
       <div class="traf-botoes"><button class="botao" data-tt="salvar">Salvar</button>${t.app ? '<button class="botao primario" data-tt="conectar">Conectar o TikTok</button>' : ""}</div>`;
   const videos = (d.itens || []).filter((i) => (i.arquivos || []).some((a) => /\.(mp4|mov)$/i.test(a)) && ["pronto", "agendado", "publicado"].includes(i.status));
-  const envios = (t.envios || []).map((e) => `<li><span>${esc(e.referencia || e.arquivo)} <span class="sub">${new Date(e.quando * 1000).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</span></span><span class="meta">${esc({ PROCESSING_UPLOAD: "enviando", PROCESSING_DOWNLOAD: "enviando", SEND_TO_USER_INBOX: "na caixa de entrada do TikTok", PUBLISH_COMPLETE: "publicado", FAILED: "falhou", ENVIANDO: "enviando" }[e.status] || e.status)} <button class="botao pequeno" data-tt-status="${esc(e.publish_id)}">Atualizar</button></span></li>`).join("");
+  const TT_ST = { PROCESSING_UPLOAD: "TikTok processando…", PROCESSING_DOWNLOAD: "TikTok processando…", ENVIANDO: "TikTok processando…",
+    SEND_TO_USER_INBOX: "Notificação enviada: toque nela na Caixa de entrada do TikTok", PUBLISH_COMPLETE: "Publicado", FAILED: "Recusado pelo TikTok" };
+  const envios = (t.envios || []).map((e) => `<li class="tt-envio ${e.status === "FAILED" ? "falhou" : ""}"><span><strong>${esc(e.referencia || e.arquivo)}</strong> <span class="sub">${new Date(e.quando * 1000).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</span>
+      <br><span class="tt-st">${esc(TT_ST[e.status] || e.status)}${e.motivo ? `: ${esc(e.motivo)}` : ""}</span></span>
+      ${["PUBLISH_COMPLETE", "FAILED"].includes(e.status) ? "" : `<button class="botao pequeno" data-tt-status="${esc(e.publish_id)}">Atualizar</button>`}</li>`).join("");
   if (!t.conectado) return `<div class="topo"><div><h1>TikTok</h1><p class="sub">Pela API oficial: os vídeos prontos vão como rascunho para o TikTok da HAIZEN e você publica no app.</p></div></div>
     <section class="bloco"><h2>Conectar o TikTok da HAIZEN</h2>${passos}${app}</section>`;
   return `<div class="topo"><div><h1>TikTok</h1><p class="sub">Conectado como <strong>${esc(t.usuario || "conta da HAIZEN")}</strong>. Os vídeos vão como rascunho para a caixa de entrada do TikTok: abra o app, ajuste som e capa e publique.</p></div>
       <div class="traf-topo-botoes"><button class="botao" data-tt="desconectar">Desconectar</button></div></div>
     <section class="bloco"><h2>Vídeos prontos</h2>${videos.length ? `<ul class="lista">${videos.map((i) => `<li><span><strong>${esc(i.tema)}</strong> <span class="sub">${esc(i.formato)} · ${esc(i.status)}</span></span><button class="botao pequeno primario" data-tt-enviar="${i.id}">Mandar como rascunho</button></li>`).join("")}</ul>` : '<p class="vazio">Nenhum vídeo pronto. Os reels aprovados no calendário aparecem aqui.</p>'}
       <p class="sub">O TikTok aceita até 5 rascunhos esperando a cada 24 h.</p></section>
-    ${envios ? `<section class="bloco"><h2>Enviados</h2><ul class="lista">${envios}</ul></section>` : ""}`;
+    ${envios ? `<section class="bloco"><h2>Enviados</h2>
+      <p class="tt-onde"><strong>Onde aparece no TikTok:</strong> não vai para Rascunhos. Quando o TikTok termina de processar, chega uma <strong>notificação na Caixa de entrada</strong> do app (em Notificações do sistema / atividade da conta). Toque nela: abre a edição com o vídeo para você ajustar e publicar. Use a conta que foi conectada e o app atualizado.</p>
+      <ul class="lista">${envios}</ul></section>` : ""}`;
 }
 
 function ligarSocial(corpo, aba, d, op, desenhar) {
@@ -3188,7 +3194,7 @@ function ligarSocial(corpo, aba, d, op, desenhar) {
     if (k === "conectar") { try { const r = await api("POST", "social/tiktok/conectar", {}); location.href = r.url; } catch (e) { avisar(e.message); } return; }
     if (k === "desconectar") { if (await confirmarAcao("Desconectar o TikTok? As chaves de acesso guardadas são apagadas.", "Desconectar")) tenta(() => api("POST", "social/tiktok/desconectar", {}), "Desconectado"); }
   }));
-  $$("[data-tt-enviar]", corpo).forEach((b) => b.addEventListener("click", () => { b.disabled = true; b.textContent = "Enviando…"; tenta(() => api("POST", `social/itens/${b.dataset.ttEnviar}/tiktok`, {}), "Enviado: abra o TikTok, veja a caixa de entrada e publique"); }));
+  $$("[data-tt-enviar]", corpo).forEach((b) => b.addEventListener("click", () => { b.disabled = true; b.textContent = "Enviando…"; tenta(() => api("POST", `social/itens/${b.dataset.ttEnviar}/tiktok`, {}), "Enviado ao TikTok. Em alguns minutos chega uma notificação na Caixa de entrada do app: toque nela para publicar"); }));
   $$("[data-tt-status]", corpo).forEach((b) => b.addEventListener("click", () => tenta(() => api("POST", `social/tiktok/status/${encodeURIComponent(b.dataset.ttStatus)}`, {}))));
 }
 
