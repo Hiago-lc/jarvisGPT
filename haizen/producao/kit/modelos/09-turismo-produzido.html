@@ -1,0 +1,108 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+<!-- MODELO: social media PRODUZIDO, nível Photoshop/Behance (feed 1080x1350). Quando usar: turismo, pacotes, pousada,
+     hotel, eventos, promoções e datas, sempre que as referências do dono forem desse tipo.
+     Camadas: fundo.jpg (cenário tratado) → arco com destino.jpg → heroi.png (`recortar`: pessoa ou ícone do destino)
+     SAINDO do arco por cima → objetos do tema recortados (objeto1.png, objeto2.png) com sombra em camadas →
+     título condensado + palavra em script → selo de preço → inclusos com ícones → logo e CTA.
+     Troque fotos, cores do :root, textos e preço pelos REAIS do pedido. Nunca invente preço, parcela, data ou incluso:
+     sem preço no pedido, tire o selo. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Kaushan+Script&family=Montserrat:wght@500;600;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="kit/haizen-kit.css">
+<style>
+  :root {
+    --fundo: #063b4c; --tinta: #ffffff; --marca: #0a8fa8; --escura: #052c39; --destaque: #ffc83d; --apoio: #ff6a3d;
+    --fonte-titulo: "Anton", "Bebas Neue", Impact, sans-serif; --fonte-texto: "Montserrat", Arial, sans-serif;
+    --script: "Kaushan Script", "Yellowtail", cursive;
+  }
+  body { background: var(--fundo); }
+  /* 1. fundo: foto tratada + cor da marca + luz */
+  .cenario { position: absolute; inset: 0; z-index: 0; }
+  .cenario img { width: 100%; height: 100%; object-fit: cover; filter: saturate(1.15) contrast(1.05) blur(2px); transform: scale(1.04); }
+  .cenario::after { content: ""; position: absolute; inset: 0;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--escura) 55%, transparent) 0%, color-mix(in srgb, var(--marca) 35%, transparent) 45%, var(--escura) 92%); }
+  .luz { position: absolute; z-index: 1; width: 900px; height: 900px; right: -260px; top: -300px; border-radius: 50%;
+    background: radial-gradient(closest-side, rgba(255, 220, 150, .55), rgba(255, 170, 80, .18) 45%, transparent 70%); mix-blend-mode: screen; }
+  .vinheta { position: absolute; inset: 0; z-index: 30; pointer-events: none; box-shadow: inset 0 0 220px 40px rgba(0, 0, 0, .45); }
+
+  /* 2. moldura em arco com o destino (borda branca + sombra em camadas) */
+  .arco { position: absolute; z-index: 3; left: 470px; top: 150px; width: 520px; height: 690px; border-radius: 260px 260px 34px 34px;
+    overflow: hidden; border: 14px solid #fff;
+    box-shadow: 0 50px 70px -30px rgba(0, 0, 0, .55), 0 12px 24px -8px rgba(0, 0, 0, .35); transform: rotate(3deg); }
+  .arco img { width: 100%; height: 100%; object-fit: cover; }
+
+  /* 3. herói recortado SAINDO do arco (pop-out por cima da borda) */
+  .heroi { position: absolute; z-index: 8; left: 455px; bottom: 395px; height: 820px; object-fit: contain;
+    filter: drop-shadow(0 30px 30px rgba(0, 0, 0, .35)) drop-shadow(0 6px 8px rgba(0, 0, 0, .3)); }
+
+  /* 4. objetos do tema recortados, girados, com sombra suave; um desfocado na frente = profundidade */
+  .objeto { position: absolute; object-fit: contain; filter: drop-shadow(0 26px 22px rgba(0, 0, 0, .35)) drop-shadow(0 6px 6px rgba(0, 0, 0, .25)); }
+  .objeto.um { z-index: 9; width: 300px; right: -40px; top: 70px; transform: rotate(-14deg); }
+  .objeto.dois { z-index: 12; width: 230px; right: 20px; bottom: 300px; transform: rotate(12deg); filter: blur(1.5px) drop-shadow(0 26px 22px rgba(0, 0, 0, .35)); }
+
+  /* 5. título condensado + palavra em script por cima */
+  .area { z-index: 10; }
+  .chamada { font: 700 26px/1 var(--fonte-texto); letter-spacing: .22em; text-transform: uppercase; color: var(--destaque); margin-top: 96px; }
+  .titulo-prod { position: relative; margin-top: 14px; }
+  .titulo-prod .grande { display: block; font: 400 196px/.86 var(--fonte-titulo); letter-spacing: -.01em; text-transform: uppercase; color: #fff;
+    text-shadow: 0 2px 0 var(--escura), 0 4px 0 var(--escura), 0 6px 0 var(--escura), 0 8px 0 var(--escura), 0 26px 40px rgba(0, 0, 0, .45); }
+  .titulo-prod .script { position: absolute; left: 18px; top: 150px; font: 400 104px/1 var(--script); color: var(--destaque);
+    transform: rotate(-8deg); text-shadow: 0 6px 18px rgba(0, 0, 0, .45); white-space: nowrap; }
+  .tags { display: flex; gap: 12px; margin-top: 108px; flex-wrap: wrap; max-width: 420px; }
+  .tags span { font: 700 24px/1 var(--fonte-texto); color: var(--escura); background: #fff; padding: 12px 20px; border-radius: 999px;
+    box-shadow: 0 10px 20px -8px rgba(0, 0, 0, .4); }
+
+  /* 6. selo de preço (só com preço REAL do pedido) */
+  .preco { position: absolute; z-index: 14; left: 70px; bottom: 300px; width: 380px; padding: 26px 30px 24px; border-radius: 30px;
+    background: var(--destaque); color: var(--escura); transform: rotate(-3deg);
+    box-shadow: 0 30px 50px -20px rgba(0, 0, 0, .6), inset 0 -6px 0 rgba(0, 0, 0, .12); }
+  .preco .de { font: 700 22px/1 var(--fonte-texto); text-transform: uppercase; letter-spacing: .08em; }
+  .preco .valor { display: flex; align-items: flex-start; gap: 6px; margin-top: 8px; font-family: var(--fonte-titulo); }
+  .preco .vezes { font-size: 64px; line-height: 1; margin-top: 18px; }
+  .preco .rs { font-size: 40px; line-height: 1; margin-top: 14px; }
+  .preco .num { font-size: 132px; line-height: .82; letter-spacing: -.01em; }
+  .preco .cent { font-size: 50px; line-height: 1; margin-top: 4px; }
+  .preco .obs { font: 600 19px/1.2 var(--fonte-texto); margin-top: 10px; opacity: .85; }
+
+  /* 7. inclusos com ícones de linha + rodapé */
+  .rodape { position: absolute; z-index: 15; left: 0; right: 0; bottom: 0; height: 250px; padding: 0 80px 64px;
+    display: flex; flex-direction: column; justify-content: flex-end; gap: 26px;
+    background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--escura) 92%, transparent) 42%); }
+  .inclusos { display: flex; gap: 34px; }
+  .inclusos li { list-style: none; display: flex; align-items: center; gap: 12px; font: 600 24px/1 var(--fonte-texto); color: #fff; }
+  .inclusos svg { width: 38px; height: 38px; stroke: var(--destaque); fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .linha-fim { display: flex; align-items: center; justify-content: space-between; }
+  .logo { height: 64px; }
+  .cta { background: var(--apoio); color: #fff; font: 800 30px/1 var(--fonte-texto); padding: 24px 38px; }
+</style></head>
+<body><div class="peca grao">
+  <div class="cenario"><img src="fundo.jpg" alt=""></div>
+  <div class="luz"></div>
+
+  <div class="arco"><img src="destino.jpg" alt=""></div>
+  <img class="heroi" src="heroi.png" alt="">
+  <img class="objeto um" src="objeto1.png" alt="">
+
+  <div class="area">
+    <p class="chamada">Pacote de férias</p>
+    <h1 class="titulo-prod"><span class="grande">Porto</span><span class="script">Seguro</span></h1>
+    <div class="tags"><span>Saída 15/03</span><span>5 dias</span></div>
+  </div>
+
+  <div class="preco">
+    <p class="de">A partir de</p>
+    <p class="valor"><span class="vezes">4x</span><span class="rs">R$</span><span class="num">162</span><span class="cent">,50</span></p>
+    <p class="obs">por pessoa · apto. triplo ou quádruplo</p>
+  </div>
+  <img class="objeto dois" src="objeto2.png" alt="">
+
+  <div class="rodape">
+    <ul class="inclusos">
+      <li><svg viewBox="0 0 24 24"><path d="M3 15l7-3V5a2 2 0 1 1 4 0v7l7 3v2l-7-2v4l2 2v1l-4-1-4 1v-1l2-2v-4l-7 2z"/></svg>Transporte</li>
+      <li><svg viewBox="0 0 24 24"><path d="M3 20V8l9-4 9 4v12M3 20h18M9 20v-5h6v5M8 11h.01M12 11h.01M16 11h.01"/></svg>Hotel</li>
+      <li><svg viewBox="0 0 24 24"><path d="M4 9h13v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM17 10h1.5a2.5 2.5 0 0 1 0 5H17M8 3v3M12 3v3"/></svg>Café da manhã</li>
+    </ul>
+    <div class="linha-fim"><img class="logo" src="logo.png" alt=""><span class="cta">Garanta sua vaga</span></div>
+  </div>
+  <div class="vinheta"></div>
+</div></body></html>

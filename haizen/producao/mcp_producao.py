@@ -136,7 +136,9 @@ def referencias(tema: str, video: bool = False, fontes: str = "") -> str:
 
 @mcp.tool()
 def ver_site(url: str, saida: str = "", largura: int = 1440, altura: int = 2200) -> str:
-    """Captura uma página (projeto do Behance, site do cliente, concorrente) em JPG para você ver com Read."""
+    """Captura uma página inteira (projeto do Behance, Dribbble, site do cliente, concorrente) em JPG para você ver
+    com Read, rolando até o fim, e lista as URLs das imagens grandes (no Behance, as peças em alta): baixe as que
+    importam com `baixar_imagens` e abra uma a uma para decupar."""
     saida = saida or f"fontes/referencias/site-{abs(hash(url)) % 10**8}.jpg"
     return _vis("ver-site", url, str(_dentro(saida)), "--largura", str(largura), "--altura", str(altura), timeout=300)
 

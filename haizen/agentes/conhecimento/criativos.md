@@ -19,7 +19,8 @@
 - Escala tipográfica com contraste real (título 2,5–4x o texto de apoio). Entrelinha do título 0,95–1,1; do texto 1,3–1,5.
 - Fotos: corte com intenção (regra dos terços, olhar para o texto), tratamento de cor único em toda a série.
 - Texto sobre foto: véu gradiente localizado, faixa sólida ou foto com área limpa. Contraste mínimo 4.5:1.
-- Nada de: sombra preta dura, contorno em texto, 3+ fontes, ícones genéricos, mockups baratos, emoji como elemento gráfico.
+- Nada de: sombra preta dura e chapada, contorno grosso em texto pequeno, 3+ famílias (script de destaque à parte),
+  mockups baratos, emoji como elemento gráfico.
 
 ## Linguagens visuais que funcionam hoje (escolha UMA por série, de acordo com a marca)
 - Tipografia gigante + produto recortado com sombra real (profundidade, palavra atrás do produto).
@@ -27,6 +28,10 @@
 - Bento: grade de cartões arredondados com números grandes (serviços, SaaS, benefícios).
 - Bold/brutalista: cor chapada vibrante, tipo preto enorme, setas e selos (conteúdo, ofertas jovens).
 - Foto imersiva + bloco de vidro (stories, turismo, imóveis).
+- Produzida (social media brasileiro de agência, nível Photoshop/Behance): camadas — foto de fundo tratada com cor
+  da marca e luz, moldura (arco, polaroid, ticket), herói recortado saindo da moldura, objetos do tema recortados com
+  sombra suave, título display condensado + palavra em script, selo de preço com parcela. É o padrão de turismo,
+  hotelaria, eventos, varejo, promoções e alimentação.
 - UGC/nativo: parece post de pessoa real (print, nota, foto de celular) — ótimo em anúncio, com acabamento limpo.
 - Prova: número enorme + citação curta + rosto real (cases, depoimentos reais).
 Detalhes que separam amador de profissional: tracking negativo nos títulos, quebra de linha pensada, alinhamento

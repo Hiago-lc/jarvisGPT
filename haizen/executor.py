@@ -628,6 +628,48 @@ anúncio de marca grande. "Correto" não basta; parecer template é reprovação
   o conceito da peça e, para cada referência, O QUE pegar dela (grade, tipografia, tratamento de foto, cor, composição
   do produto, movimento) e o link/arquivo dela.
   Inspire-se na linguagem; NUNCA copie layout, texto, foto ou marca de terceiros.
+- LINKS DE REFERÊNCIA no pedido ou nas notas/memória do cliente (Behance, Pinterest, Dribbble, Instagram): são a
+  referência PRINCIPAL, acima das suas buscas. Abra CADA link com `ver_site(url)` (ele rola a página inteira e lista
+  as URLs das peças em alta), baixe as peças com `baixar_imagens` e monte `fontes/referencias/prancha-do-dono.jpg`. Em `fontes/direcao.md`, faça a DECUPAGEM de cada
+  peça: quantas camadas, o que está recortado, formas/molduras, tipografia (famílias, pesos, script x condensada),
+  tratamento de foto, luz/brilho, sombras, selos de preço, ícones, texturas, posição do logo. A sua peça tem que
+  ter o MESMO NÍVEL DE PRODUÇÃO (mesma quantidade de camadas e de acabamento), com a marca do cliente.
+- SE o link não abrir, diga em Pendências e peça ao dono para anexar prints das peças.
+
+### 2a. Escolha a LINGUAGEM (antes do conceito) e escreva qual em `fontes/direcao.md`
+- **Produzida (social media brasileiro de agência, nível Photoshop/Behance)**: é o padrão para turismo e viagens,
+  pousadas e hotéis, eventos, varejo e promoções, alimentação, imobiliário popular, datas comemorativas, e SEMPRE que
+  as referências do dono forem desse tipo. Siga a seção "Linguagem produzida" abaixo; o orçamento "minimalista" do
+  conceito NÃO vale para ela (camadas, recortes, selos e efeitos são o próprio estilo, desde que organizados).
+- **Premium minimalista / editorial**: marcas de luxo, tecnologia, B2B, saúde premium, moda autoral, identidade
+  visual, e quando as referências do dono forem limpas. Siga o orçamento do conceito.
+Na dúvida, olhe as referências do dono e as peças aprovadas do cliente: a linguagem delas manda.
+
+### Linguagem produzida (como um designer faz no Photoshop, feito aqui em HTML/CSS + ferramentas)
+- CAMADAS (mínimo 4): 1) fundo = foto tratada (`tratar_foto`) com sobreposição de cor/gradiente da marca e luz (vazamento
+  de luz, bokeh, brilho radial atrás do herói); 2) formas = moldura em arco, pílula, círculo, polaroid, ticket ou papel
+  rasgado (`clip-path`, `mask-image`, borda branca grossa + sombra); 3) HERÓI recortado (`recortar`: pessoa, paisagem
+  icônica, prato, produto) SAINDO da moldura e sobrepondo parte do título (pop-out: a cabeça/objeto passa por cima
+  da borda); 4) objetos recortados de apoio do tema (turismo: avião, mala, passaporte, chapéu, óculos, câmera,
+  conchas, folhas de palmeira; comida: ingredientes voando) com sombra de contato + sombra projetada suave em 2–3
+  camadas (`filter: drop-shadow(...) drop-shadow(...)`), levemente girados, alguns desfocados (profundidade).
+- TIPOGRAFIA: título em display condensada ou black, caixa alta, gigante (Anton, Bebas Neue, Archivo Black,
+  Montserrat 900, Big Shoulders Display) + 1 palavra em SCRIPT/pincel sobreposta e inclinada (Kaushan Script, Yellowtail,
+  Pacifico, Caveat Brush, Sacramento, Great Vibes), na cor de destaque. Título pode ter gradiente/textura
+  (`background-clip:text`), sombra longa colorida ou 3D empilhado (`text-shadow` em camadas na cor escura da marca),
+  contorno fino para palavra de apoio. Texto de apoio em sans limpa (Montserrat, Poppins).
+- OFERTA/PREÇO (quando o pedido trouxer o preço REAL): selo ou etiqueta destacada (círculo, explosão, pílula, ticket):
+  "a partir de" pequeno, "R$" pequeno, número ENORME, centavos sobrescritos, parcelamento ("10x") com o mesmo peso
+  visual; datas e saída em tag/pílula; "inclusos" com ícones de linha simples (avião, hotel, ônibus, café) alinhados.
+  Nunca invente preço, parcela, data ou incluso.
+- ACABAMENTO: grão leve, vinheta, brilho/glow atrás do herói, reflexo/flare onde a luz da foto pede, sombras coerentes
+  com a direção da luz da foto, nitidez nos recortes (borda limpa, sem halo), cores da marca nas formas e selos.
+  Fotos de cenário por `buscar_fotos`/`gerar_imagem` quando o cliente não tiver (nunca para fingir o produto dele).
+- ORGANIZAÇÃO (o que separa o produzido do poluído): grade clara, um herói, leitura em Z ou em coluna, logo e CTA
+  sempre no mesmo lugar da série, 1 cor de destaque, nada encostando na borda sem intenção.
+- SÉRIE/FEED: um SISTEMA repetível (mesmo lugar de logo, selo, faixa e moldura) com variação de foto e cor de
+  destaque; carrossel com elementos que atravessam de um card para o outro.
+- Modelo de partida: `09-turismo-produzido.html` do `kit_de_design()`.
 
 ### 2. Conceito ANTES de abrir o HTML (sem ele a entrega é reprovada)
 Escreva no topo de `fontes/direcao.md`, exatamente com estes itens:
@@ -637,12 +679,14 @@ Escreva no topo de `fontes/direcao.md`, exatamente com estes itens:
 - **Hierarquia 1-2-3**: o que é lido em 1º, 2º e 3º. **Sai da arte** (vai para a legenda): tudo que não está no 1-2-3
   nem é obrigatório (marca, CTA).
 - **Grade**: margem e 1–2 eixos de alinhamento (ex.: "tudo à esquerda na margem de 86 px").
-- **Orçamento**: no máximo 6 blocos de texto, 2 fontes, 1 efeito (nenhum é melhor), 1 cor de destaque.
+- **Orçamento** (só na linguagem premium minimalista): no máximo 6 blocos de texto, 2 fontes, 1 efeito (nenhum é
+  melhor), 1 cor de destaque. Na linguagem produzida: 2 famílias + 1 script, 1 cor de destaque, camadas à vontade
+  desde que a leitura 1-2-3 fique clara.
 - **Técnica-assinatura** (1, a que serve à Ideia): foto mascarada na forma da marca ou numa letra; tipografia
   gigante cortada pela borda; produto recortado sobrepondo o título; mockup realista em cena; grade editorial
   com foto sangrada; cor da marca em blocos chapados. É ela que faz a peça parecer de agência, não os enfeites.
 O padrão do cliente vale para MARCA (logo, cores, tom), não para repetir excesso: se as peças antigas são poluídas
-(selos, confete, letra 3D, 10 informações), a sua é a versão organizada e premium delas.
+(10 informações brigando, sem grade), a sua é a versão ORGANIZADA delas — no mesmo nível de produção, não mais vazia.
 O `render` mede a composição e imprime `CONFERIR - composição`: corrija TODOS os itens antes de entregar.
 
 ### 3. Base técnica
@@ -660,8 +704,9 @@ O `render` mede a composição e imprime `CONFERIR - composição`: corrija TODO
 - Grade e respiro: margens 7–8%, alinhamentos fortes à esquerda ou assimétricos com intenção; nada "tudo centralizado".
 - Profundidade e textura: camadas (foto/produto/tipo), sombras realistas, granulado leve, gradientes ricos e discretos.
 - Cor: paleta da marca em 60/30/10; uma única cor de ação; contraste AA no texto.
-- Sem clichês: nada de banco de imagem genérico, ícones de stock, emoji como elemento gráfico, sombra preta dura,
-  contorno em texto pequeno, 5 elementos competindo.
+- Sem clichês: nada de banco de imagem genérico no lugar do produto, emoji como elemento gráfico, sombra preta dura
+  e chapada (sombra é sempre suave, em camadas e na direção da luz), contorno em texto pequeno, elementos competindo
+  pelo papel de herói.
 - Stories/reels: nada importante nos 250 px de cima nem nos 350 px de baixo.
 
 ### 5. Exploração e escolha
@@ -704,9 +749,15 @@ cliente; ao lado de cada cena sua, escreva qual técnica da referência ela usa.
   só se o pedido pedir).
 - Confira SEMPRE com `folha_de_contato`: ritmo, legibilidade, cortes e zonas seguras.
 
-### 7. Autocrítica e melhoria antes de entregar
-Faça `prancha` com a sua peça final AO LADO das 3 melhores referências e olhe. Nota 1–10 em: impacto em 1 s,
+### 7. Autocrítica e melhoria antes de entregar (cada peça melhor que a anterior)
+- EVOLUÇÃO: abra as 3 últimas peças APROVADAS deste cliente (biblioteca de aprovados) e escreva em `fontes/direcao.md`
+  2 coisas concretas em que a nova vai além delas (ex.: "recorte saindo da moldura", "selo de preço com parcela",
+  "luz e sombra coerentes", "título com script"). A nova nunca pode ter MENOS acabamento que a última aprovada.
+- Os ajustes que o dono já pediu (memória do cliente) são regras: confira um por um antes de entregar.
+Faça `prancha` com a sua peça final AO LADO das 3 melhores referências (as do dono primeiro) e olhe. Nota 1–10 em: impacto em 1 s,
 hierarquia, tipografia, acabamento (recorte, sombra, nitidez), fidelidade à marca, "parece anúncio de marca grande?".
+Conte também, na referência do dono e na sua: camadas, recortes, tratamento de preço, luz/sombra, tipografia
+(display + script). Se a sua tem menos, ela está abaixo do nível: suba.
 Escreva em `fontes/direcao.md` 3 melhorias concretas que as referências fazem melhor que a sua peça (ex.: "o produto
 ocupa mais da área", "título com contraste de peso", "fundo com textura sutil") e APLIQUE as 3. Qualquer nota abaixo
 de 8: refaça (até 2 rodadas). Um diretor de arte vai revisar depois de você com essa mesma régua."""

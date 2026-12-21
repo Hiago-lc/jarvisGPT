@@ -81,13 +81,18 @@ def _reduzir(origem: Path, destino: Path, largura: int = 1400, qualidade: int = 
     return destino
 
 
-def _capturar(page, url: str, saida: Path, altura: int, rolar: int = 3) -> list[str]:
+def _capturar(page, url: str, saida: Path, altura: int, rolar: int = 3, limite: int = 30) -> list[str]:
     page.goto(url, wait_until="domcontentloaded", timeout=45000)
     page.wait_for_timeout(3500)
     page.add_style_tag(content=_LIMPAR_CSS)
+    ultimo = -1
     for _ in range(rolar):                                  # carrega as imagens "preguiçosas"
         page.mouse.wheel(0, 1400)
         page.wait_for_timeout(900)
+        pos = page.evaluate("Math.round(window.scrollY + window.innerHeight)")
+        if pos == ultimo:                                   # chegou ao fim da página
+            break
+        ultimo = pos
     page.evaluate("window.scrollTo(0, 0)")
     page.wait_for_timeout(800)
     page.add_style_tag(content=_LIMPAR_CSS)
@@ -96,9 +101,14 @@ def _capturar(page, url: str, saida: Path, altura: int, rolar: int = 3) -> list[
     _reduzir(bruto, saida)
     bruto.unlink(missing_ok=True)
     # As imagens grandes da página, para baixar em alta as que valerem a pena.
-    return page.evaluate("""() => [...document.images]
+    urls = page.evaluate("""() => [...document.images]
         .filter(i => (i.naturalWidth || i.width) >= 300 && (i.naturalHeight || i.height) >= 300)
-        .map(i => i.currentSrc || i.src).filter(s => s && s.startsWith('http')).slice(0, 30)""")
+        .map(i => {                                   // a maior versão do srcset (Behance guarda até 1400/original)
+          const cands = (i.srcset || '').split(',').map(c => c.trim().split(/\\s+/)).filter(c => c[0]);
+          cands.sort((a, b) => (parseInt(b[1]) || 0) - (parseInt(a[1]) || 0));
+          return (cands[0] && cands[0][0]) || i.currentSrc || i.src;
+        }).filter(s => s && s.startsWith('http'))""")
+    return list(dict.fromkeys(urls))[:limite]
 
 
 def _pins_api(tema: str, n: int) -> list[dict]:
@@ -308,11 +318,11 @@ def ver_site(a) -> None:
         b = _navegador(p)
         ctx = b.new_context(viewport={"width": a.largura, "height": a.altura}, user_agent=UA, locale="pt-BR")
         page = ctx.new_page()
-        imgs = _capturar(page, a.url, saida, a.altura, rolar=2)
+        imgs = _capturar(page, a.url, saida, a.altura, rolar=40, limite=60)
         b.close()
     print(f"OK {saida}")
     if imgs:
-        print("Imagens grandes na página:\n" + "\n".join(imgs[:15]))
+        print(f"Imagens grandes na página ({len(imgs)}; baixe as peças com baixar_imagens):\n" + "\n".join(imgs))
 
 
 def baixar(a) -> None:
