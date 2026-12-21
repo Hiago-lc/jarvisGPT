@@ -80,14 +80,16 @@ class KitTests(unittest.TestCase):
             txt = mcp_producao.kit_de_design()
             self.assertTrue((Path(d) / "fontes" / "kit" / "motion.js").is_file())
             self.assertIn("08-reels-kinetic.html", txt)
+            self.assertIn("09-turismo-produzido.html", txt)
             self.assertIn("Quando usar", txt)
-            self.assertEqual(len(list((Path(d) / "fontes" / "kit" / "modelos").glob("*.html"))), 8)
+            self.assertEqual(len(list((Path(d) / "fontes" / "kit" / "modelos").glob("*.html"))), 9)
 
     def test_padrao_de_criacao_no_claude_md(self):
         from haizen import executor
         with tempfile.TemporaryDirectory() as d:
             txt = executor.instrucoes_da_pasta(Path(d), None, None, "criativos")
-        for trecho in ("referencias(", "kit_de_design()", "prancha", "folha_de_contato", "Nota 1–10"):
+        for trecho in ("referencias(", "kit_de_design()", "prancha", "folha_de_contato", "Nota 1–10",
+                       "Linguagem produzida", "ver_site(url)", "3 últimas peças APROVADAS"):
             self.assertIn(trecho, txt)
 
 
