@@ -834,7 +834,8 @@ def _foco_do_pedido(t: dict, pasta: Path, revisao: bool = False) -> str:
         return ""
     try:
         from haizen.producao import foco
-        return foco.preparar(t.get("pedido") or "", pasta)
+        texto = foco.preparar(t.get("pedido") or "", pasta)
+        return "" if (pasta / "fontes" / "pedido.json").is_file() else texto     # o dono já mostrou o que quer
     except Exception as e:  # noqa: BLE001 - ajuda a busca, não pode travar o trabalho
         print(f"[HAIZEN] foco do pedido: {e}")
         return ""
@@ -1145,17 +1146,24 @@ CURTOS = ("criativos", "social")       # peças estáticas: manual de uma págin
 
 
 def _manual_curto(linhas: list[str], pasta: Path, agente: str) -> str:
+    # peça antiga serve para a marca, não para o estilo: era ela que puxava o agente para longe da referência
+    linhas = ["- Peças antigas do cliente em `fontes/referencias/historico-do-cliente.jpg`: olhe só para saber cor, logo e tom. O ESTILO vem das referências do pedido."
+              if x.startswith("- PADRÃO DO CLIENTE") else x for x in linhas]
     return "\n".join(linhas + ["", _MANUAL_CURTO]) + "\n"
 
 
 _MANUAL_CURTO = """## Como fazer (nesta ordem; as ferramentas são do servidor `producao`)
-1. **Referência**: abra `fontes/referencias/prancha.jpg` (e `dono/`, se houver) e escolha UMA para seguir. É a régua: a sua peça tem que aguentar ficar ao lado dela.
+1. **Referência**: abra `fontes/referencias/prancha.jpg`. Se houver "AS REFERÊNCIAS DO DONO PARA ESTE PEDIDO" abaixo, siga o plano de lá. Senão, escolha UMA para cada peça. É a régua: a sua peça tem que aguentar ficar ao lado dela.
 2. **Foto** (decide 80% do resultado). Abra as folhas `fontes/acervo/acervo-*.jpg` (fotos do cliente; o caminho de cada número está em `acervo.json`).
    Se o pedido tem produto, rode `fotos_do_produto("nome do produto")`: acha no site da loja e traz fotos profissionais do MESMO produto.
-   Prefira GENTE usando o produto, foto grande e nítida. Roupa dobrada ou solta só se não houver outra. Nunca use foto com texto por cima.
+   Passe `busca` em inglês, como a marca chama ("polo ralph lauren custom slim fit mesh navy"): é onde estão as fotos com modelo. Uma regra antiga de "usar fotos do site"
+   quer dizer que o PRODUTO é o do site; foto profissional dele na internet também vale.
+   Prefira GENTE usando o produto, foto grande e nítida. As fotos do cliente com gente vestindo são as melhores para closes, tiras e mosaicos (use `foco` e `zoom`). Roupa dobrada ou solta só se não houver outra. Nunca use foto com texto por cima.
 3. **Recorte**: `recortar` a pessoa ou o produto e ABRA o `_conferir.jpg`. Mantenha o nome da foto no recorte (`internet-01-recorte.png`). Não mude rosto, corpo nem a cor do produto.
 4. **Layout**: `modelos_de_layout()` e `montar_peca(...)`. Escolha o mais parecido com a referência; numa série, use layouts DIFERENTES com a mesma marca.
-   Só desenhe em HTML próprio (`render`) quando nenhum layout servir ao pedido (post sem produto, carrossel educativo, data comemorativa institucional).
+   TODA peça com produto sai de `montar_peca`: desenhar do zero é devolvido automaticamente. HTML próprio (`render`) só em post sem produto (carrossel educativo, data institucional);
+   aí escreva em `fontes/direcao.md` a linha `Sem layout: <motivo>`.
+   PROIBIDO: foto de produto dentro de caixa ou cartão branco (recorte sempre), rodapé vazio, botão em barra de ponta a ponta. `cor_marca`: a cor que as peças do cliente usam.
 5. **Texto**: título de 1 a 3 palavras; preço e condição exatamente como no pedido ou no site; detalhes que são verdade. Uma ideia só.
 6. **Olhe** o PNG com Read, ao lado da referência. Corrija foco/zoom das fotos, tamanho e posição da pessoa. Repita até não ter o que apontar.
 
@@ -1543,10 +1551,11 @@ def referencias_para_qa(pasta: Path) -> Path | None:
     refs = pasta / "fontes" / "referencias"
     if not refs.is_dir():
         return None
+    # as peças antigas do cliente não são a régua: misturadas, a checagem mandava voltar ao estilo antigo
     pronta = refs / "prancha.jpg"
     if pronta.is_file():
         return pronta
-    imgs = sorted((f for f in refs.iterdir() if f.suffix.lower() in _QA_EXT_IMG and f.is_file()),
+    imgs = sorted((f for f in refs.iterdir() if f.suffix.lower() in _QA_EXT_IMG and f.is_file() and "historico" not in f.name),
                   key=lambda f: f.stat().st_mtime)[-6:]
     if not imgs:
         return None
@@ -1572,6 +1581,37 @@ CHECKLIST DE VÍDEO (some ao "checklist"; qualquer false reprova):
 - "nivel_referencia_video": comparando a prancha de cenas do vídeo com a decupagem da referência, mesmo nível de
   direção de arte, ritmo e técnica? (se não houver decupagem e o pedido trouxe referência em vídeo: false)
 """
+
+
+_CHECKLIST_LAYOUT = """
+CHECKLIST (responda cada item com true/false no campo "checklist"; qualquer false reprova):
+- "irma_da_referencia": ao lado da referência do pedido, parece do mesmo catálogo (tipo de foto, escala do produto, respiro, título)?
+- "foto_boa": nítida, grande e do produto certo, com gente usando quando a referência tem gente?
+- "recorte_limpo": sem halo, serrilha, pedaço faltando nem caixa branca em volta?
+- "enquadramento": nenhum rosto, produto ou bordado cortado de um jeito feio; os closes mostram mesmo o detalhe?
+- "texto_certo": curto, legível no celular, sem erro de português, preço e condição iguais aos do pedido?
+- "serie_variada": as peças da série usam layouts diferentes e parecem da mesma marca?
+"""
+
+
+def sem_layout(pasta: Path, arquivos: list[Path]) -> list[str]:
+    """Peças finais desenhadas do zero (fora dos layouts prontos), sem motivo declarado."""
+    try:
+        if re.search(r"(?im)^\W*sem layout:\s*\S", (pasta / "fontes" / "direcao.md").read_text(encoding="utf-8", errors="replace")):
+            return []
+    except OSError:
+        pass
+    fora = []
+    for a in arquivos:
+        if a.parent != pasta:                    # quadros de vídeo e páginas de PDF
+            continue
+        try:
+            ok = json.loads((pasta / "fontes" / "medidas" / f"{a.stem}.json").read_text(encoding="utf-8")).get("layout")
+        except (OSError, ValueError, AttributeError):
+            ok = ""
+        if not ok:
+            fora.append(a.name)
+    return fora
 
 
 _CHECKLIST_QA = """
@@ -1670,6 +1710,13 @@ def _rodadas_de_correcao() -> int:
         return 2
 
 
+def plano_do_pedido(pasta: Path) -> list[str] | None:
+    try:
+        return json.loads((pasta / "fontes" / "pedido.json").read_text(encoding="utf-8")).get("plano") or []
+    except (OSError, ValueError):
+        return None
+
+
 def _layouts_na_checagem(pasta: Path) -> str:
     try:
         ls = {json.loads(f.read_text(encoding="utf-8")).get("layout") for f in (pasta / "fontes" / "medidas").glob("*.json")} - {None}
@@ -1701,19 +1748,30 @@ def checar_qualidade(t: dict, pasta: Path, r: dict, modelo_agente: str = "", ant
     if anterior is not None:
         return _checar_revisao(t, pasta, r, modelo_agente, anterior, arquivos)
     limite, sessao, notas = _rodadas_de_correcao(), r.get("session_id") or "", []
+    melhor: dict = {}
     for rodada in range(limite + 1):
-        v = _avaliar_pecas(t, pasta, arquivos, notas)
+        fora = sem_layout(pasta, arquivos) if t["agente"] in CURTOS and rodada < limite and sessao else []
+        if fora:                                  # nem gasta a checagem: volta para montar do jeito certo
+            v = (0, False, [f"{', '.join(fora[:12])}: desenhada(s) do zero. Refaça com `montar_peca`, no layout do plano (ou no mais parecido com a referência; veja `modelos_de_layout`), "
+                            "com o produto recortado e fotos de gente usando. Apague a versão antiga. Se a peça realmente não tem produto, escreva `Sem layout: <motivo>` em fontes/direcao.md"])
+        else:
+            v = _avaliar_pecas(t, pasta, arquivos, notas)
         if v is None:                             # a checagem não rodou: entrega como está, sem inventar nota
             if notas:
                 r["result"] = (r.get("result") or "") + "\n\n_Checagem de qualidade: a última correção não foi conferida._"
             return r
         nota, aprovado, problemas = v
         notas.append(nota)
+        if not aprovado and isinstance(nota, (int, float)) and nota > melhor.get("nota", 0):
+            melhor = {"nota": nota, "problemas": problemas, "arquivos": _guardar_versao(pasta, arquivos)}
         if aprovado:
             antes = f" (começou em {notas[0]}/10, {rodada} correção(ões))" if rodada else ""
             r["result"] = (r.get("result") or "") + (f"\n\n_Checagem de qualidade: nota {nota}/10{antes}._" if nota else "")
             return r
         if rodada == limite or not sessao:
+            if isinstance(nota, (int, float)) and melhor.get("nota", 0) > nota:      # a correção piorou: entrega a melhor
+                _voltar_versao(pasta, arquivos, melhor["arquivos"])
+                nota, problemas = melhor["nota"], melhor["problemas"]
             r["result"] = (r.get("result") or "") + (
                 f"\n\n_Atenção: a checagem de qualidade NÃO aprovou esta versão (nota {nota}/10; a régua é 8). "
                 f"Ainda falta: {'; '.join(problemas)[:700]}_")
@@ -1733,6 +1791,19 @@ def checar_qualidade(t: dict, pasta: Path, r: dict, modelo_agente: str = "", ant
         r, sessao = novo, novo.get("session_id") or sessao
         arquivos = arquivos_para_qa(pasta) or arquivos
     return r
+
+
+def _guardar_versao(pasta: Path, arquivos: list[Path]) -> dict[str, bytes]:
+    return {a.name: a.read_bytes() for a in arquivos if a.parent == pasta and a.is_file()}
+
+
+def _voltar_versao(pasta: Path, arquivos: list[Path], versao: dict[str, bytes]) -> None:
+    for a in arquivos:
+        if a.parent == pasta and a.name not in versao and a.is_file():
+            (pasta / "fontes" / "descartadas").mkdir(parents=True, exist_ok=True)
+            os.replace(a, pasta / "fontes" / "descartadas" / a.name)
+    for nome, dados in versao.items():
+        (pasta / nome).write_bytes(dados)
 
 
 def _avaliar_pecas(t: dict, pasta: Path, arquivos: list[Path], notas: list) -> tuple | None:
@@ -1760,6 +1831,9 @@ def _avaliar_pecas(t: dict, pasta: Path, arquivos: list[Path], notas: list) -> t
         "legibilidade de cada quadro, transições.\n"
         + (f"\nREFERÊNCIA ESCOLHIDA PELO DONO (a régua principal: mesma quantidade de camadas, mesmo acabamento, "
            f"sem copiar): {dono.as_posix()}\n" if dono.is_file() else "")
+        + ("\nAS REFERÊNCIAS DESTE PEDIDO foram mandadas pelo dono e são a ÚNICA régua de estilo. NÃO mande trocar para o estilo de peças antigas do cliente, nem por outra "
+           "ideia de foto, título ou botão que não esteja nelas. Seu trabalho é dizer o que falta para cada peça chegar na referência dela.\n"
+           + "\n".join(plano_do_pedido(pasta)) + "\n" if plano_do_pedido(pasta) is not None else "")
         + (f"\nEsta já é a versão corrigida; notas anteriores: {', '.join(str(n) for n in notas)}. Julgue o que está "
            "nos arquivos agora, sem dar ponto pelo esforço.\n" if notas else "")
         + (f"\nREFERÊNCIAS que o agente pesquisou (a peça precisa estar NO NÍVEL delas): {refs.as_posix()}\n" if refs
@@ -1769,7 +1843,7 @@ def _avaliar_pecas(t: dict, pasta: Path, arquivos: list[Path], notas: list) -> t
            "\nO agente NÃO escreveu o conceito em fontes/direcao.md: reprove (falta Ideia, Herói, Hierarquia, Grade).\n")
         + (("\nMEDIDAS objetivas da composição (feitas no HTML; cada item é reprovação até ser corrigido):\n"
             + "\n".join(f"- {k}: {v}" for k, v in medidas.items()) + "\n") if medidas else "")
-        + (_CHECKLIST_IDENTIDADE if identidade else _CHECKLIST_QA + _CHECKLIST_LINGUAGEM[linguagem or "premium"]
+        + (_CHECKLIST_LAYOUT if t["agente"] in CURTOS and _layouts_na_checagem(pasta) else _CHECKLIST_IDENTIDADE if identidade else _CHECKLIST_QA + _CHECKLIST_LINGUAGEM[linguagem or "premium"]
            + (f"\nLinguagem escolhida: {linguagem}. Se ela não combina com a referência do dono ou com o nicho, aponte "
               "como problema de conceito.\n" if linguagem else
               "\nO agente não declarou a linguagem na primeira linha da direção (Linguagem: produzida, 3D ou premium): "
@@ -1934,7 +2008,7 @@ def _executar(t: dict) -> Path:
                                and (t.get("ajuste") or "").strip())
                 if revisao and t["agente"] in VISUAIS:
                     from haizen import pesquisa
-                    if pesquisa.e_recomeco(t["ajuste"]):     # rejeitou a peça inteira: cria de novo, não remenda
+                    if pesquisa.e_recomeco(t["ajuste"]) or (t["agente"] in CURTOS and pesquisa.mandou_referencia(t)):     # rejeitou a peça inteira: cria de novo, não remenda
                         revisao = False
                         if not sessao:
                             prompt += pesquisa.texto_do_recomeco(anterior, t["ajuste"])
@@ -1965,7 +2039,7 @@ def _executar(t: dict) -> Path:
                         print(f"[HAIZEN] acervo de fotos: {e}")
                 (pasta / "CLAUDE.md").write_text(instrucoes_da_pasta(pasta, marca, projeto, t["agente"], revisao,
                                                                      t.get("cliente_id")) + _foco_do_pedido(t, pasta, revisao) + pesquisado
-                                                 + novo_repertorio(t, pasta, revisao) + _SOBRE_RECADOS,
+                                                 + ("" if (pasta / "fontes" / "pedido.json").is_file() else novo_repertorio(t, pasta, revisao)) + _SOBRE_RECADOS,
                                                  encoding="utf-8")
                 store.atualizar(t["id"], pasta=str(pasta))
                 leitura = [p for p in (marca, projeto, pasta_haizen(), pasta_aprovados(),

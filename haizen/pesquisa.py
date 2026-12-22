@@ -11,6 +11,7 @@ import json
 import os
 import re
 import shutil
+import time
 from pathlib import Path
 
 from haizen.producao import foco
@@ -133,6 +134,10 @@ def preparar(t: dict, pasta: Path, avisar=lambda texto: None, perguntar=_pergunt
     tmp = Path(data_dir()) / "pesquisa" / str(t["id"])
     shutil.rmtree(tmp, ignore_errors=True)
     try:
+        trecho = do_dono(t, pasta, avisar, perguntar)
+        if trecho:                               # ele já mostrou o que quer: procurar outras só desvia
+            guardado.write_text(json.dumps({"trecho": trecho, "buscas": [], "escolhidas": 0}, ensure_ascii=False), encoding="utf-8")
+            return trecho
         avisar("Lendo o pedido para saber o que procurar")
         alvo = definir_buscas(t, pasta, perguntar)
         grades, escolhidas = [], []
@@ -154,6 +159,105 @@ def preparar(t: dict, pasta: Path, avisar=lambda texto: None, perguntar=_pergunt
         return trecho
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+
+
+# ── as referências que o dono mandou NESTE pedido ───────────────────────────
+def anexos_novos(t: dict) -> list[str]:
+    """Só as imagens da última leva. Os anexos se acumulam a cada versão, e as antigas confundiam o agente."""
+    from haizen import store
+    ids = [i for i in json.loads(t.get("anexos") or "[]") if Path(i).suffix.lower() in (".png", ".jpg", ".jpeg", ".webp")]
+    ant = store.trabalho(int(t["revisao_de"])) if t.get("revisao_de") else None
+    if ant:
+        antes = set(json.loads(ant.get("anexos") or "[]"))
+        novos = [i for i in ids if i not in antes]
+        if novos:
+            return novos[-12:]
+
+    def quando(i):
+        m = re.match(r"(\d{8}-\d{6})", i)
+        return time.mktime(time.strptime(m[1], "%Y%m%d-%H%M%S")) if m else 0
+    fim = max(map(quando, ids), default=0)
+    return [i for i in ids if fim - quando(i) <= 1800][-12:]
+
+
+def mandou_referencia(t: dict) -> bool:
+    """Revisão com imagens novas e falando em referência: é para refazer naquele estilo, não remendar."""
+    from haizen import store
+    ant = store.trabalho(int(t["revisao_de"])) if t.get("revisao_de") else None
+    antes = set(json.loads((ant or {}).get("anexos") or "[]"))
+    return bool(ant and any(i not in antes for i in json.loads(t.get("anexos") or "[]"))
+                and re.search(r"\breferencias?\b|\b(?:nesse|neste|desse|deste|nessa|nesta)\s+(?:estilo|nivel|pegada|linha|sentido)\b|\b(?:igual|parecid\w+|tipo|como)\s+(?:a\s+)?(?:ess[ae]s?|est[ae]s?)\b",
+                              foco._plano(t.get("ajuste") or "")))
+
+
+def do_dono(t: dict, pasta: Path, avisar, perguntar) -> str:
+    """Olha as imagens da última leva e amarra cada peça a uma referência e a um layout. "" = não há referência nelas."""
+    from PIL import Image
+    from haizen import uso
+    from haizen.central import anexos
+    ids = anexos_novos(t)
+    if not ids or t.get("agente") == "video":
+        return ""
+    avisar("Olhando as referências que você mandou")
+    onde = pasta / "fontes" / "referencias" / "pedido"
+    onde.mkdir(parents=True, exist_ok=True)
+    arqs = []
+    for i in ids:
+        try:
+            im = Image.open(anexos.caminho(i)).convert("RGB")
+            im.thumbnail((1600, 2000))
+            f = onde / f"ref-{len(arqs) + 1:02d}.jpg"
+            im.save(f, quality=92)
+            arqs.append(f)
+        except Exception as e:  # noqa: BLE001 - uma imagem ruim não perde as outras
+            print(f"[HAIZEN] referência {i}: {e}")
+    if not arqs:
+        return ""
+    pedido = (t.get("ajuste") or "").strip()
+    prompt = (
+        "Você é diretor de arte. O dono da agência mandou estas imagens junto com o pedido. Abra CADA uma com Read:\n"
+        + "\n".join(f"- {k}: {f.as_posix()}" for k, f in enumerate(arqs, 1))
+        + f"\n\nPEDIDO:\n{(t.get('pedido') or '')[:2200]}\n" + (f"\nO QUE ELE DISSE AGORA (vale mais):\n{pedido[:1200]}\n" if pedido else "")
+        + "\nLAYOUTS PRONTOS:\n" + "\n".join(f"- {k}: {v}" for k, v in MODELOS.items())
+        + "\n\n1) Diga o que é cada imagem: \"referencia\" (peça de outra marca para seguir o estilo), \"produto\" (foto para usar), \"rejeitada\" (peça nossa que ele está criticando) ou \"outro\".\n"
+        "2) Liste as peças do pedido (sem repetir por formato) e, para cada uma, escolha a referência dele a seguir e o layout pronto que MAIS se parece com ela. "
+        "Espalhe as referências pelas peças: layouts diferentes na mesma série.\n"
+        'Responda SÓ com JSON: {"imagens": [{"n": 1, "tipo": "referencia", "pegar": "o que faz ela funcionar: foto, corte, título, respiro (1 frase concreta)"}], '
+        '"pecas": [{"nome": "Kit 02 polos", "referencia": 1, "layout": "kit-duplo", "foto": "que foto do cliente ou do produto pede (1 frase)"}]}')
+    try:
+        r = perguntar(prompt, pasta / "fontes", uso.modelo("qualidade") or "sonnet", f"{t['id']} referências do dono", onde)
+    except Exception as e:  # noqa: BLE001 - sem a leitura, as imagens são tratadas como referência
+        print(f"[HAIZEN] leitura das referências: {e}")
+        r = {"imagens": [{"n": k, "tipo": "referencia"} for k in range(1, len(arqs) + 1)]}
+    info = {int(x["n"]): x for x in r.get("imagens") or [] if str(x.get("n", "")).isdigit() and 1 <= int(x["n"]) <= len(arqs)}
+    refs = [k for k, x in info.items() if x.get("tipo") == "referencia"]
+    if not refs:
+        shutil.rmtree(onde, ignore_errors=True)
+        return ""
+    from types import SimpleNamespace
+    import contextlib
+    import io
+    from haizen.producao import visual
+    with contextlib.redirect_stdout(io.StringIO()):
+        visual.prancha(SimpleNamespace(imagens=[str(arqs[k - 1]) for k in refs], saida=str(pasta / "fontes" / "referencias" / "prancha.jpg"), colunas=min(4, len(refs)), largura=1800, legendas=True))
+    linhas = [f"- `fontes/referencias/pedido/{arqs[k - 1].name}`: {str(info[k].get('pegar') or 'siga o estilo')[:240]}" for k in refs]
+    linhas += [f"- `fontes/referencias/pedido/{arqs[k - 1].name}`: foto enviada para USAR na peça" for k, x in info.items() if x.get("tipo") == "produto"]
+    plano = []
+    for x in (r.get("pecas") or [])[:14]:
+        n = int(x["referencia"]) if str(x.get("referencia", "")).isdigit() else 0
+        plano.append(f"- **{str(x.get('nome') or 'peça')[:80]}**: " + (f"siga `{arqs[n - 1].name}`" if n in refs else "siga a mais próxima")
+                     + (f", layout `{x['layout']}`" if x.get("layout") in MODELOS else "") + (f". Foto: {str(x['foto'])[:200]}" if x.get("foto") else ""))
+    (pasta / "fontes" / "pedido.json").write_text(json.dumps({"referencias": [arqs[k - 1].name for k in refs], "plano": plano}, ensure_ascii=False), encoding="utf-8")
+    avisar(f"{len(refs)} referência(s) sua(s) lida(s): cada peça vai seguir uma")
+    return ("\n\n## AS REFERÊNCIAS DO DONO PARA ESTE PEDIDO (mandam em tudo)\nEle mandou estas agora. Abra `fontes/referencias/prancha.jpg` e cada uma em tamanho real:\n"
+            + "\n".join(linhas) + ("\n\n### Plano das peças\n" + "\n".join(plano) if plano else "")
+            + "\n\nCada peça pronta, colocada ao lado da referência dela, tem que parecer do mesmo catálogo: mesmo tipo de foto, mesma escala do produto, mesmo respiro, mesmo peso de título. "
+              "Não busque outras referências. Em `00 - Material enviado` há imagens de pedidos ANTIGOS: ignore. Se a memória do cliente ou uma peça antiga pedir outro estilo, vale o destas imagens. "
+              "Nunca copie texto, foto ou marca delas.\n")
+
+
+def tem_do_dono(pasta: Path) -> bool:
+    return (Path(pasta) / "fontes" / "pedido.json").is_file()
 
 
 def _entregar(pasta: Path, alvo: dict, escolhidas: list[dict]) -> str:

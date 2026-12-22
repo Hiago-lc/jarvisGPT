@@ -7,6 +7,7 @@ copiados para a pasta do projeto, em "00 - Material enviado".
 from __future__ import annotations
 
 import json
+import glob as _glob
 import re
 import shutil
 import time
@@ -170,7 +171,7 @@ def varios(ids) -> list[dict]:
         d = descrever(str(aid))
         if d["id"] not in {x["id"] for x in out}:
             out.append(d)
-    return out[:20]
+    return out[-20:]                                     # passou do limite: valem os mais recentes
 
 
 def tipo(p: Path) -> str:
@@ -183,7 +184,8 @@ def copiar_para(ids, destino: Path) -> list[Path]:
     feitos = []
     for d in varios(ids):
         alvo = destino / d["nome"]
-        if alvo.is_file() and alvo.stat().st_size == d["tamanho"]:
+        # prints chegam todos como "image.png": procura também em "image (2).png"... senão cada versão copiava tudo de novo
+        if any(f.is_file() and f.stat().st_size == d["tamanho"] for f in [alvo, *destino.glob(f"{_glob.escape(alvo.stem)} (*){_glob.escape(alvo.suffix)}")]):
             continue                                     # já copiado antes
         n = 2
         while alvo.exists():

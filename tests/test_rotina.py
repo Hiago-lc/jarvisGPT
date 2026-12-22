@@ -151,6 +151,8 @@ class QualidadeTests(unittest.TestCase):
         self.pasta = b / "job"
         self.pasta.mkdir()
         (self.pasta / "01.png").write_bytes(b"png")
+        (self.pasta / "fontes").mkdir()
+        (self.pasta / "fontes" / "direcao.md").write_text("Sem layout: teste", encoding="utf-8")
 
     def tearDown(self):
         self.env.stop()
@@ -190,12 +192,11 @@ class QualidadeTests(unittest.TestCase):
 
     def test_regua_do_diretor_segue_a_linguagem_e_o_tipo(self):
         from haizen import executor
-        (self.pasta / "fontes").mkdir()
         direcao = self.pasta / "fontes" / "direcao.md"
         ok = {"result": '{"nota": 9, "problemas": []}'}
 
         def pergunta(agente, texto):
-            direcao.write_text(texto, encoding="utf-8")
+            direcao.write_text(texto + "\nSem layout: teste", encoding="utf-8")
             with patch("haizen.executor.rodar_claude", return_value=ok) as qa:
                 executor.checar_qualidade({"id": 1, "agente": agente, "pedido": "p"}, self.pasta, {"result": "", "session_id": "S"})
             return qa.call_args[0][1]

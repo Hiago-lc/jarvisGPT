@@ -14,6 +14,12 @@ from pathlib import Path
 FONTES = Path(__file__).resolve().parent / "kit" / "fontes"
 FORMATOS = {"feed": (1080, 1350), "stories": (1080, 1920), "quadrado": (1080, 1080)}
 MODELOS = {
+    "catalogo-classico": "Editorial de catálogo, fundo branco: tira com 3 fotos em cima (gente usando ou closes), título fino e elegante e o PRODUTO recortado grande embaixo, encostando no título. Campos: fotos (3), destaque, texto, recorte (produto), preco, condicao, chamada.",
+    "foto-na-foto": "Close do tecido ocupando tudo e, no centro, uma foto inteira com moldura branca; etiquetas brancas nas laterais. Campos: fundo {foto,foco,zoom} (close da mesma peça), foto, etiqueta_esq, etiqueta_dir, chamada.",
+    "mosaico": "4 quadros sem espaço entre eles: o primeiro é o close do tecido com cartela de cor, nome e preço; os outros 3 são a peça em uso. Campos: fotos (4, a 1ª é o close), cor_nome, titulo, preco, condicao.",
+    "frente-e-costas": "Lançamento: fundo cinza-claro limpo, título em duas espessuras e duas pessoas recortadas (uma na frente, outra atrás; ou frente e costas). Campos: titulo, destaque, texto, recorte (frente), recorte2 (atrás), preco, condicao.",
+    "kit-duplo": "Oferta de kit com 2 produtos recortados GRANDES e sobrepostos (nunca em caixa), título em serifa e preço forte. Campos: titulo, destaque, recorte (frente), recorte2 (atrás), preco, condicao, chamada.",
+    "grade-detalhes": "Qualidade: 9 closes da mesma peça colados (gola, botão, punho, bordado, barra), frase curta embaixo. Campos: fotos (de 3 a 9, com foco/zoom), titulo, texto.",
     "oferta-dividida": "Preço forte. Coluna clara com produto, preço e cupom; painel na cor da marca com a pessoa/produto (recorte) cruzando os dois; fita da marca. Campos: titulo, destaque, preco, de, condicao, cupom, detalhe_foto.",
     "palavra-gigante": "Campanha/tema. Uma palavra enorme atrás da pessoa (recorte), detalhes do tecido em círculos com legenda, barra com chamada. Campos: palavra, titulo, chamada, detalhes[{foto,texto}] (até 3).",
     "produto-detalhes": "Mostrar qualidade. Pessoa/produto grande no centro, coluna de detalhes com texto, cartela de cores, título empilhado. Campos: sobre, titulo, destaque, detalhes (3 ou 4), cores[#hex], preco.",
@@ -75,10 +81,11 @@ def _bolha(x: dict, tam: int) -> str:
 _CSS = """
 @font-face{font-family:Outfit;src:url(%(o)s);font-weight:100 900}
 @font-face{font-family:Archivo;src:url(%(a)s);font-weight:100 900;font-stretch:62%% 125%%}
+@font-face{font-family:Italiana;src:url(%(i)s)}@font-face{font-family:Bodoni;src:url(%(b)s);font-weight:400 900}@font-face{font-family:Bodoni;font-style:italic;src:url(%(bi)s);font-weight:400 900}
 *{margin:0;padding:0;box-sizing:border-box}html,body{width:%(W)dpx;height:%(H)dpx;overflow:hidden}
 body{position:relative;font-family:Outfit,Arial;-webkit-font-smoothing:antialiased;color:var(--t)}
 .a{position:absolute}.logo{position:absolute;object-fit:contain;object-position:left center}
-.recorte{position:absolute;display:block}.sombra{filter:drop-shadow(0 26px 34px rgba(20,12,8,.28))}
+.recorte{position:absolute;display:block}.com-sombra .sombra{filter:drop-shadow(0 26px 34px rgba(20,12,8,.28))}
 .preco{display:flex;align-items:flex-start;line-height:.76;font-family:Archivo;font-weight:750;letter-spacing:-.055em}.preco i{font:600 .19em/1 Outfit;letter-spacing:0;margin:.06em .12em 0 0}.preco u{text-decoration:none;font-size:.3em;letter-spacing:-.02em;line-height:.8}
 .de{font-size:32px;font-weight:400;opacity:.75}.de s{text-decoration-thickness:3px;text-decoration-color:#D5303E}
 .fita{position:absolute;left:-60px;width:1240px;height:58px;overflow:hidden;box-shadow:0 10px 24px rgba(0,0,0,.22)}.fita div{display:flex;align-items:center;gap:26px;height:58px;white-space:nowrap;font:700 25px Archivo;letter-spacing:.08em}.fita span{font-size:20px}
@@ -87,8 +94,25 @@ body{position:relative;font-family:Outfit,Arial;-webkit-font-smoothing:antialias
 .sobre{font:700 26px Archivo;letter-spacing:.14em;text-transform:uppercase}
 .gde{font-family:Archivo;font-weight:850;font-stretch:88%%;letter-spacing:-.035em;line-height:.86;text-transform:uppercase}
 .luz{position:absolute;inset:0;background:radial-gradient(75%% 55%% at 62%% 38%%,rgba(255,255,255,.55),transparent 70%%),linear-gradient(180deg,transparent 60%%,rgba(40,24,14,.16))}
+.ital{font-family:Italiana,Bodoni,serif;font-weight:400;line-height:.95;text-transform:uppercase;letter-spacing:-.01em}.bod{font-family:Bodoni,serif;font-weight:500;line-height:1;letter-spacing:-.02em}.larga{font-family:Archivo;font-stretch:125%%;letter-spacing:-.01em;line-height:1}
+.pil{display:inline-block;padding:22px 38px;border-radius:60px;font:650 28px/1 Archivo;font-stretch:108%%;letter-spacing:.02em;white-space:nowrap}.etq{position:absolute;background:#fff;color:#17130F;padding:12px 20px;font:700 26px/1.1 Archivo;font-stretch:118%%;letter-spacing:.03em}
 .vert{position:absolute;writing-mode:vertical-rl;font:600 25px Archivo;letter-spacing:.2em;text-transform:uppercase}
 """
+
+
+def _fundo(x) -> str:
+    x = x if isinstance(x, dict) else {"foto": x}
+    return f'background:url({_url(x.get("foto"))}) {h.escape(str(x.get("foco") or "center"))}/{h.escape(str(x.get("zoom") or "cover"))} no-repeat'
+
+
+def _segundo(d: dict, larg: int, x: int, y: int, ate: int = 0, giro: int = 0) -> str:
+    """O segundo recorte, atrás do principal."""
+    if not d.get("recorte2"):
+        return ""
+    y += int(d.get("recorte2_y") or 0)
+    if ate and d.get("_prop2"):
+        larg = max(larg, round((ate - y) * d["_prop2"]) + 4)
+    return f'<img class="recorte sombra" src="{_url(d["recorte2"])}" style="width:{larg}px;left:{x + int(d.get("recorte2_x") or 0)}px;top:{y}px;transform:rotate({giro}deg)">'
 
 
 def _html(modelo: str, d: dict, W: int, H: int, dx: int = 0) -> str:
@@ -186,17 +210,96 @@ def _html(modelo: str, d: dict, W: int, H: int, dx: int = 0) -> str:
             + f'<div class="a" style="left:60px;top:{y0 + 150}px;width:480px"><p class="sobre" style="color:{p}">{_e(d, "sobre")}</p><p data-livre class="gde" data-larg="500" style="font-size:104px;margin-top:12px">{_e(d, "destaque")}</p></div>'
             + f'<div class="a" style="right:0;bottom:{60 if S <= 0 else 300}px;background:{p};color:{tp};padding:34px 60px 34px 44px;border-radius:30px 0 0 30px;box-shadow:0 20px 40px rgba(20,12,8,.28)"><p style="font-size:34px;font-weight:450;margin-bottom:20px">{_e(d, "titulo")}</p>{_preco(d, 168)}<p style="font-size:28px;font-weight:450;margin-top:22px">{_e(d, "condicao")}</p></div>'
             + (f'<div class="vert" style="left:60px;bottom:{74 if S <= 0 else 310}px;writing-mode:horizontal-tb">{_e(d, "vertical")}</div>' if d.get("vertical") else ""))
+    elif modelo == "catalogo-classico":
+        fs = (list(d.get("fotos") or []) * 3)[:3]
+        k = 1 if S <= 0 else 1.22
+        ys, hs = y0 + 96, round(276 * k * (1 if S <= 0 else 1.12))
+        yt = ys + hs + (26 if S <= 0 else 60)
+        yp = yt + round(118 * k)
+        base_ = H - (54 if S <= 0 else 300)
+        larg = round(min((base_ - yp) * (d.get("_prop") or .77), 640 * k))
+        corpo = (
+            logo(logo_c, f"left:{W // 2 - 110}px;top:{y0}px;width:220px;height:76px;object-position:center")
+            + "".join(f'<div class="a" style="left:{36 + i * 340}px;top:{ys}px;width:328px;height:{hs}px;{_fundo(x)}"></div>' for i, x in enumerate(fs))
+            + f'<p class="a ital" data-larg="{880}" data-crescer data-max="{round(168 * k)}" data-centro style="left:0;top:{yt}px;font-size:150px;white-space:nowrap">{_e(d, "destaque")}</p>'
+            + pessoa(larg, (W - larg) // 2, yp)
+            + f'<p class="a" data-livre style="left:44px;top:{yp + round(70 * k)}px;width:{(W - larg) // 2 - 70 + round(larg * .12)}px;font-size:27px;font-weight:450;line-height:1.2">{_e(d, "texto")}</p>'
+            + f'<div class="a" style="left:44px;top:{base_}px;transform:translateY(-100%)">{_de(d)}<div style="height:10px"></div>{_preco(d, 92, p)}<p data-livre style="font-size:25px;font-weight:500;line-height:1.15;margin-top:16px;max-width:{(W - larg) // 2 - 20}px">{_e(d, "condicao")}</p></div>'
+            + (f'<p class="a" data-livre style="right:44px;top:{base_}px;transform:translateY(-100%);width:{(W - larg) // 2 - 64}px;text-align:right;font:650 27px/1.15 Archivo;color:{p};border-top:2px solid {p};padding-top:14px">{_e(d, "chamada")}</p>' if d.get("chamada") else ""))
+    elif modelo == "foto-na-foto":
+        fu = d.get("fundo") or d.get("foto")
+        wf = 640 if S <= 0 else 690
+        hf = 850 if S <= 0 else 1090
+        yf = (H - hf) // 2 + (34 if S <= 0 else 0)
+        xf = (W - wf) // 2
+        corpo = (
+            f'<div class="a" style="inset:0;{_fundo(fu)}"></div><div class="a" style="inset:0;background:linear-gradient(180deg,rgba(20,12,8,.42),rgba(20,12,8,.1) 30%,rgba(20,12,8,.1) 75%,rgba(20,12,8,.34))"></div>'
+            + logo(_url(d.get("logo_clara")), f"left:{W // 2 - 150}px;top:{yf - 142}px;width:300px;height:104px;object-position:center")
+            + f'<div class="a" style="left:{xf}px;top:{yf}px;width:{wf}px;height:{hf}px;border:9px solid #fff;{_fundo({"foto": d.get("foto"), "foco": d.get("foco"), "zoom": d.get("zoom")})}"></div>'
+            + (f'<p class="etq" data-livre style="left:40px;top:{yf + hf // 2}px">{_e(d, "etiqueta_esq")}</p>' if d.get("etiqueta_esq") else "")
+            + (f'<p class="etq" data-livre style="right:40px;top:{yf + hf // 2}px">{_e(d, "etiqueta_dir")}</p>' if d.get("etiqueta_dir") else "")
+            + (f'<p class="etq" data-livre style="left:50%;top:{yf + hf + 34}px;transform:translateX(-50%);white-space:nowrap;font-size:32px;padding:16px 28px">{_e(d, "chamada")} →</p>' if d.get("chamada") else ""))
+    elif modelo == "mosaico":
+        fs = (list(d.get("fotos") or []) * 4)[:4]
+        w2, h2 = W // 2, H // 2
+        topo = 60 if S <= 0 else 250
+        corpo = "".join(f'<div class="a" style="left:{i % 2 * w2}px;top:{i // 2 * h2}px;width:{w2}px;height:{h2}px;{_fundo(x)}"></div>' for i, x in enumerate(fs)) + (
+            f'<div class="a" style="left:0;top:0;width:{w2}px;height:{h2}px;background:linear-gradient(180deg,rgba(15,10,8,.08) 40%,rgba(15,10,8,.62))"></div>'
+            f'<div class="a" style="left:44px;top:{topo}px;width:230px;border:9px solid #fff;background:#fff"><div style="height:{170 if S <= 0 else 220}px;{_fundo({**(fs[0] if isinstance(fs[0], dict) else {"foto": fs[0]}), "zoom": "900%"})}"></div>'
+            f'<div style="padding:14px 8px 10px;color:#17130F"><img src="{_url(d.get("logo_escura"))}" style="height:44px;max-width:196px;object-fit:contain;object-position:left;display:block"><p style="font-size:24px;font-weight:500;margin-top:10px;line-height:1.1">{_e(d, "cor_nome")}</p></div></div>'
+            f'<div class="a" style="left:44px;top:{h2 - 40}px;transform:translateY(-100%);width:{w2 - 80}px;color:#fff"><p class="larga" data-larg="{w2 - 90}" style="font-size:52px;font-weight:750;text-transform:uppercase">{_e(d, "titulo")}</p>'
+            + (f'<p style="display:inline-block;background:{p};color:{tp};font:750 44px/1 Archivo;font-stretch:112%;padding:12px 18px;margin-top:16px">R$ {_e(d, "preco").replace("R$", "").strip()}</p>' if d.get("preco") else "")
+            + (f'<p style="font-size:26px;font-weight:500;margin-top:12px">{_e(d, "condicao")}</p>' if d.get("condicao") else "") + "</div>")
+    elif modelo == "frente-e-costas":
+        yt = y0 + 124
+        corpo = (
+            f'<div class="a" style="inset:0;background:radial-gradient(70% 50% at 50% 46%,#FFFFFF,{c} 78%)"></div>'
+            + logo(logo_c, f"left:{W // 2 - 120}px;top:{y0 + 6}px;width:240px;height:84px;object-position:center")
+            + f'<p class="a larga" data-larg="960" data-crescer data-max="104" data-centro style="left:0;top:{yt}px;font-size:90px;text-transform:uppercase;white-space:nowrap;font-weight:350">{_e(d, "titulo")} <b style="font-weight:850">{_e(d, "destaque")}</b></p>'
+            + f'<p class="a larga" style="left:0;width:{W}px;top:{yt + 112}px;text-align:center;font-size:32px;font-weight:600;text-transform:uppercase;letter-spacing:.02em">{_e(d, "texto")}</p>'
+            + _segundo(d, 640, 420, yt + 190 + S // 3, H)
+            + pessoa(760, 10, yt + 270 + S // 3, ate=H)
+            + (f'<div class="a" style="right:0;bottom:{70 if S <= 0 else 300}px;background:{p};color:{tp};padding:28px 44px 28px 34px">{_preco(d, 112)}<p style="font-size:26px;font-weight:500;margin-top:16px;max-width:320px;line-height:1.1">{_e(d, "condicao")}</p></div>' if d.get("preco") else ""))
+    elif modelo == "kit-duplo":
+        yt = y0 + 116
+        rod = 250 if S <= 0 else 500
+        lg = 660 if S <= 0 else 760
+        corpo = (
+            f'<div class="a" style="inset:0;background:radial-gradient(80% 60% at 50% 48%,{_mistura(c, "#FFFFFF", .6)},{c})"></div>'
+            + logo(logo_c, f"left:{W // 2 - 120}px;top:{y0}px;width:240px;height:84px;object-position:center")
+            + f'<p class="a bod" data-larg="960" data-crescer data-max="132" data-centro style="left:0;top:{yt}px;font-size:120px;white-space:nowrap">{_e(d, "titulo")} <i style="color:{p}">{_e(d, "destaque")}</i></p>'
+            + _segundo(d, lg, W - lg + 30, yt + 158 + S // 6, 0, 7)
+            + (pessoa(lg, -30, yt + 206 + S // 6).replace('style="', 'style="transform:rotate(-6deg);', 1))
+            + f'<div class="a" style="left:0;bottom:0;width:{W}px;height:{rod}px;background:{p};color:{tp}"></div>'
+            + f'<div class="a" style="left:56px;right:56px;bottom:{rod - 250}px;height:250px;display:flex;align-items:center;justify-content:space-between;color:{tp}"><div>{_de(d)}<div style="height:8px"></div>{_preco(d, 178)}</div><div style="text-align:right;max-width:460px"><p style="font-size:34px;font-weight:500;line-height:1.15">{_e(d, "condicao")}</p>'
+            + (f'<span class="pil" style="background:{c};color:{tc};margin-top:24px">{_e(d, "chamada")}</span>' if d.get("chamada") else "") + "</div></div>")
+    elif modelo == "grade-detalhes":
+        fs = (list(d.get("fotos") or []) * 9)[:9]
+        rod = 250 if S <= 0 else 520
+        hq = (H - rod) // 3 + 1
+        corpo = "".join(f'<div class="a" style="left:{i % 3 * 361}px;top:{i // 3 * (hq + 1)}px;width:359px;height:{hq - 1}px;{_fundo(x)}"></div>' for i, x in enumerate(fs)) + (
+            f'<div class="a" style="left:0;bottom:0;width:{W}px;height:{rod - 4}px;background:{c}"></div>'
+            + f'<div class="a" style="left:56px;top:{H - rod + 50}px;width:640px"><p class="bod" data-livre data-larg="620" style="font-size:76px;color:{p}">{_e(d, "titulo")}</p><p data-livre style="font-size:29px;font-weight:450;margin-top:16px;line-height:1.2">{_e(d, "texto")}</p></div>'
+            + logo(logo_c, f"right:56px;top:{H - rod + 74}px;width:250px;height:104px;object-position:right center"))
     else:
         raise ValueError(f"modelo desconhecido: {modelo}. Use um destes: {', '.join(MODELOS)}")
-    css = _CSS % {"o": (FONTES / "outfit.woff2").as_uri(), "a": (FONTES / "archivo.woff2").as_uri(), "W": W, "H": H}
-    return f'<!doctype html><html lang="pt-BR"><meta charset="utf-8"><style>{css}{base}</style><body>{corpo}</body></html>'
+    css = _CSS % {"o": (FONTES / "outfit.woff2").as_uri(), "a": (FONTES / "archivo.woff2").as_uri(), "i": (FONTES / "italiana.woff2").as_uri(), "b": (FONTES / "bodoni.woff2").as_uri(), "bi": (FONTES / "bodoni-italico.woff2").as_uri(), "W": W, "H": H}
+    return f'<!doctype html><html lang="pt-BR"><meta charset="utf-8"><style>{css}{base}</style><body{' class="com-sombra"' if d.get('sombra') else ''}>{corpo}</body></html>'
 
 
 # Ajusta o tamanho do texto marcado para caber na largura (ou crescer até ela).
-_AJUSTE = """() => { for (const e of document.querySelectorAll('[data-larg]')) { const L = +e.dataset.larg; e.style.whiteSpace = e.style.whiteSpace || 'normal'; e.style.width = 'max-content'; e.style.maxWidth = 'none';
+_AJUSTE = """async () => { for (const e of document.querySelectorAll('div')) { const z = (e.style.backgroundSize || '').match(/^([\\d.]+)%( auto)?$/), m = getComputedStyle(e).backgroundImage.match(/^url\\("(.*)"\\)$/); if (!z || !m) continue;
+    const i = new Image(); i.src = m[1]; await i.decode().catch(() => {}); if (!i.naturalWidth) continue;      // zoom é sobre a foto já cobrindo o quadro: 100% = cobre, 300% = close
+    e.style.backgroundSize = Math.max(e.clientWidth / i.naturalWidth, e.clientHeight / i.naturalHeight) * i.naturalWidth * Math.max(1, z[1] / 100) + 'px auto'; }
+  for (const e of document.querySelectorAll('[data-larg]')) { const L = +e.dataset.larg; e.style.whiteSpace = e.style.whiteSpace || 'normal'; e.style.width = 'max-content'; e.style.maxWidth = 'none';
   const quebra = e.style.whiteSpace !== 'nowrap' && e.textContent.trim().includes(' '); if (quebra) { e.style.width = L + 'px'; }
   let t = parseFloat(getComputedStyle(e).fontSize); const w = () => quebra ? e.scrollWidth : e.getBoundingClientRect().width;
-  if (e.hasAttribute('data-crescer')) { t = t * L / w(); e.style.fontSize = Math.min(t, 520) + 'px'; } while (w() > L + 1 && t > 34) { t -= 2; e.style.fontSize = t + 'px'; } } }"""
+  if (e.hasAttribute('data-crescer')) { t = t * L / w(); t = Math.min(t, +(e.dataset.max || 520)); e.style.fontSize = t + 'px'; } while (w() > L + 1 && t > 34) { t -= 2; e.style.fontSize = t + 'px'; } if (e.hasAttribute('data-centro')) e.style.left = (innerWidth - e.getBoundingClientRect().width) / 2 + 'px'; } }"""
+_BORRADAS = """async () => { const out = []; const nome = (u) => decodeURIComponent(u.split('/').pop());
+  for (const i of document.querySelectorAll('img.recorte')) { const e = i.offsetWidth / i.naturalWidth; if (e > 1.4) out.push(nome(i.src) + ' ' + e.toFixed(1) + 'x'); }
+  for (const e of document.querySelectorAll('div')) { const cs = getComputedStyle(e), m = cs.backgroundImage.match(/^url\\("(.*)"\\)$/); if (!m || e.offsetWidth < 200) continue; const i = new Image(); i.src = m[1]; await i.decode().catch(() => {}); if (!i.naturalWidth) continue;
+    const z = cs.backgroundSize.match(/^([\\d.]+)px/); const k = z ? z[1] / i.naturalWidth : Math.max(e.clientWidth / i.naturalWidth, e.clientHeight / i.naturalHeight); if (k > 1.9) out.push(nome(m[1]) + ' ' + k.toFixed(1) + 'x'); }
+  return out; }"""
 _LIVRES = """() => { const r = document.getElementById('recorte')?.getBoundingClientRect(); const f = (n) => { const g = document.createRange(); g.selectNodeContents(n); return [...g.getClientRects()].map(x => [x.left, x.top, x.right, x.bottom]); };
   return { r: r && [r.left, r.top, r.width, r.height], t: [...document.querySelectorAll('[data-livre]')].filter(e => e.textContent.trim()).map(e => ({ txt: e.textContent.trim().slice(0, 40), q: f(e), antes: !!(document.getElementById('recorte') && (e.compareDocumentPosition(document.getElementById('recorte')) & 4)) })) }; }"""
 
@@ -234,14 +337,22 @@ def montar(modelo: str, dados: dict, saida: Path, formato: str = "feed", html_em
     faltam = [str(x) for x in _arquivos(d) if not Path(str(x)).is_file()]
     if faltam:
         raise ValueError("não achei: " + ", ".join(faltam[:5]))
+    if modelo in ("catalogo-classico", "frente-e-costas") and not dados.get("cor_clara"):
+        d["cor_clara"] = "#FFFFFF" if modelo == "catalogo-classico" else "#DEDDDC"
     alfa, avisos = None, []
+    if d.get("recorte2"):
+        from PIL import Image
+        with Image.open(d["recorte2"]) as im:
+            if "A" not in im.getbands() or im.getchannel("A").getextrema()[0] > 200:
+                raise ValueError("o campo recorte2 precisa de PNG sem fundo: passe a foto por `recortar` antes")
+            d["_prop2"] = im.width / im.height
     if d.get("recorte"):
         import numpy as np
         from PIL import Image
         with Image.open(d["recorte"]) as im:
             if "A" not in im.getbands() or im.getchannel("A").getextrema()[0] > 200:
                 raise ValueError("o campo recorte precisa de PNG sem fundo: passe a foto por `recortar` antes")
-            if min(im.size) < 700:
+            if min(im.size) < 350:
                 avisos.append(f"recorte pequeno ({im.width}x{im.height}): procure foto maior, vai ficar borrado")
             d["_prop"] = im.width / im.height
             a = im.getchannel("A")
@@ -274,6 +385,9 @@ def montar(modelo: str, dados: dict, saida: Path, formato: str = "feed", html_em
         im.save(saida, **({"quality": 95, "subsampling": 0} if saida.suffix.lower() in (".jpg", ".jpeg") else {}))
         miudos = pg.evaluate("() => [...document.querySelectorAll('p,span,i,b,s')].filter(e => e.children.length === 0 && e.textContent.trim().length > 2 && !e.closest('[aria-hidden]') && parseFloat(getComputedStyle(e).fontSize) < 24).map(e => e.textContent.trim().slice(0, 30))")
         fora = pg.evaluate("([W, H]) => [...document.querySelectorAll('[data-livre]')].filter(e => { const r = e.getBoundingClientRect(); return e.textContent.trim() && (r.left < 30 || r.right > W - 20 || r.bottom > H - 20); }).map(e => e.textContent.trim().slice(0, 30))", [W, H])
+        borradas = pg.evaluate(_BORRADAS)
+        if borradas:
+            avisos.append("foto ampliada demais, vai sair borrada: " + "; ".join(borradas[:4]) + " (use foto maior, menos zoom ou recorte menor)")
         if miudos:
             avisos.append("letra miúda: " + "; ".join(miudos[:4]) + " (encurte o texto)")
         if fora:
@@ -286,13 +400,17 @@ def montar(modelo: str, dados: dict, saida: Path, formato: str = "feed", html_em
 
 
 def _arquivos(d: dict) -> list:
-    out = [d.get(k) for k in ("logo_escura", "logo_clara", "simbolo_claro", "simbolo_escuro", "recorte", "foto", "detalhe_foto") if d.get(k)]
+    out = [d.get(k) for k in ("logo_escura", "logo_clara", "simbolo_claro", "simbolo_escuro", "recorte", "recorte2", "foto", "detalhe_foto") if d.get(k)]
+    if d.get("fundo"):
+        out.append(d["fundo"].get("foto") if isinstance(d["fundo"], dict) else d["fundo"])
     for k in ("fotos", "detalhes"):
         out += [x.get("foto") if isinstance(x, dict) else x for x in d.get(k) or []]
     return [x for x in out if x]
 
 
-_RECURSO = {"oferta-dividida": "painel dividido e fita", "palavra-gigante": "palavra atrás da pessoa", "produto-detalhes": "círculos de detalhe", "faixas": "faixas em preto e branco",
+_RECURSO = {"catalogo-classico": "tira de fotos e produto grande", "foto-na-foto": "foto emoldurada sobre o tecido", "mosaico": "cartela de cor", "frente-e-costas": "duas pessoas recortadas",
+            "kit-duplo": "dois produtos sobrepostos", "grade-detalhes": "nove closes",
+            "oferta-dividida": "painel dividido e fita", "palavra-gigante": "palavra atrás da pessoa", "produto-detalhes": "círculos de detalhe", "faixas": "faixas em preto e branco",
             "cupom-sobre-foto": "cupom picotado", "colagem": "três molduras"}
 
 

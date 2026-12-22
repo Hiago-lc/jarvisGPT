@@ -86,7 +86,7 @@ class FotosTests(Base):
         self.assertFalse(any("192.168" in u or "shutterstock" in u for u in self.urls))
         self.assertTrue(Path(r["folha"]).is_file())
         self.assertEqual(fotos.usadas_da_internet(self.p), [])
-        (self.p / "fontes" / "peca.html").write_text('<img src="produto/internet-01-recorte.png">')
+        (self.p / "fontes" / "peca.html").write_text('<img src="produto/internet-polo-azul-01-recorte.png">')
         self.assertEqual([x["link"] for x in fotos.usadas_da_internet(self.p)], ["https://marca.com/polo"])
         self.assertIn("https://marca.com/polo", executor._aviso_fotos_da_internet(self.p))
 
@@ -108,7 +108,7 @@ class LayoutsTests(Base):
         (self.p / "f.jpg").write_bytes(_jpg())
         f = str(self.p / "f.jpg")
         d = {"titulo": "Kit com duas", "destaque": "Polos", "palavra": "Férias", "preco": "398", "condicao": "em até 10x", "oferta": "R$ 398", "foto": f, "fotos": [f, f, f, f],
-             "detalhes": [{"foto": f, "texto": "Gola firme"}], "recorte": self._recorte(), "fita": "Loja", "marca": "Loja", "cor_marca": "#7A1824"}
+             "detalhes": [{"foto": f, "texto": "Gola firme"}], "recorte": self._recorte(), "recorte2": self._recorte(), "fundo": {"foto": f, "zoom": "200%"}, "fita": "Loja", "marca": "Loja", "cor_marca": "#7A1824"}
         for m in layouts.MODELOS:
             for fmt in ("feed", "stories"):
                 r = layouts.montar(m, d, self.p / f"{m}-{fmt}.png", fmt)
@@ -139,12 +139,78 @@ class LayoutsTests(Base):
         self.assertEqual((self.p / "fontes" / "direcao.md").read_text(encoding="utf-8").count("Assinatura:"), 1)
 
 
+class PedidoTests(Base):
+    """As referências do dono mandam, e peça desenhada do zero volta sem gastar a checagem."""
+
+    def setUp(self):
+        super().setUp()
+        self.t = self.p / "trab"
+        (self.t / "fontes").mkdir(parents=True)
+
+    def test_so_a_ultima_leva_e_cada_peca_com_a_sua_referencia(self):
+        from haizen import pesquisa
+        from haizen.central import anexos
+        pasta = anexos.pasta()
+        velhos = [f"20261221-2100{i:02d}-000-image.png" for i in range(30)]
+        novos = ["20261222-103801-000-image.png", "20261222-103830-000-image.png"]
+        for i, n in enumerate(velhos + novos):
+            Image.new("RGB", (300, 400), (i * 7, 0, 0)).save(pasta / n)
+        t = {"id": 1, "agente": "criativos", "pedido": "Kit 02 polos por R$ 398", "anexos": json.dumps(velhos + novos), "revisao_de": None}
+        self.assertEqual(pesquisa.anexos_novos(t), novos)
+        with patch("haizen.store.trabalho", return_value={"anexos": json.dumps(velhos)}):
+            self.assertEqual(pesquisa.anexos_novos({**t, "revisao_de": 9}), novos)
+            for texto, sim in (("mandei algumas referencias classicas assim", True), ("quero nesse estilo", True), ("troque o preço para 199", False)):
+                self.assertEqual(pesquisa.mandou_referencia({**t, "revisao_de": 9, "ajuste": texto}), sim, texto)
+        r = {"imagens": [{"n": 1, "tipo": "referencia", "pegar": "título fino"}, {"n": 2, "tipo": "rejeitada"}],
+             "pecas": [{"nome": "Kit", "referencia": 1, "layout": "kit-duplo"}, {"nome": "X", "referencia": 7, "layout": "inventado"}]}
+        with patch("haizen.repertorio._visual", side_effect=AssertionError("não devia procurar no Pinterest")):
+            txt = pesquisa.preparar(t, self.t, lambda x: None, lambda *a, **k: r)
+        self.assertIn("siga `ref-01.jpg`, layout `kit-duplo`", txt)
+        self.assertNotIn("inventado", txt)
+        self.assertTrue((self.t / "fontes" / "referencias" / "prancha.jpg").is_file())
+        self.assertEqual(len(executor.plano_do_pedido(self.t)), 2)
+
+    def test_prints_com_o_mesmo_nome_nao_duplicam(self):
+        from haizen.central import anexos
+        ids = [f"20261221-21000{i}-000-image.png" for i in range(3)]
+        for i, n in enumerate(ids):
+            Image.new("RGB", (300 + i * 40, 400), (i * 60, 9, 0)).save(anexos.pasta() / n)
+        for _ in range(3):
+            anexos.copiar_para(ids, self.p / "mat")
+        self.assertEqual(len(list((self.p / "mat").iterdir())), 3)
+
+    def test_desenhada_do_zero_volta_e_fica_a_melhor_versao(self):
+        f = self.t / "01 - Feed.png"
+        f.write_bytes(b"zero")
+        pedidos, notas = [], iter([(7, False, ["a"]), (5, False, ["b"])])
+
+        def produzir(prompt, *a, **k):
+            pedidos.append(prompt)
+            (self.t / "fontes" / "medidas").mkdir(exist_ok=True)
+            (self.t / "fontes" / "medidas" / "01 - Feed.json").write_text('{"layout": "kit-duplo", "avisos": []}')
+            f.write_bytes(b"v%d" % len(pedidos))
+            return {"result": "ok", "session_id": "s"}
+        with patch.object(executor, "executar_producao", side_effect=produzir), patch.object(executor, "arrumar_entrega"), \
+                patch.object(executor, "_avaliar_pecas", side_effect=lambda *a: next(notas)):
+            r = executor.checar_qualidade({"id": 1, "agente": "criativos"}, self.t, {"result": "", "session_id": "s"})
+        self.assertIn("montar_peca", pedidos[0])
+        self.assertEqual(f.read_bytes(), b"v1")                 # a nota 7, não a 5 que veio depois
+        self.assertIn("nota 7/10", r["result"])
+
+    def test_sem_layout_com_motivo_passa(self):
+        f = self.t / "01.png"
+        f.write_bytes(b"x")
+        self.assertEqual(executor.sem_layout(self.t, [f]), ["01.png"])
+        (self.t / "fontes" / "direcao.md").write_text("Sem layout: carrossel educativo")
+        self.assertEqual(executor.sem_layout(self.t, [f]), [])
+
+
 class ManualTests(Base):
     def test_criativos_tem_manual_curto_e_designer_o_completo(self):
         with patch.object(executor, "pasta_haizen", return_value=None):
             c = executor.instrucoes_da_pasta(self.p, None, None, "criativos")
             g = executor.instrucoes_da_pasta(self.p, None, None, "designer")
-        self.assertLess(len(c), 6000)
+        self.assertLess(len(c), 7000)
         self.assertGreater(len(g), 15000)
         for x in ("fotos_do_produto", "montar_peca", "acervo", "PERGUNTA:"):
             self.assertIn(x, c)

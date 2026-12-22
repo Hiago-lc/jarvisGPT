@@ -305,11 +305,12 @@ def folha_de_contato(video: str, saida: str = "", quadros: int = 12) -> str:
 
 
 @mcp.tool()
-def fotos_do_produto(produto: str, site: str = "", internet: bool = True) -> str:
+def fotos_do_produto(produto: str, site: str = "", internet: bool = True, busca: str = "") -> str:
     """Fotos do PRODUTO do anúncio. Primeiro acha o produto no site da loja do cliente (nome exato, preço, fotos) e depois
     procura na internet fotos profissionais do MESMO produto (modelo vestindo, estúdio). `produto`: como a loja chama
-    ("polo ralph lauren masculina azul marinho"). `site`: domínio da loja; vazio = o do cadastro. Salva em fontes/produto,
-    com `folha.jpg` numerada: abra com Read e COMPARE com a foto do site. Só vale a da internet que for o mesmo produto
+    ("polo ralph lauren masculina azul marinho"). `site`: domínio da loja; vazio = o do cadastro. `busca`: o nome do
+    produto em inglês, como a marca chama, para achar fotos com modelo ("polo ralph lauren custom slim fit mesh navy"). Salva em fontes/produto,
+    com uma folha numerada: abra com Read e COMPARE com a foto do site. Só vale a da internet que for o mesmo produto
     (cor, bordado, gola). Prefira gente vestindo, foto grande e fundo limpo."""
     import json
     from haizen.producao import fotos
@@ -318,7 +319,7 @@ def fotos_do_produto(produto: str, site: str = "", internet: bool = True) -> str
             site = json.loads((_pasta() / "fontes" / "cliente.json").read_text(encoding="utf-8")).get("site") or ""
         except (OSError, ValueError):
             pass
-    r = fotos.do_produto(produto, _pasta(), site, internet)
+    r = fotos.do_produto(produto, _pasta(), site, internet, busca=busca)
     linhas = []
     if not site:
         linhas.append("AVISO: sem o site da loja no cadastro. Ache com WebSearch (nome da loja) e chame de novo passando `site`.")
@@ -345,9 +346,12 @@ def montar_peca(modelo: str, saida: str, dados: dict, formato: str = "feed") -> 
     def caminho(x):
         return str(_dentro(x, gravar=False))
     novos = dict(dados or {})
-    for k in ("recorte", "foto", "detalhe_foto", "logo_escura", "logo_clara", "simbolo_claro", "simbolo_escuro"):
+    for k in ("recorte", "recorte2", "foto", "detalhe_foto", "logo_escura", "logo_clara", "simbolo_claro", "simbolo_escuro"):
         if novos.get(k):
             novos[k] = caminho(novos[k])
+    if novos.get("fundo"):
+        f = novos["fundo"]
+        novos["fundo"] = {**f, "foto": caminho(f["foto"])} if isinstance(f, dict) else caminho(f)
     for k in ("fotos", "detalhes"):
         novos[k] = [{**x, "foto": caminho(x["foto"])} if isinstance(x, dict) and x.get("foto") else caminho(x) if isinstance(x, str) else x for x in novos.get(k) or []]
     alvo = _dentro(saida)
@@ -365,7 +369,7 @@ def modelos_de_layout() -> str:
     from haizen.producao import layouts
     return "\n".join(f"- {k}: {v}" for k, v in layouts.MODELOS.items()) + (
         "\nCampos comuns: cor_marca e cor_clara (#RRGGBB, opcionais), fita (texto curto da faixa; vazio = sem faixa), recorte. Em fotos/detalhes, cada item pode ser "
-        "{foto, texto, foco: \"50% 30%\", zoom: \"180%\"}: use foco e zoom para mostrar a gola, o bordado, o tecido.")
+        "{foto, texto, foco: \"50% 30%\", zoom: \"180%\"}: use foco e zoom para mostrar a gola, o bordado, o tecido (100% = a foto cobre o quadro; 300% = close).")
 
 
 @mcp.tool()

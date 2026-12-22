@@ -249,11 +249,12 @@ def _baixar(url: str, alvo: Path, minimo: int) -> str:
         return ""
 
 
-def do_produto(produto: str, pasta: Path, site: str = "", internet: bool = True, quantidade: int = 6) -> dict:
+def do_produto(produto: str, pasta: Path, site: str = "", internet: bool = True, quantidade: int = 6, busca: str = "") -> dict:
     """Junta as fotos do produto em fontes/produto, com folha numerada e a origem de cada uma."""
     destino = Path(pasta) / "fontes" / "produto"
     destino.mkdir(parents=True, exist_ok=True)
     itens, no_site, avisos = [], [], []
+    curto = re.sub(r"[^a-z0-9]+", "-", _plano(produto)).strip("-")[:28].strip("-") or "produto"      # um produto não apaga a foto do outro
     if site:
         try:
             no_site = procurar_no_site(site, produto)
@@ -265,15 +266,16 @@ def do_produto(produto: str, pasta: Path, site: str = "", internet: bool = True,
             avisos.append(f"site da loja: {str(e)[:120]}")
         for p in no_site:
             for u in p["fotos"][:3]:
-                alvo = destino / f"site-{len(itens) + 1:02d}.jpg"
+                alvo = destino / f"site-{curto}-{len(itens) + 1:02d}.jpg"
                 tam = _baixar(u, alvo, 600)
                 if tam:
                     itens.append({"arquivo": str(alvo), "origem": "site do cliente", "link": p["link"], "titulo": p["nome"], "tamanho": tam})
     if internet:
-        base = no_site[0]["nome"] if no_site and no_site[0].get("nome") else produto
+        base = busca.strip() or (no_site[0]["nome"] if no_site and no_site[0].get("nome") else produto)
         q = 0
-        for x in procurar_na_internet(base, quantidade):
-            alvo = destino / f"internet-{q + 1:02d}.jpg"
+        achadas = procurar_na_internet(base, quantidade)
+        for x in achadas:
+            alvo = destino / f"internet-{curto}-{q + 1:02d}.jpg"
             tam = _baixar(x["foto"], alvo, 900)
             if tam:
                 q += 1
@@ -281,10 +283,10 @@ def do_produto(produto: str, pasta: Path, site: str = "", internet: bool = True,
             if q >= quantidade:
                 break
         if not q:
-            avisos.append("a internet não devolveu foto grande desse produto")
+            avisos.append(f"a internet não devolveu foto grande desse produto (busca: {base}; {len(achadas)} resultado(s)). Tente outra `busca`, em inglês e mais curta")
     for i, x in enumerate(itens, 1):
         x["n"] = i
-    folha = str(_folha(itens, destino / "folha.jpg")) if itens else ""
+    folha = str(_folha(itens, destino / f"folha-{curto}.jpg")) if itens else ""
     antigos = []
     try:
         antigos = json.loads((destino / "origem.json").read_text(encoding="utf-8"))
@@ -292,6 +294,9 @@ def do_produto(produto: str, pasta: Path, site: str = "", internet: bool = True,
         pass
     novos = {x["arquivo"] for x in itens}
     (destino / "origem.json").write_text(json.dumps([x for x in antigos if x["arquivo"] not in novos] + itens, ensure_ascii=False, indent=1), encoding="utf-8")
+    with (destino / "buscas.txt").open("a", encoding="utf-8") as fh:      # para saber depois o que cada busca trouxe
+        fh.write(f"{time.strftime('%d/%m %H:%M')} | {produto} | site: {site or '-'} {len(no_site)} produto(s) | internet: "
+                 f"{sum(x['origem'] == 'internet' for x in itens)} foto(s) | {'; '.join(avisos) or 'ok'}\n")
     return {"produtos": [{k: p.get(k) for k in ("nome", "preco", "de", "link")} for p in no_site], "fotos": itens, "folha": folha, "avisos": avisos}
 
 

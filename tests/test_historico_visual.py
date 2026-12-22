@@ -32,7 +32,7 @@ class HistoricoVisualTests(unittest.TestCase):
             self.assertEqual(sum("36 - Criativos novos" in x for x in lista), 3)       # até 3 por pasta
             self.assertTrue(lista[0].split("/")[-2].startswith("36"))                  # mais nova primeiro
             md = executor.instrucoes_da_pasta(trabalho, marca, None, "criativos")
-            self.assertIn("PADRÃO DO CLIENTE", md)
+            self.assertIn("Peças antigas do cliente", md)
 
     def test_cliente_sem_pecas_nao_gera(self):
         with tempfile.TemporaryDirectory() as d:
