@@ -41,7 +41,7 @@ class TrafegoTests(unittest.TestCase):
         self.dir = tempfile.TemporaryDirectory()
         base = Path(self.dir.name)
         self.env = patch.dict(os.environ, {"JARVIS_DATA_DIR": str(base / "dados"), "HAIZEN_DB": str(base / "h.db"),
-                                           "HAIZEN_TRAFEGO_AGENDA": "0"})
+                                           "HAIZEN_TRAFEGO_AGENDA": "0", "HAIZEN_TRAFEGO_DIRETO": "0"})   # aqui: o caminho do gestor
         self.env.start()
         from haizen import trafego
         self.t = trafego

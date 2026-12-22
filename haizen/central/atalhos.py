@@ -1106,6 +1106,42 @@ def responder_direto(texto: str) -> tuple[str, list[str]] | None:
     return _responder_um(texto)
 
 
+# ── com o Claude ligado: só o que não deixa dúvida ──────────────────────────
+_AGENDA_PERGUNTA = re.compile(
+    r"^\W*(?:(?:jarvis|atlas)\W+)?(?:(?:me\s+)?(?:mostr[ae]|diz|diga|fala|v[eê]|ver|list[ae])\s+)?(?:(?:o\s+que|quais|qual|que|quantos?|como\s+(?:est[aá]|t[aá]))\s+)?"
+    r"(?:(?:eu\s+)?(?:tenho|temos|tem|h[aá]|s[aã]o)\s+)?(?:(?:os?|as?|meus?|minhas?)\s+)*(?:compromissos?|reuni[oõ]es|reuni[aã]o|agenda|na\s+agenda)"
+    r"(?:\s+(?:eu\s+)?(?:tenho|temos|tem))?(?:\s+(?:marcad[oa]s?|na\s+agenda|da\s+agenda))?"
+    r"(?:\s+(?:para|pra|de|da|do|em|n[ao])?\s*(?:hoje|amanh[ãa]|(?:ess?t?a|pr[oó]xima)\s+semana|semana(?:\s+que\s+vem)?))\s*[?.!]*\s*$", re.I)      # dia da semana ou data: o Claude
+_REPETE = re.compile(r"mensal|semanal|recorrent|todo\s+(?:m[eê]s|dia)|toda\s+semana|cada|\d+\s*x\b|parcelad|\d+\s+parcelas|dividid", re.I)
+_TAMBEM = re.compile(r"\b(?:e|depois|tamb[eé]m|a[ií])\s+(?:me\s+|j[aá]\s+|depois\s+|tamb[eé]m\s+)*(?:mand|envi|avis|cri|fa[cçz]|marqu|marc|agend|coloqu|"
+                     r"coloc|registr|lan[cç]|diz|dig|mostr|gere|gera|prepar|atualiz|apag|exclu|abr|cobr|lembr)\w*", re.I)
+
+
+def direto_seguro(texto: str) -> tuple[str, list[str]] | None:
+    """Os pedidos que o código resolve melhor que qualquer modelo: ver a agenda e lançar receita/despesa com
+    tudo na frase. Na menor dúvida devolve None e o Claude responde."""
+    t = " ".join((texto or "").split())
+    if not t or len(t) > 220 or "\n" in (texto or "").strip() or _TAMBEM.search(t):
+        return None
+    if _AGENDA_PERGUNTA.search(t):
+        r = agenda_direta(t)
+        return (r, ["google_agenda"]) if r and not r.startswith("Não consegui") else None
+    if len(_VALOR.findall(t)) == 1 and not _REPETE.search(t):
+        # Só confere antes de gravar: sem descrição ou sem cliente reconhecido, quem pergunta é o Claude.
+        tipo = _TIPO.search(t)
+        if not tipo or not _VERBO.search(t) or not _DESCRICAO.search(t):
+            return None
+        nome = _plano(tipo.group(1)).rstrip("s")
+        if nome not in ("receita", "faturamento", "recebimento", "despesa", "gasto", "custo"):
+            return None                      # "conta", "pagamento", "parcela" podem ser dos dois lados
+        if nome not in _TIPO_DESPESA and _cliente_na_frase(t) is None:
+            return None
+        r = registro_direto(t)
+        if r is not None and r[1]:
+            return r[0], ["central"]
+    return None
+
+
 _DESLIGAR = re.compile(r"^\W*(?:(?:jarvis|atlas)\W+)?(?:pode\s+)?(?:desliga|desligar|desligue|encerra|encerrar|encerre|fecha|fechar|feche)"
                        r"(?:\s+(?:o\s+|a\s+)?(?P<alvo>jarvis|atlas|sistema|tudo|programa|central|voc[eê]))?(?:\s+(?:por\s+favor|a[ií]|agora))?\W*$", re.I)
 

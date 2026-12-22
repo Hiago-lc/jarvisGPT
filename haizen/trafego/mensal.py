@@ -2,6 +2,7 @@
 Ads (só leitura), num PDF com a cara da HAIZEN e uma mensagem curta pronta."""
 from __future__ import annotations
 
+import json
 import calendar
 import datetime as dt
 import html
@@ -53,8 +54,32 @@ Responda SÓ com JSON:
  "proximos_passos": ["2 a 4 ações para o próximo mês"]}}"""
 
 
+def _prompt_textos(c: dict, mes: str, n: dict) -> str:
+    return f"""Você é o gestor de tráfego sênior da agência HAIZEN escrevendo o relatório MENSAL ({nome_mes(mes)}) para o cliente
+{c.get('cliente_nome') or c.get('nome')}. Objetivo combinado: {c.get('objetivo') or 'não informado'}. Meta de custo por resultado: {c.get('meta_cpa') or '—'}.
+Os números já estão prontos e conferidos (não busque nada, não recalcule e não cite número que não esteja aqui):
+{json.dumps(n, ensure_ascii=False)}
+
+Escreva para o DONO do negócio, sem jargão. Se o mês foi pior que o anterior, diga com franqueza. Responda SÓ com JSON:
+{{"resumo": "3 a 4 frases: o que o investimento trouxe e o destaque do mês",
+ "destaques": [{{"anuncio": "nome exato de um dos melhores", "resultado": "os números dele em palavras", "porque": "hipótese do motivo, 1 frase"}}],
+ "aprendizados": ["2 a 4 aprendizados do mês em linguagem simples"],
+ "proximos_passos": ["2 a 4 ações para o próximo mês"]}}"""
+
+
 def coletar(c: dict, mes: str) -> dict:
+    """Números pelo Atlas, textos pelo Claude. Se a leitura direta falhar, o gestor busca tudo (como antes)."""
     from haizen import trafego
+    try:
+        from haizen.trafego import coleta
+        n = coleta.mes(c, mes)
+    except Exception as e:  # noqa: BLE001
+        print(f"[HAIZEN] relatório mensal: leitura direta falhou, o gestor busca os números ({str(e)[:200]})")
+    else:
+        t = trafego._json(trafego._claude(_prompt_textos(c, mes, n), ["Read"], "Escreva os textos pedidos na entrada. Responda só com o JSON.",
+                                          f"relatório mensal {c['nome']} {mes}"))
+        return {**{k: t.get(k) for k in ("resumo", "destaques", "aprendizados", "proximos_passos")},
+                **{k: n[k] for k in ("nome_resultado", "kpis", "anterior", "campanhas")}}
     texto = trafego._claude(prompt(c, mes), trafego.ferramentas_leitura(),
                             "Leia os números do mês descrito na entrada só com ferramentas de leitura. Responda só com o JSON.",
                             f"relatório mensal {c['nome']} {mes}")

@@ -309,7 +309,7 @@ def _historico(cid: str) -> str:
     return "\n".join(linhas) or "Primeira análise desta conta."
 
 
-def prompt_analise(c: dict, hoje: dt.date | None = None) -> str:
+def prompt_analise(c: dict, hoje: dt.date | None = None, dados: dict | None = None) -> str:
     hoje = hoje or dt.date.today()
     def reais(v):
         return f"R$ {v:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
@@ -338,12 +338,17 @@ def prompt_analise(c: dict, hoje: dt.date | None = None) -> str:
         _historico(c["id"]),
         "",
         "## O que fazer",
+        *(["Os números JÁ FORAM LIDOS pelo Atlas direto da API do Meta (abaixo): campanhas, conjuntos e anúncios que estão "
+           "ativos, gastaram ou mudaram nos últimos 14 dias, em 4 períodos, em ordem de gasto. Orçamentos na moeda da conta; ctr é o do "
+           "link; período ausente = sem entrega. Trabalhe com eles e NÃO busque de novo. Só use uma ferramenta de leitura "
+           "se faltar algo indispensável para decidir uma ação. Faça os QUATRO diagnósticos do playbook.",
+           "```json", json.dumps(dados, ensure_ascii=False), "```"] if dados else [
         "Use ads_get_field_context antes de ads_get_ad_entities. Puxe campanhas (objetivo, orçamento), conjuntos "
         "(segmentação, evento de otimização, status de aprendizado) e anúncios ativos (e os pausados nos últimos "
         "7 dias) com gasto, impressões, alcance, frequência, cliques, CTR, CPC, CPM, resultados, custo por "
         "resultado, ROAS e, em vídeo, visualizações de 3 s e ThruPlay, para ontem, últimos 7 dias e os 7 "
         "anteriores. Veja os criativos dos anúncios que mais gastam (texto, título, CTA, formato). Use os sinais "
-        "de anomalia, tendência e oportunidade quando ajudarem. Depois faça os QUATRO diagnósticos do playbook.",
+        "de anomalia, tendência e oportunidade quando ajudarem. Depois faça os QUATRO diagnósticos do playbook."]),
         "",
         "Responda SÓ com um JSON neste formato:",
         "```json",
@@ -379,8 +384,15 @@ def prompt_analise(c: dict, hoje: dt.date | None = None) -> str:
 def analisar_conta(cid: str) -> dict:
     c = conta(cid)
     hoje = dt.date.today()
+    dados = None
+    if os.environ.get("HAIZEN_TRAFEGO_DIRETO", "1") != "0":
+        try:                                      # o Atlas lê os números; o Claude só interpreta
+            from haizen.trafego import coleta
+            dados = coleta.conta(c, hoje)
+        except Exception as e:  # noqa: BLE001 - sem eles, o gestor busca como antes
+            print(f"[HAIZEN] tráfego: leitura direta falhou, o gestor busca os números ({str(e)[:200]})")
     try:
-        r = _json(_claude(prompt_analise(c, hoje), ferramentas_leitura(),
+        r = _json(_claude(prompt_analise(c, hoje, dados), ferramentas_leitura(),
                           "Analise a conta descrita na entrada só com ferramentas de leitura. Responda só com o JSON.",
                           f"análise {c['nome']}"))
     except Exception as e:  # noqa: BLE001 - a análise com erro fica registrada
@@ -580,7 +592,7 @@ def editar(aid: int, campos: dict) -> dict:
             p = dict(p)
             p["arquivo"] = _caminho_peca(p.get("arquivo"))
             velha = antigas.get(p["arquivo"]) or {}
-            for k in ("image_hash", "image_url", "video_id", "thumbnail_url"):    # já enviado: não sobe de novo
+            for k in ("image_hash", "image_url", "video_id", "thumbnail_url", "feito"):    # já enviado/criado: não repete
                 if velha.get(k) and k not in p:
                     p[k] = velha[k]
             pecas.append(p)
@@ -832,6 +844,9 @@ def aplicar(aid: int) -> dict:
                     con.execute("UPDATE trafego_acoes SET detalhes=?, resultado=? WHERE id=?",
                                 (json.dumps(det, ensure_ascii=False)[:12000], anterior[:2000], aid))
             a = acao(aid)
+        feito = _aplicar_direto(a)
+        if feito is not None:
+            return _concluir(a, *feito)
         arquivos = [Path(str(x.get("arquivo"))) for x in (_detalhes(a).get("pecas") or []) if x.get("arquivo")]
         arquivos += [Path(x) for x in (_detalhes(a).get("arquivos") or [])]
         pastas = list(dict.fromkeys(f.parent for f in arquivos if f.parent.is_dir()))
@@ -849,7 +864,28 @@ def aplicar(aid: int) -> dict:
                    "). Cadastre o token do Meta Ads em Tráfego → Configurar para o Atlas enviar as peças e tente de novo.")
     elif not ok and "ErroEnvio" not in detalhe and _e_erro_envio(detalhe):
         detalhe = "Não consegui enviar as peças para a conta de anúncios: " + detalhe
-    feito = _mudar(aid, "aplicada" if ok else "falhou", detalhe or ("feito" if ok else "não aplicada"))
+    return _concluir(a, ok, detalhe)
+
+
+def _aplicar_direto(a: dict) -> tuple[bool, str] | None:
+    """Pausar, reativar, orçamento e subir criativo no caso padrão: o Atlas faz por código e confere.
+    None = foge do padrão e nada foi alterado: o gestor (Claude) aplica."""
+    from haizen.trafego import direto
+
+    def guardar(det):
+        with store.conexao() as con:
+            con.execute("UPDATE trafego_acoes SET detalhes=? WHERE id=?", (json.dumps(det, ensure_ascii=False), a["id"]))
+    try:
+        return True, direto.aplicar(a, _detalhes(a), conta(a["conta_id"]).get("moeda") or "BRL", guardar)
+    except direto.ForaDoPadrao as e:
+        print(f"[HAIZEN] tráfego, ação {a['id']}: o gestor aplica ({e})")
+        return None
+    except direto.NaoFeito as e:
+        return False, str(e)
+
+
+def _concluir(a: dict, ok: bool, detalhe: str) -> dict:
+    feito = _mudar(a["id"], "aplicada" if ok else "falhou", detalhe or ("feito" if ok else "não aplicada"))
     try:
         from haizen import notificar
         notificar.avisar("Tráfego: mudança aplicada" if ok else "Tráfego: a mudança não foi aplicada",

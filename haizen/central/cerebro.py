@@ -16,6 +16,7 @@ import asyncio
 import datetime as dt
 import importlib
 import json
+from collections import deque
 import re
 import threading
 import time
@@ -577,20 +578,42 @@ def _mensagens_anteriores() -> list[dict]:
     return list(reversed(out))
 
 
+# O que o código respondeu sem o Claude: vai junto na próxima mensagem dele, para a conversa não ter buraco.
+_SEM_O_CLAUDE: deque = deque(maxlen=6)
+
+
 def _pelo_claude(texto: str, por_voz: bool, arquivos: list | None = None) -> dict | None:
     """O Claude responde e age. None = cair no cérebro local (Claude indisponível)."""
     from haizen.central import claude_cerebro
     from haizen.central.atalhos import desligar_direto
     resposta = desligar_direto(texto)          # desligar não espera o Claude
     acoes = ["desligar"] if resposta else []
+    direto = False
+    if resposta is None and not arquivos and not confirmacao_pendente():
+        try:                                   # ver a agenda e lançar receita/despesa: o código faz, sem gastar Claude
+            from haizen.central.atalhos import direto_seguro
+            r = direto_seguro(texto)
+            if r is not None:
+                resposta, acoes = r
+                direto = True
+                _SEM_O_CLAUDE.append((texto, resposta))
+        except Exception as e:  # noqa: BLE001
+            print(f"[Atlas web] atalho falhou, o Claude responde: {e}")
     if resposta is None:
+        contadas = list(_SEM_O_CLAUDE)
         try:
             extra = ""
+            if contadas:                       # para "muda esse para sexta" fazer sentido na conversa dele
+                extra = ("\n\n[Contexto: antes desta mensagem o Atlas já respondeu sozinho, e já está FEITO (não repita):\n"
+                         + "\n".join(f"- Usuário: {p[:300]}\n  Atlas: {x[:700]}" for p, x in contadas) + "]")
             if arquivos:
                 from haizen.central import anexos
-                extra = anexos.texto_para_o_claude(arquivos)
+                extra += anexos.texto_para_o_claude(arquivos)
             r = claude_cerebro.responder(texto + extra, por_voz)
             resposta, acoes = r["resposta"], r["acoes"]
+            for c in contadas:
+                if c in _SEM_O_CLAUDE:
+                    _SEM_O_CLAUDE.remove(c)
         except PermissionError as e:           # Claude Code sem login: dizer como resolver
             resposta, acoes = str(e), []
         except Exception as e:  # noqa: BLE001
@@ -599,7 +622,7 @@ def _pelo_claude(texto: str, por_voz: bool, arquivos: list | None = None) -> dic
     _guardar("usuario", texto + marcar_anexos(arquivos))
     _guardar("jarvis", resposta, acoes)
     return {"resposta": resposta, "acoes": acoes, "confirmacao": confirmacao_pendente(),
-            "cerebro": "claude"}
+            "cerebro": "direto" if direto else "claude"}
 
 
 def marcar_anexos(arquivos: list | None) -> str:
