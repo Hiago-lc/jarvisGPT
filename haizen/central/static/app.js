@@ -1194,6 +1194,7 @@ async function abrirTrabalho(id, recarregar) {
     await api("POST", `trabalhos/${t.id}/urgente`, { urgente: !t.urgente });
     avisar(t.urgente ? "Voltou para a ordem normal" : "Marcado como urgente: passa na frente e roda mesmo no modo econômico"); recarregar();
   } });
+  if (t.executor === "claude" && t.pasta) cancelar.push({ texto: t.status === "executando" ? "Ver ao vivo" : "Ver como foi feito", acao: () => { location.hash = `#/aovivo/${t.id}`; } });
   const excluir = t.status === "executando" ? cancelar : [...cancelar, { texto: "Excluir", classe: "perigo esquerda", acao: async () => {
     if (!(await confirmarExclusao(`Excluir o trabalho ${t.id}${t.arquivo ? " e o arquivo da entrega" : ""}? Não dá para desfazer.`))) return false;
     await api("DELETE", `trabalhos/${t.id}`); avisar("Trabalho excluído"); recarregar();
@@ -4656,6 +4657,91 @@ const fmtTokens = (n) => (n >= 1e6 ? `${(n / 1e6).toLocaleString("pt-BR", { maxi
 const fmtUsd = (v) => `US$ ${(+v || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 // ── Skills dos agentes ────────────────────────────────────────────────────
+// ── Ao vivo: a peça nascendo enquanto o agente trabalha ───────────────────
+const avTempo = (s) => { s = Math.max(0, Math.round(s)); return s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min` : `${Math.floor(s / 3600)} h ${Math.floor(s % 3600 / 60)} min`; };
+ROTAS.aovivo = async (param) => {
+  clearInterval(navegar.timer);
+  main.innerHTML = `<div class="topo"><div><h1>Ao vivo</h1><p class="sub" id="av-sub"></p></div>
+      <div class="acoes-topo"><select id="av-qual" aria-label="Qual trabalho"></select><button class="botao" id="av-abrir" hidden>Abrir trabalho</button></div></div>
+    <div class="av" hidden><div class="av-esq"><div class="av-agora" role="status"><i></i><span id="av-agora"></span><small id="av-ha"></small></div>
+        <div class="av-palco" id="av-palco"></div>
+        <div class="av-legenda"><span id="av-legenda"></span><button class="botao pequeno" id="av-seguir" hidden>Voltar ao vivo</button></div>
+        <div class="av-tira" id="av-tira" aria-label="Versões, da mais nova para a mais antiga"></div>
+        <details class="av-refs" id="av-refs" hidden><summary></summary><div class="av-tira"></div></details></div>
+      <aside class="av-dir"><section id="av-plano" hidden><h2>Plano do agente</h2><ul></ul></section>
+        <section><h2>Passo a passo</h2><ol id="av-passos"></ol></section></aside></div>
+    <div id="av-vazio" class="vazio" hidden></div>`;
+  const caixa = $(".av"), urls = new Map(), vivo = () => location.hash.startsWith("#/aovivo") && caixa.isConnected;
+  let id = +param || 0, fixo = null, d = null, mostrado = "", ultimaTira = "", ocupado = false, defasagem = 0;
+  const foto = async (n) => {
+    const k = `${id}/${n}`;
+    if (!urls.has(k)) urls.set(k, fetch(`/api/aovivo/${k}`, { headers: { "X-Central": "1" } }).then((r) => { if (!r.ok) throw 0; return r.blob(); }).then((b) => URL.createObjectURL(b)));
+    return urls.get(k).catch(() => { urls.delete(k); return ""; });
+  };
+  const TIPO = { rascunho: "rascunho, ainda montando", video: "vídeo", imagem: "" };
+  const nomeQ = (q) => `${q.nome.split("/").pop()}${q.versao > 1 ? ` · versão ${q.versao}` : ""}${TIPO[q.tipo] ? ` · ${TIPO[q.tipo]}` : ""}`;
+  const palco = async () => {
+    const pecas = d.quadros.filter((q) => q.papel === "peca" || q.papel === "previa");
+    const lista = pecas.length ? pecas : d.quadros;
+    const q = (fixo && d.quadros.find((x) => x.n === fixo)) || lista[lista.length - 1];
+    const texto = d.texto && !fixo && (!pecas.length || (d.texto.q > pecas[pecas.length - 1].q + 60 && !["criativos", "designer", "social", "video", "dev"].includes(d.agente))) ? d.texto : null;
+    $("#av-seguir").hidden = !fixo || !d.rodando;
+    const chave = texto ? `t${texto.q}` : q ? `${id}/${q.n}` : "nada";
+    if (chave === mostrado) return;
+    mostrado = chave;
+    const p = $("#av-palco");
+    if (texto) { p.innerHTML = `<div class="av-doc md">${mdSimples(texto.conteudo)}</div>`; $("#av-legenda").textContent = `Escrevendo ${texto.nome}`; return; }
+    if (!q) { p.innerHTML = `<p>${d.rodando ? "A primeira imagem aparece aqui assim que o agente gerar algo." : "Este trabalho não gerou imagens."}</p>`; $("#av-legenda").textContent = ""; return; }
+    const u = await foto(q.n);
+    if (mostrado !== chave || !vivo()) return;
+    p.innerHTML = `<img src="${u}" alt="${esc(nomeQ(q))}">${q.tipo === "video" ? '<button type="button" class="botao primario av-play">▶ Assistir</button>' : ""}`;
+    $("#av-legenda").textContent = `${nomeQ(q)} · ${new Date(q.q * 1000).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`;
+    $(".av-play", p)?.addEventListener("click", async (e) => { e.target.disabled = true; e.target.textContent = "Carregando…"; fixo = q.n; $("#av-seguir").hidden = !d.rodando;
+      try { const v = await arquivoBlob(id, q.nome); if (mostrado === chave) p.innerHTML = `<video src="${v}" controls autoplay playsinline></video>`; }
+      catch (_) { avisar("Esse vídeo já foi trocado por outra versão"); e.target.remove(); } });
+  };
+  const tira = (el, itens) => {
+    el.innerHTML = itens.map((q) => `<button type="button" data-n="${q.n}" title="${esc(nomeQ(q))}"><img alt="${esc(nomeQ(q))}">${q.tipo === "video" ? "<b>▶</b>" : q.tipo === "rascunho" ? "<b>rascunho</b>" : ""}</button>`).join("");
+    $$("button", el).forEach((b) => { foto(+b.dataset.n).then((u) => { if (u) $("img", b).src = u; else b.remove(); });
+      b.addEventListener("click", () => { fixo = +b.dataset.n; palco(); marcar(); }); });
+  };
+  const marcar = () => $$(".av-tira button").forEach((b) => b.setAttribute("aria-pressed", mostrado === `${id}/${b.dataset.n}`));
+  const relogio = () => { if (!d) return; const h = Date.now() / 1000 + defasagem;
+    $("#av-ha").textContent = d.agora ? `há ${avTempo(h - d.agora.q)}` : "";
+    $("#av-sub").textContent = `${d.cliente || "Sem cliente"} · ${d.titulo}${d.rodando && d.inicio ? ` · começou há ${avTempo(h - d.inicio)}` : ""}`; };
+  const desenhar = async () => {
+    if (ocupado) return; ocupado = true;
+    try {
+      const l = await api("GET", "aovivo"); if (!vivo()) return;
+      if (!param && l.rodando.length && !l.rodando.some((t) => t.id === id) && !fixo) { id = l.rodando[0].id; mostrado = ultimaTira = ""; }
+      if (!id) id = l.anteriores[0]?.id || 0;
+      if (!id) { caixa.hidden = true; $("#av-vazio").hidden = false; $("#av-vazio").textContent = "Nenhum agente trabalhando agora. Mande um pedido e acompanhe por aqui."; return; }
+      d = await api("GET", `aovivo/${id}`); if (!vivo()) return;
+      defasagem = d.hora - Date.now() / 1000;
+      const todos = [...l.rodando.map((t) => ({ ...t, r: 1 })), ...l.anteriores]; if (!todos.some((t) => t.id === id)) todos.push(d);
+      const op = todos.map((t) => `<option value="${t.id}"${t.id === id ? " selected" : ""}>${t.r ? "● " : ""}${esc(t.titulo.slice(0, 50))}</option>`).join("");
+      const s = $("#av-qual"); if (s.dataset.v !== op && document.activeElement !== s) { s.innerHTML = op; s.dataset.v = op; }
+      caixa.hidden = false; $("#av-vazio").hidden = true; $("#av-abrir").hidden = false; caixa.classList.toggle("parado", !d.rodando);
+      $("#av-agora").textContent = d.agora ? `${d.agora.quem === "diretor" ? "Diretor de criação avaliando: " : ""}${d.agora.texto}` : `${STATUS_TRAB[d.status] || d.status}${l.fila ? ` · ${l.fila} na fila` : ""}`;
+      relogio(); await palco();
+      const pecas = d.quadros.filter((q) => q.papel !== "referencia" && q.papel !== "material").reverse(), refs = d.quadros.filter((q) => q.papel === "referencia" || q.papel === "material").reverse();
+      const kt = d.quadros.map((q) => q.n).join();
+      if (kt !== ultimaTira) { ultimaTira = kt; tira($("#av-tira"), pecas); $("#av-refs").hidden = !refs.length; $("#av-refs summary").textContent = `Referências e fotos que ele está usando (${refs.length})`; tira($("#av-refs .av-tira"), refs); }
+      marcar();
+      $("#av-plano").hidden = !d.plano.length;
+      $("#av-plano ul").innerHTML = d.plano.map((x) => `<li class="${x.s === "completed" ? "feito" : x.s === "in_progress" ? "fazendo" : ""}">${esc(x.texto)}</li>`).join("");
+      $("#av-passos").innerHTML = [...d.passos].reverse().map((x) => `<li class="${x.t}${x.quem === "diretor" ? " diretor" : ""}"><time>${new Date(x.q * 1000).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</time><span>${esc(x.texto)}</span></li>`).join("") || '<li><span class="sub">Os passos aparecem aqui.</span></li>';
+    } catch (e) { if (vivo() && !d) { $("#av-vazio").hidden = false; $("#av-vazio").textContent = e.message; } } finally { ocupado = false; }
+  };
+  $("#av-seguir").addEventListener("click", () => { fixo = null; mostrado = ""; palco().then(marcar); });
+  $("#av-abrir").addEventListener("click", () => abrirTrabalho(id, desenhar));
+  $("#av-qual").addEventListener("change", (e) => { location.hash = `#/aovivo/${e.target.value}`; });
+  await desenhar();
+  let voltas = 0;
+  navegar.timer = setInterval(() => { if (!vivo()) { clearInterval(navegar.timer); urls.forEach((p) => p.then((u) => u && URL.revokeObjectURL(u)).catch(() => {})); return; }
+    if (document.hidden) return; relogio(); if (++voltas % (d?.rodando ? 3 : 8) === 0) desenhar(); }, 1000);
+};
+
 // ── Referências: o repertório visual dos agentes de criação ───────────────
 const REF = { cliente: lembrar("central.ref.cliente", ""), escolhidas: new Set(), busca: null };
 async function refImagens(raiz) {              // a API pede cabeçalho: <img> direto não serve

@@ -302,3 +302,9 @@ body.redimensionando #janela main { pointer-events: none; }
   body.tema-pixel.menu-aberto .trilho-mais { height: calc(64px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom); }
   .janela-topo .janela-max { display: none; }
 }
+/* Notebook: a barra tem muitos botões, então aperta em vez de cortar os últimos */
+@media (min-width: 901px) and (max-width: 1480px) {
+  body.tema-pixel .marca-nome { display: none; }
+  body.tema-pixel .trilho nav a, body.tema-pixel .trilho-botao, body.tema-pixel .mic-pilula { min-width: 0; padding-left: 4px; padding-right: 4px; font-size: 10.5px; }
+  body.tema-pixel .trilho nav, body.tema-pixel .nav-grupo { gap: 0; }
+}

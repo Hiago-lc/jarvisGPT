@@ -476,6 +476,13 @@ class _Handler(BaseHTTPRequestHandler):
             return self._trabalhos(metodo, partes[1:], q)
         if partes == ["escritorio"] and metodo == "GET":
             return escritorio()
+        if partes and partes[0] == "aovivo" and metodo == "GET":
+            from haizen import aovivo
+            if len(partes) == 1:
+                return aovivo.listar()
+            if len(partes) == 2:
+                return aovivo.ver(int(partes[1]))
+            return _Arquivo(aovivo.quadro(int(partes[1]), int(partes[2])).read_bytes(), "image/jpeg")
         if partes and partes[0] == "repertorio":
             return self._repertorio(metodo, partes[1:], q)
         if partes and partes[0] == "canva":

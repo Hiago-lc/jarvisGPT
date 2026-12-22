@@ -1729,8 +1729,10 @@ def executar(t: dict) -> Path:
     with _TRAVA_EXEC:
         _EM_EXECUCAO["tid"] = t["id"]
         _CANCELADOS.discard(t["id"])
+    from haizen import aovivo
     try:
-        return _executar(t)
+        with aovivo.acompanhar(t):                # a tela Ao vivo: só olha, não muda nada
+            return _executar(t)
     finally:
         with _TRAVA_EXEC:
             _EM_EXECUCAO["tid"] = None
