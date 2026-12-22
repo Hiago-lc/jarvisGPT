@@ -1,0 +1,42 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+<!-- MODELO: MUNDO 3D, lâmina interna de carrossel (feed 1080x1350). Quando usar: depois da capa 10-mundo-3d-capa.html;
+     uma lâmina por assunto, 4 a 6 cartões curtos. O MESMO cenário da capa, mais desfocado e escuro; retrato do personagem
+     da vez no topo; em cada cartão, o personagem recortado (p1.png...) à esquerda e o texto à direita.
+     Título, progresso e faixa de fecho ficam no mesmo lugar em todas as lâminas. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700;800&family=Figtree:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="kit/haizen-kit.css">
+<style>
+  :root { --fundo: #0e2027; --tinta: #14262b; --cartao: #f6f8ef; --destaque: #a5cf3d; --luz: #d9ff7a; --escura: #0a171c;
+    --fonte-titulo: "Bricolage Grotesque", sans-serif; --fonte-texto: "Figtree", sans-serif; }
+  .cenario { position: absolute; inset: -40px; width: calc(100% + 80px); height: calc(100% + 80px); object-fit: cover; filter: blur(9px) brightness(.55); }
+  .topo { position: absolute; left: 70px; right: 70px; top: 76px; display: flex; gap: 34px; align-items: center; }
+  .retrato { flex: none; width: 226px; height: 226px; border-radius: 40px; overflow: hidden; background: radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--destaque) 80%, #fff), color-mix(in srgb, var(--destaque) 60%, var(--escura)));
+    box-shadow: 0 0 0 4px var(--luz), 0 0 40px color-mix(in srgb, var(--luz) 40%, transparent); }
+  .retrato img { width: 100%; height: 150%; object-fit: contain; object-position: top; margin-top: 14px; }
+  .topo h1 { font: 800 104px/.95 var(--fonte-titulo); letter-spacing: -.045em; color: #fff; }
+  .topo p { font: 500 36px/1.25 var(--fonte-texto); color: #dfe8e2; margin-top: 14px; }
+  .cartoes { position: absolute; left: 70px; right: 70px; top: 360px; display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 252px; gap: 24px; }
+  .cartoes div { display: grid; grid-template-columns: 172px 1fr; gap: 14px; align-items: center; padding: 18px 22px 18px 14px; border-radius: 34px;
+    background: linear-gradient(180deg, #fff, var(--cartao)); box-shadow: 0 24px 34px -20px rgba(0,0,0,.65), inset 0 -5px 0 rgba(0,0,0,.06); }
+  .cartoes img { width: 172px; height: 214px; object-fit: contain; filter: drop-shadow(0 8px 8px rgba(0,0,0,.28)); }
+  .cartoes h2 { font: 800 38px/1 var(--fonte-titulo); letter-spacing: -.03em; }
+  .cartoes p { font: 500 28px/1.22 var(--fonte-texto); color: #47585b; margin-top: 10px; }
+  .fecho { position: absolute; left: 70px; right: 70px; bottom: 62px; display: flex; align-items: center; justify-content: space-between; }
+  .fecho .faixa { font: 800 40px/1 var(--fonte-titulo); letter-spacing: -.03em; padding: 18px 34px 22px; background: var(--destaque);
+    clip-path: polygon(0 9%, 34% 3%, 71% 8%, 100% 0, 98.4% 52%, 100% 93%, 62% 97%, 27% 92%, 1% 100%, 1.6% 48%); }
+  .passos { display: flex; gap: 12px; } .passos i { width: 16px; height: 16px; border-radius: 9px; background: rgba(255,255,255,.35); } .passos .on { width: 46px; background: var(--luz); }
+</style></head>
+<body><div class="peca grao">
+  <img class="cenario" src="cenario.jpg" alt="">
+  <div class="topo"><div class="retrato"><img src="p1.png" alt=""></div><div><h1>Design</h1><p>A marca que as pessoas reconhecem.</p></div></div>
+  <div class="cartoes">
+    <div><img src="p1.png" alt=""><section><h2>Logo</h2><p>Símbolo com ideia, não ícone pronto</p></section></div>
+    <div><img src="p2.png" alt=""><section><h2>Manual</h2><p>Cores e fontes com regra de uso</p></section></div>
+    <div><img src="p3.png" alt=""><section><h2>Posts</h2><p>Um sistema que se repete bem</p></section></div>
+    <div><img src="p4.png" alt=""><section><h2>Anúncios</h2><p>Uma promessa por peça</p></section></div>
+    <div><img src="p5.png" alt=""><section><h2>Fachada</h2><p>A mesma marca na rua e na tela</p></section></div>
+    <div><img src="p1.png" alt=""><section><h2>Papelaria</h2><p>Cartão, pasta e proposta</p></section></div>
+  </div>
+  <div class="fecho"><span class="faixa">Seu time de design</span><span class="passos"><i></i><i class="on"></i><i></i><i></i><i></i><i></i></span></div>
+</div></body></html>

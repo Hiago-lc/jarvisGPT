@@ -22,6 +22,50 @@ class AvisosTests(unittest.TestCase):
         self.assertEqual(F.avisos_de_composicao(m), [])
 
 
+class LinguagemTests(unittest.TestCase):
+    PRODUZIDA = {"blocos": 11, "razao_heroi": 1.4, "familias": ["anton", "kaushan script", "montserrat"],
+                 "efeitos": ["texto 3D / sombras empilhadas", "texto inclinado", "sombra em texto"], "soltos": ["a", "b"],
+                 "colados": [], "cortados": 4}
+
+    def test_regua_muda_com_a_linguagem(self):
+        self.assertEqual(F.avisos_de_composicao(self.PRODUZIDA, "produzida"), [])
+        self.assertGreaterEqual(len(F.avisos_de_composicao(self.PRODUZIDA, "premium")), 5)
+        self.assertTrue(F.avisos_de_composicao({**self.PRODUZIDA, "blocos": 30}, "produzida"))   # cheia demais ainda reprova
+
+    def test_le_a_linguagem_da_direcao(self):
+        with tempfile.TemporaryDirectory() as d:
+            pasta = Path(d)
+            (pasta / "fontes").mkdir()
+            arq = pasta / "fontes" / "direcao.md"
+            self.assertEqual(F.linguagem_da_peca(pasta), "")
+            for linha, esperado in (("Linguagem: produzida", "produzida"), ("**Linguagem:** 3D", "3d"),
+                                    ("- Linguagem: premium minimalista", "premium"), ("Linguagem: Mundo 3D", "3d"),
+                                    ("A linguagem é boa", "")):
+                arq.write_text(linha + "\n**Ideia**: x", encoding="utf-8")
+                self.assertEqual(F.linguagem_da_peca(pasta), esperado, linha)
+
+    def test_modelos_do_kit_passam_na_propria_regua(self):
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("sem playwright")
+        modelos = Path(F.__file__).parent / "kit" / "modelos"
+        with sync_playwright() as p:
+            try:
+                b = p.chromium.launch()
+            except Exception as e:  # noqa: BLE001
+                self.skipTest(f"navegador indisponível: {e}")
+            pg = b.new_page(viewport={"width": 1080, "height": 1350})
+            pg.route("http*://**", lambda r: r.abort())
+            for nome, ling in (("09-turismo-produzido", "produzida"), ("10-mundo-3d-capa", "3d"), ("11-mundo-3d-cartoes", "3d")):
+                html = (modelos / f"{nome}.html").read_text(encoding="utf-8").replace(
+                    '<link rel="stylesheet" href="kit/haizen-kit.css">',
+                    "<style>" + (modelos.parent / "haizen-kit.css").read_text(encoding="utf-8") + "</style>")
+                pg.set_content(html)
+                self.assertEqual(F.avisos_de_composicao(pg.evaluate(F._COMPOSICAO_JS, [1080, 1350]), ling), [], nome)
+            b.close()
+
+
 class MedidasQaTests(unittest.TestCase):
     def test_qa_le_os_avisos_da_peca(self):
         with tempfile.TemporaryDirectory() as d:

@@ -32,6 +32,8 @@
   da marca e luz, moldura (arco, polaroid, ticket), herói recortado saindo da moldura, objetos do tema recortados com
   sombra suave, título display condensado + palavra em script, selo de preço com parcela. É o padrão de turismo,
   hotelaria, eventos, varejo, promoções e alimentação.
+- Mundo 3D: elenco de personagens originais no mesmo cenário e luz, recortados em cartões claros com texto curto.
+  Excelente para carrossel educativo, listas, equipe e processos (salvamento e compartilhamento altos).
 - UGC/nativo: parece post de pessoa real (print, nota, foto de celular) — ótimo em anúncio, com acabamento limpo.
 - Prova: número enorme + citação curta + rosto real (cases, depoimentos reais).
 Detalhes que separam amador de profissional: tracking negativo nos títulos, quebra de linha pensada, alinhamento

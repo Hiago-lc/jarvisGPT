@@ -85,6 +85,7 @@ PEXELS_API_KEY=chave           # grátis: https://www.pexels.com/api/
 UNSPLASH_ACCESS_KEY=chave      # grátis: https://unsplash.com/developers (Access Key)
 GEMINI_API_KEY=chave           # pago por imagem: https://aistudio.google.com/apikey
 OPENAI_API_KEY=chave           # pago por imagem: https://platform.openai.com/api-keys
+HAIZEN_QA_RODADAS=2           # quantas vezes a peça reprovada volta para correção (0 a 4)
 HAIZEN_IMAGENS_IA_MES=150      # teto de imagens geradas por IA por mês
 HAIZEN_IMAGENS_ORDEM=cloudflare,gemini,openai
 ```

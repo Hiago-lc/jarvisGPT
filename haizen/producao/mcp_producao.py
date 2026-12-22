@@ -484,15 +484,17 @@ def buscar_fotos(busca: str, pasta: str = "fontes/fotos", orientacao: str = "ver
 
 @mcp.tool()
 def gerar_imagem(descricao: str, saida: str, largura: int = 1080, altura: int = 1350, fonte: str = "auto",
-                 referencias: list[str] | None = None, sem_texto: bool = True) -> str:
-    """Gera uma imagem FOTOGRÁFICA por IA (Gemini ou OpenAI: com fonte="auto" o Atlas usa a que estiver
-    disponível e troca sozinho se uma falhar). Use para fundos, cenários, ambientação, texturas, objetos e
+                 referencias: list[str] | None = None, sem_texto: bool = True, estilo: str = "foto") -> str:
+    """Gera uma imagem por IA (com fonte="auto" o Atlas usa a que estiver disponível: Cloudflare grátis, depois
+    Gemini/OpenAI). estilo: "foto" (padrão), "3d" (personagens, cenas e objetos 3D de acabamento premium) ou
+    "ilustracao". Use para fundos, cenários, ambientação, texturas, objetos e
     composições que o banco de fotos não tem. Descreva em inglês como um diretor de fotografia: assunto,
     composição, ONDE fica o espaço vazio para o texto ("large empty dark area in the center for text"),
     luz, lente, profundidade de campo, paleta (cores da marca). Sem texto na imagem (sem_texto=True):
-    títulos, logo e preços vão no HTML. referencias: até 4 imagens da pasta para guiar estilo ou objeto
-    (só o Gemini usa). Custa dinheiro por imagem e tem teto mensal: gere uma, ABRA e só gere de novo se
-    estiver errada (no máximo 3 por peça). Nunca para fingir produto, prato, loja, equipe ou cliente."""
+    títulos, logo e preços vão no HTML. referencias: até 4 imagens da pasta que a nova deve
+    seguir (MESMO personagem, mesmo cenário, mesmo produto): é o que mantém a série consistente; diga no texto
+    "the exact same character as image 0". As cotas são limitadas: gere uma, ABRA e só gere de novo se estiver
+    errada (no máximo 3 por imagem final). Nunca para fingir produto, prato, loja, equipe ou cliente."""
     import json
     from haizen.producao import imagens
     destino = _dentro(saida)
@@ -500,7 +502,7 @@ def gerar_imagem(descricao: str, saida: str, largura: int = 1080, altura: int = 
         destino = destino.with_suffix(".png")
     try:
         r = imagens.gerar(descricao, destino, largura, altura, fonte,
-                          [_dentro(x, gravar=False) for x in (referencias or [])], sem_texto)
+                          [_dentro(x, gravar=False) for x in (referencias or [])], sem_texto, estilo)
     except imagens.SemFonte as e:
         return f"ERRO: {e}"
     return json.dumps(r, ensure_ascii=False)

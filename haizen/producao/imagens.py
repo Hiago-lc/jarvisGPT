@@ -35,8 +35,14 @@ IA = ("cloudflare", "gemini", "openai")
 PAGAS = ("gemini", "openai")              # só estas contam no teto mensal (a Cloudflare tem cota grátis diária)
 BANCO = ("unsplash", "pixabay", "pexels")
 PROPORCOES = ("1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9")
-SEM_TEXTO = ("No text, no letters, no words, no numbers, no logos, no watermark, no signature anywhere in the image. "
-             "Photorealistic, professional commercial photography, high detail.")
+ESTILOS = {
+    "foto": "Photorealistic, professional commercial photography, high detail.",
+    "3d": ("High-end 3D render, stylized collectible vinyl toy look, soft rounded shapes, subsurface scattering, realistic "
+           "materials and micro texture, global illumination, soft contact shadows, cinematic depth of field, octane quality. "
+           "Not a photo, not flat vector."),
+    "ilustracao": "Polished professional editorial illustration, consistent line and shading, refined palette. Not a photo.",
+}
+SEM_LETRAS = ("No text, no letters, no words, no numbers, no logos, no watermark, no signature anywhere in the image.")
 
 
 class SemFonte(RuntimeError):
@@ -143,8 +149,8 @@ def _prontas(grupo: tuple[str, ...]) -> list[str]:
 
 
 # ── HTTP ────────────────────────────────────────────────────────────────────
-def _req(metodo: str, url: str, corpo: dict | None = None, cab: dict | None = None, timeout: int = 180) -> bytes:
-    dados = json.dumps(corpo).encode() if corpo is not None else None
+def _req(metodo: str, url: str, corpo: dict | bytes | None = None, cab: dict | None = None, timeout: int = 180) -> bytes:
+    dados = corpo if isinstance(corpo, bytes) else json.dumps(corpo).encode() if corpo is not None else None
     h = {"User-Agent": "HAIZEN-Atlas/1.0", **({"Content-Type": "application/json"} if dados else {}), **(cab or {})}
     req = urllib.request.Request(url, data=dados, method=metodo, headers=h)
     try:
@@ -215,12 +221,61 @@ def _openai(descricao: str, largura: int, altura: int, referencias: list[Path]) 
     raise FalhaFonte("a OpenAI não devolveu imagem")
 
 
+CLOUDFLARE_MODELO = "@cf/black-forest-labs/flux-2-klein-4b"        # aceita até 4 imagens de referência
+CLOUDFLARE_RESERVA = "@cf/black-forest-labs/flux-1-schnell"       # só texto, sai quadrada
+
+
+def _tamanho_flux2(largura: int, altura: int) -> tuple[int, int]:
+    """Mesma proporção da peça, múltiplo de 16 e dentro do que o modelo aceita (256 a 1920 por lado)."""
+    k = min(1.0, 1920 / max(largura, altura))
+    return tuple(max(256, min(1920, round(v * k / 16) * 16)) for v in (largura, altura))
+
+
+def _referencia_pequena(arq: Path) -> bytes:
+    """As imagens de referência precisam ter menos de 512x512: reduz e grava em PNG."""
+    import io
+    from PIL import Image
+    with Image.open(arq) as im:
+        im = im.convert("RGBA")
+        fundo = Image.new("RGBA", im.size, (255, 255, 255, 255))
+        fundo.alpha_composite(im)
+        fundo.thumbnail((504, 504), Image.LANCZOS)
+        out = io.BytesIO()
+        fundo.convert("RGB").save(out, "PNG")
+        return out.getvalue()
+
+
+def _formulario(campos: dict, arquivos: dict[str, bytes]) -> tuple[bytes, str]:
+    import uuid
+    lim = uuid.uuid4().hex
+    partes = [f'--{lim}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode() for k, v in campos.items()]
+    for k, b in arquivos.items():
+        partes.append(f'--{lim}\r\nContent-Disposition: form-data; name="{k}"; filename="{k}.png"\r\n'
+                      "Content-Type: image/png\r\n\r\n".encode() + b + b"\r\n")
+    return b"".join(partes) + f"--{lim}--\r\n".encode(), f"multipart/form-data; boundary={lim}"
+
+
 def _cloudflare(descricao: str, largura: int, altura: int, referencias: list[Path]) -> bytes:
-    """FLUX schnell na Workers AI (cota grátis diária). Sai quadrada: recorta no centro para a proporção da peça."""
-    modelo = os.environ.get("CLOUDFLARE_MODELO_IMAGEM", "@cf/black-forest-labs/flux-1-schnell").strip()
-    url = CLOUDFLARE_URL.format(conta=os.environ.get("CLOUDFLARE_ACCOUNT_ID", "").strip(), modelo=modelo)
-    resp = json.loads(_req("POST", url, {"prompt": descricao[:2000], "steps": 8},
-                           {"Authorization": f"Bearer {_chave('cloudflare')}"}, timeout=180))
+    """FLUX na Workers AI (cota grátis diária). O FLUX.2 sai na proporção da peça e segue imagens de
+    referência; se ele falhar e não houver referência, cai no FLUX.1 schnell (quadrado, recortado)."""
+    modelo = os.environ.get("CLOUDFLARE_MODELO_IMAGEM", "").strip() or CLOUDFLARE_MODELO
+    conta = os.environ.get("CLOUDFLARE_ACCOUNT_ID", "").strip()
+    cab = {"Authorization": f"Bearer {_chave('cloudflare')}"}
+    resp = None
+    if "flux-2" in modelo:
+        w, h = _tamanho_flux2(largura, altura)
+        corpo, tipo = _formulario({"prompt": descricao[:2000], "width": w, "height": h},
+                                  {f"input_image_{i}": _referencia_pequena(r) for i, r in enumerate(referencias[:4])})
+        try:
+            resp = json.loads(_req("POST", CLOUDFLARE_URL.format(conta=conta, modelo=modelo), corpo,
+                                   {**cab, "Content-Type": tipo}, timeout=240))
+        except FalhaFonte as e:
+            if e.pausa or referencias:            # sem cota/chave, ou perderia o personagem: não disfarça
+                raise
+            modelo = CLOUDFLARE_RESERVA
+    if resp is None:
+        resp = json.loads(_req("POST", CLOUDFLARE_URL.format(conta=conta, modelo=modelo),
+                               {"prompt": descricao[:2000], "steps": 8}, cab, timeout=180))
     img = (resp.get("result") or {}).get("image") or ""
     if not img:
         erros = "; ".join(str(e.get("message", e)) for e in resp.get("errors") or []) or "sem imagem na resposta"
@@ -256,7 +311,7 @@ _GERADORES = {"cloudflare": _cloudflare, "gemini": _gemini, "openai": _openai}
 
 
 def gerar(descricao: str, saida: Path, largura: int = 1080, altura: int = 1350, fonte: str = "auto",
-          referencias: list[Path] | None = None, sem_texto: bool = True) -> dict:
+          referencias: list[Path] | None = None, sem_texto: bool = True, estilo: str = "foto") -> dict:
     """Gera a imagem pela fonte de IA mais viável agora (ou a pedida) e grava em `saida`."""
     candidatas = _prontas(IA) if fonte == "auto" else [fonte] if fonte in IA else []
     if fonte in IA and not _chave(fonte):
@@ -269,7 +324,11 @@ def gerar(descricao: str, saida: Path, largura: int = 1080, altura: int = 1350, 
     if not candidatas:
         raise SemFonte("nenhuma fonte de IA pronta agora: " + "; ".join(
             f"{f}: {v['estado']}" for f, v in situacao()["fontes"].items() if f in IA))
-    texto = descricao.strip() + ("\n\n" + SEM_TEXTO if sem_texto else "")
+    if referencias and len(candidatas) > 1:       # a OpenAI aqui não recebe referência: fica por último
+        candidatas = sorted(candidatas, key=lambda f: f == "openai")
+    # as regras vão ANTES da cena: descrição longa é cortada no fim
+    texto = " ".join(x for x in (ESTILOS.get(estilo, ESTILOS["foto"]), SEM_LETRAS if sem_texto else "") if x)
+    texto += "\n\n" + descricao.strip()
     erros = []
     for f in candidatas:
         try:
@@ -281,7 +340,10 @@ def gerar(descricao: str, saida: Path, largura: int = 1080, altura: int = 1350, 
         saida.parent.mkdir(parents=True, exist_ok=True)
         saida.write_bytes(dados)
         _registrar(f, True)
-        return {"arquivo": str(saida), "fonte": f, "tentativas": erros}
+        r = {"arquivo": str(saida), "fonte": f, "tentativas": erros}
+        if referencias and f == "openai":
+            r["aviso"] = "esta fonte não usou as imagens de referência: confira se o personagem/objeto ficou igual"
+        return r
     raise SemFonte("nenhuma fonte de IA conseguiu gerar: " + " | ".join(erros))
 
 

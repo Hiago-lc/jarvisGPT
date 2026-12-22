@@ -636,13 +636,19 @@ anúncio de marca grande. "Correto" não basta; parecer template é reprovação
   ter o MESMO NÍVEL DE PRODUÇÃO (mesma quantidade de camadas e de acabamento), com a marca do cliente.
 - SE o link não abrir, diga em Pendências e peça ao dono para anexar prints das peças.
 
-### 2a. Escolha a LINGUAGEM (antes do conceito) e escreva qual em `fontes/direcao.md`
+### 2a. Escolha a LINGUAGEM (antes do conceito)
+A PRIMEIRA linha de `fontes/direcao.md` é uma destas, exatamente assim (a medição e o diretor de criação usam a régua
+da linguagem escrita ali; sem a linha, vale a minimalista): `Linguagem: produzida`, `Linguagem: 3D` ou
+`Linguagem: premium`.
 - **Produzida (social media brasileiro de agência, nível Photoshop/Behance)**: é o padrão para turismo e viagens,
   pousadas e hotéis, eventos, varejo e promoções, alimentação, imobiliário popular, datas comemorativas, e SEMPRE que
   as referências do dono forem desse tipo. Siga a seção "Linguagem produzida" abaixo; o orçamento "minimalista" do
   conceito NÃO vale para ela (camadas, recortes, selos e efeitos são o próprio estilo, desde que organizados).
 - **Premium minimalista / editorial**: marcas de luxo, tecnologia, B2B, saúde premium, moda autoral, identidade
   visual, e quando as referências do dono forem limpas. Siga o orçamento do conceito.
+- **Mundo 3D (personagens e cenas 3D)**: conteúdo educativo e de autoridade (carrosséis "como funciona", listas,
+  equipe, processos), tecnologia, serviços, infantil, mascotes, lançamentos, e SEMPRE que a referência do dono for
+  desse tipo. Siga a seção "Mundo 3D" abaixo.
 Na dúvida, olhe as referências do dono e as peças aprovadas do cliente: a linguagem delas manda.
 
 ### Linguagem produzida (como um designer faz no Photoshop, feito aqui em HTML/CSS + ferramentas)
@@ -671,8 +677,47 @@ Na dúvida, olhe as referências do dono e as peças aprovadas do cliente: a lin
   destaque; carrossel com elementos que atravessam de um card para o outro.
 - Modelo de partida: `09-turismo-produzido.html` do `kit_de_design()`.
 
+### Mundo 3D (carrossel com cara de estúdio: um universo só, do primeiro ao último card)
+O que faz parecer caro é a CONSISTÊNCIA: mesmo elenco, mesmo cenário, mesma luz e mesma paleta em todas as lâminas.
+1. BÍBLIA em `fontes/direcao.md`: o universo (ex.: oficina de madeira ao entardecer), a paleta (1 cor dominante da
+   marca + neutros da cena), a luz (direção e temperatura), o material (vinil fosco, massinha, feltro) e o ELENCO:
+   cada personagem = o mesmo corpo-base + 1 acessório e 1 cor que dizem a função dele.
+2. PERSONAGEM-BASE primeiro: `gerar_imagem(estilo="3d")`, corpo inteiro, de frente, fundo liso claro, sem cenário.
+   ABRA; só siga quando ele estiver bom. Os outros saem DELE, com `referencias=["fontes/elenco/base.png"]` e
+   "the exact same character as image 0, now wearing ...". Um personagem por imagem.
+3. CENÁRIO à parte, vazio, com `referencias` do personagem só para luz e material: `estilo="3d"`, desfocado, com a
+   área do título limpa. O mesmo cenário (outro corte, mais desfoque, mais escuro) serve às lâminas internas.
+4. `recortar` cada personagem e COMPONHA em HTML: cenário → brilho atrás do herói → personagem com sombra de
+   contato → objetos → cartões → texto. Nunca peça à IA a cena inteira com 7 personagens e letreiros: ela erra.
+5. CAPA: 1 herói grande no centro da cena, o elenco menor embaixo ou em volta, ligado a ele por uma ideia visual
+   (linhas de luz, palco, mesa), título em cartão claro com 1 palavra em destaque (faixa pincelada na cor da marca).
+6. LÂMINAS INTERNAS: título grande + retrato do personagem da vez, e cartões claros arredondados (4 a 6) com o
+   personagem recortado à esquerda, nome em negrito e 1 linha curta. Texto em cartão, nunca direto sobre a cena.
+   Indicador de progresso e faixa de fecho sempre no mesmo lugar. ÚLTIMA lâmina: CTA com o herói.
+7. TODO texto, nome e ícone é HTML; nunca sai de dentro da imagem gerada. Título com personalidade (serifa gorda ou
+   grotesca black), apoio em sans legível, nada abaixo de 26 px em 1080.
+Personagens são ORIGINAIS do cliente: nunca copie mascote, elenco, cenário ou layout da referência, nem personagem
+conhecido, nem o rosto de uma pessoa real sem foto e pedido do dono. Se o cliente ganhar um elenco aprovado, guarde a
+base em `Elenco/` na entrega: os próximos posts usam os MESMOS personagens.
+Sem gerador de imagem disponível, NÃO finja 3D com CSS: use a linguagem produzida e diga em Pendências.
+Em vídeo: os mesmos recortes em camadas (paralaxe, balanço leve do personagem, luz pulsando, cartões entrando no ritmo).
+Modelos de partida: `10-mundo-3d-capa.html` e `11-mundo-3d-cartoes.html`.
+
+### Identidade visual (nível de estúdio de marca)
+- Logo: comece pela ideia, não pela fonte. 3 caminhos com RACIOCÍNIO diferente (símbolo, monograma, tipográfico com
+  intervenção), nunca nome digitado numa Google Font + ícone genérico. Desenhe em SVG com grade de construção (poucos
+  raios, ângulos repetidos), ajuste óptico e espaçamento letra a letra; entregue texto convertido em curvas.
+- TESTE antes de mostrar, numa prancha: preto puro, branco sobre a cor, 32 px, borrado (a silhueta ainda diz algo?),
+  ao lado de 6 concorrentes do nicho (some no meio deles?). O que falhar, redesenhe.
+- Sistema além do logo: grafismo tirado do símbolo, padronagem, tratamento de foto, estilo de ícone, grade.
+- APLICAÇÕES REAIS (mínimo 6): gere a cena VAZIA com `gerar_imagem` ("blank unbranded storefront sign / kraft bag /
+  business cards / uniform, soft daylight") e aplique o logo por cima em HTML com `transform: matrix3d/perspective`,
+  `mix-blend-mode: multiply` e a sombra da cena. Mockup desenhado em CSS chapado é reprovado.
+- Manual em PDF 1920x1080, uma ideia por página, tipografia grande, páginas inteiras de cor e de aplicação
+  alternando com as técnicas. Deve ler como apresentação de marca, não como documento.
+
 ### 2. Conceito ANTES de abrir o HTML (sem ele a entrega é reprovada)
-Escreva no topo de `fontes/direcao.md`, exatamente com estes itens:
+Escreva em `fontes/direcao.md`, logo abaixo da linha `Linguagem:`, exatamente com estes itens:
 - **Ideia** (1 frase): o ângulo criativo, não a descrição da oferta. Ruim: "post de excursão com preço".
   Bom: "o bloco já saiu de Moc: a peça é o ingresso do Carnaval".
 - **Herói** (1 só): o elemento que se vê em 1 s (foto, número OU título). Todo o resto é subordinado.
@@ -1097,7 +1142,7 @@ def instrucoes_da_pasta(pasta: Path, marca: Path | None, projeto: Path | None, a
         "- `quadros(video, segundos)`: extrai quadros para você abrir e conferir.",
         "- Direção de arte: `referencias(tema, video)` (capturas da Biblioteca de Anúncios da Meta, Behance, Dribbble, "
         "Pinterest), `ver_site(url)`, `baixar_imagens(urls)`, `prancha(imagens)` (moodboard/comparação), "
-        "`kit_de_design()` (CSS + motion.js + 8 modelos de layout), `recortar(imagem, saida)` (tira o fundo), "
+        "`kit_de_design()` (CSS + motion.js + modelos de layout), `recortar(imagem, saida)` (tira o fundo), "
         "`tratar_foto(imagem, saida, estilo)`, `folha_de_contato(video)` (12 quadros numa imagem).",
         "- Imagens novas: `fontes_de_imagem()` (o que está disponível agora), `buscar_fotos(busca, pasta, orientacao)` "
         "(fotos reais de banco, grátis: Unsplash, Pixabay, Pexels) e `gerar_imagem(descricao, saida, largura, altura)` "
@@ -1277,10 +1322,42 @@ def _visual(*args: str) -> bool:
         return False
 
 
+def _paginas_para_qa(pdf: Path, destino: Path, por_folha: int = 6, maximo: int = 24) -> list[Path]:
+    """As páginas do PDF em pranchas de 6, para o diretor de criação ver o documento inteiro."""
+    folhas: list[Path] = []
+    try:
+        import pypdfium2
+        from PIL import Image
+        destino.mkdir(parents=True, exist_ok=True)
+        doc = pypdfium2.PdfDocument(str(pdf))
+        try:
+            pags = []
+            for i in range(min(len(doc), maximo)):
+                pg = doc[i]
+                pags.append(pg.render(scale=900 / max(pg.get_width(), 1)).to_pil().convert("RGB"))
+        finally:
+            doc.close()
+        for n in range(0, len(pags), por_folha):
+            lote = pags[n:n + por_folha]
+            alt = max(x.height for x in lote)
+            linhas = -(-len(lote) // 2)
+            folha = Image.new("RGB", (2 * 900 + 60, linhas * (alt + 20) + 20), (120, 120, 120))
+            for k, x in enumerate(lote):
+                folha.paste(x, (20 + (k % 2) * 920, 20 + (k // 2) * (alt + 20)))
+            alvo = destino / f"{pdf.stem}-paginas-{n // por_folha + 1}.jpg"
+            folha.save(alvo, quality=88)
+            folhas.append(alvo)
+    except Exception as e:  # noqa: BLE001 - a prancha ajuda a checagem, não pode travar a entrega
+        print(f"[HAIZEN] páginas do PDF para a checagem: {e}")
+    return folhas
+
+
 def arquivos_para_qa(pasta: Path) -> list[Path]:
     if not pasta.is_dir():
         return []
-    imgs = sorted(f for f in pasta.iterdir() if f.is_file() and f.suffix.lower() in _QA_EXT_IMG)[:8]
+    imgs = sorted(f for f in pasta.iterdir() if f.is_file() and f.suffix.lower() in _QA_EXT_IMG)[:12]
+    for pdf in sorted(pasta.glob("*.pdf"))[:2]:      # manual de marca, proposta: ninguém olhava as páginas
+        imgs += _paginas_para_qa(pdf, pasta / "fontes" / "quadros-qa")
     for v in sorted(pasta.glob("*.mp4"))[:2]:
         folha = pasta / "fontes" / "quadros-qa" / f"{v.stem}-contato.jpg"
         folha.parent.mkdir(parents=True, exist_ok=True)
@@ -1341,11 +1418,48 @@ CHECKLIST (responda cada item com true/false no campo "checklist"; qualquer fals
 - "um_heroi": existe UM elemento dominante; nada mais disputa com ele?
 - "leitura_1s": a oferta/mensagem principal é entendida em 1 segundo?
 - "grade": os blocos seguem 1–2 eixos de alinhamento, com margens iguais e respiro?
-- "contencao": no máximo 6 blocos de texto, 2 fontes e 1 efeito; sem selo, confete, letra 3D/metal ou enfeite
-  que não serve ao conceito?
-- "nivel_referencias": ao lado da prancha de referências, a peça está no mesmo nível de acabamento?
+- "nivel_referencias": ao lado das referências (a do dono manda), a peça tem o mesmo nível de produção e acabamento?
 - "marca": logo, cores e tom do cliente aplicados sem descaracterizar?
 """
+
+# O que muda conforme a linguagem que o agente escolheu: selo e letra com volume são defeito numa peça minimalista
+# e são o próprio estilo numa peça produzida.
+_CHECKLIST_LINGUAGEM = {
+    "premium": """- "contencao": no máximo 6 blocos de texto, 2 fontes e 1 efeito; sem selo, confete, letra 3D/metal ou enfeite
+  que não serve ao conceito?
+""",
+    "produzida": """- "camadas": pelo menos 4 camadas de verdade (fundo tratado, moldura/forma, herói recortado sobrepondo, objetos
+  ou selos), e não foto + texto? Selo de preço, script, letra com volume e brilho são ESPERADOS aqui: não reprove por eles.
+- "integracao": recortes sem halo nem borda serrilhada, com sombra e luz na mesma direção do fundo (nada com cara de
+  adesivo colado)?
+- "organizada": mesmo cheia, a leitura 1-2-3 é óbvia?
+""",
+    "3d": """- "mundo_unico": todas as lâminas parecem do mesmo universo (mesmo cenário, luz, material e paleta)?
+- "elenco_consistente": os personagens são claramente o mesmo elenco (mesmo corpo-base e proporção), sem mão, olho ou
+  objeto deformado?
+- "integracao": recortes limpos, com sombra de contato e luz da cena (nada flutuando nem com cara de adesivo)?
+- "texto_em_cartao": todo texto está legível em área limpa ou cartão, e nenhum letreiro falso veio da imagem gerada?
+- "original": personagens e layout são próprios, não uma cópia da referência?
+""",
+}
+
+_CHECKLIST_IDENTIDADE = """
+CHECKLIST DE IDENTIDADE VISUAL (responda cada item com true/false no campo "checklist"; qualquer false reprova):
+- "ideia_no_logo": o símbolo tem uma ideia ligada à marca, e não é nome em fonte pronta + ícone genérico?
+- "caminhos_diferentes": as propostas têm raciocínios diferentes, e não variações da mesma? (true se o pedido era uma só)
+- "desenho": curvas, espessuras e espaçamento entre letras sem defeito; proporção equilibrada?
+- "versatil": funciona em preto puro, em branco sobre cor e em 32 px?
+- "sistema": há paleta, tipografia e grafismo que conversam com o símbolo?
+- "aplicacoes_reais": as aplicações parecem fotografias de objetos reais, com perspectiva, luz e sombra corretas?
+- "manual": o PDF parece apresentação de estúdio de marca (ritmo de páginas, tipografia grande), sem página vazia,
+  texto cortado ou elemento desalinhado? (true se não havia PDF no pedido)
+"""
+
+
+def _e_identidade(t: dict, pasta: Path) -> bool:
+    """Logo e manual têm outra régua: "a oferta é entendida em 1 segundo" não faz sentido para eles."""
+    return t.get("agente") == "designer" and any(
+        re.search(r"(?i)\b(logo|manual|marca|identidade|brand)", f.stem) for f in pasta.iterdir() if f.is_file())
 
 
 def medidas_de_composicao(pasta: Path, arquivos: list[Path]) -> dict[str, str]:
@@ -1381,23 +1495,72 @@ Termine respondendo SÓ com uma linha começando por `PERGUNTA:` assim:
 PERGUNTA: {MARCA_OPCOES}. A) <nome>: <ideia em 1 frase>. B) <nome>: <ideia em 1 frase>. Qual eu sigo (pode pedir para misturar)?"""
 
 
+def _rodadas_de_correcao() -> int:
+    try:
+        return max(0, min(4, int(os.environ.get("HAIZEN_QA_RODADAS", "2"))))
+    except ValueError:
+        return 2
+
+
 def checar_qualidade(t: dict, pasta: Path, r: dict, modelo_agente: str = "", anterior: Path | None = None) -> dict:
-    """Um diretor de arte (outra chamada, que não fez a peça) olha as finais. Se
-    reprovar, o agente corrige uma vez na mesma conversa. Devolve o resultado
-    final do agente e anota a nota no relatório."""
+    """Um diretor de arte (outra chamada, que não fez a peça) olha as finais. Se reprovar, o agente
+    corrige na mesma conversa e a peça é OLHADA DE NOVO, até passar ou acabarem as rodadas. O relatório
+    diz a nota da versão entregue, inclusive quando ela não chegou à régua."""
     from haizen import uso
     if os.environ.get("HAIZEN_QA", "1") == "0" or not uso.config().get("qualidade", True):
         return r
     arquivos = arquivos_para_qa(pasta)
     if not arquivos:
         return r
-    checagem = conhecimento(t["agente"]).split("## Checagem final")[-1] if "## Checagem final" in \
-        conhecimento(t["agente"]) else ""
     if anterior is not None:
         return _checar_revisao(t, pasta, r, modelo_agente, anterior, arquivos)
+    limite, sessao, notas = _rodadas_de_correcao(), r.get("session_id") or "", []
+    for rodada in range(limite + 1):
+        v = _avaliar_pecas(t, pasta, arquivos, notas)
+        if v is None:                             # a checagem não rodou: entrega como está, sem inventar nota
+            if notas:
+                r["result"] = (r.get("result") or "") + "\n\n_Checagem de qualidade: a última correção não foi conferida._"
+            return r
+        nota, aprovado, problemas = v
+        notas.append(nota)
+        if aprovado:
+            antes = f" (começou em {notas[0]}/10, {rodada} correção(ões))" if rodada else ""
+            r["result"] = (r.get("result") or "") + (f"\n\n_Checagem de qualidade: nota {nota}/10{antes}._" if nota else "")
+            return r
+        if rodada == limite or not sessao:
+            r["result"] = (r.get("result") or "") + (
+                f"\n\n_Atenção: a checagem de qualidade NÃO aprovou esta versão (nota {nota}/10; a régua é 8). "
+                f"Ainda falta: {'; '.join(problemas)[:700]}_")
+            return r
+        try:
+            novo = executar_producao(
+                "O diretor de criação da HAIZEN revisou suas peças e NÃO aprovou ainda (nota "
+                f"{nota}/10; a régua é 8). Corrija tudo abaixo — se o problema for de conceito, refaça a peça, não remende —, "
+                "confira de novo (prancha com as referências / folha de contato), exporte por cima dos mesmos arquivos e "
+                "responda só com o relatório curto. Ele vai olhar outra vez:\n" + "\n".join(f"- {p}" for p in problemas),
+                pasta, [], modelo=modelo_agente, sessao=sessao, referencia=f"{t['id']} correção {rodada + 1} da checagem")
+        except Exception as e:  # noqa: BLE001
+            print(f"[HAIZEN] correção da checagem falhou: {e}")
+            r["result"] = (r.get("result") or "") + "\n\n_Checagem de qualidade apontou: " + "; ".join(problemas)[:800] + "_"
+            return r
+        arrumar_entrega(pasta, t["agente"])
+        r, sessao = novo, novo.get("session_id") or sessao
+        arquivos = arquivos_para_qa(pasta) or arquivos
+    return r
+
+
+def _avaliar_pecas(t: dict, pasta: Path, arquivos: list[Path], notas: list) -> tuple | None:
+    """Uma olhada do diretor de criação: (nota, aprovado, problemas), ou None se não deu para avaliar."""
+    from haizen import uso
+    checagem = conhecimento(t["agente"]).split("## Checagem final")[-1] if "## Checagem final" in \
+        conhecimento(t["agente"]) else ""
+    from haizen.producao.ferramentas import linguagem_da_peca
+    linguagem = linguagem_da_peca(pasta)
+    identidade = _e_identidade(t, pasta)
     refs = referencias_para_qa(pasta)
+    dono = pasta / "fontes" / "referencias" / "prancha-do-dono.jpg"
     direcao = pasta / "fontes" / "direcao.md"
-    direcao_txt = direcao.read_text(encoding="utf-8", errors="replace")[:1500] if direcao.is_file() else ""
+    direcao_txt = direcao.read_text(encoding="utf-8", errors="replace")[:4000] if direcao.is_file() else ""
     medidas = medidas_de_composicao(pasta, arquivos)
     refs_video = referencias_em_video(pasta)
     from haizen import memoria
@@ -1409,6 +1572,10 @@ def checar_qualidade(t: dict, pasta: Path, r: dict, modelo_agente: str = "", ant
         "fidelidade à marca, cara de template ou de banco de imagem, erros de português, texto cortado, zonas "
         "seguras, promessas inventadas. Em vídeo (folha de contato): ritmo, gancho nos primeiros quadros, "
         "legibilidade de cada quadro, transições.\n"
+        + (f"\nREFERÊNCIA ESCOLHIDA PELO DONO (a régua principal: mesma quantidade de camadas, mesmo acabamento, "
+           f"sem copiar): {dono.as_posix()}\n" if dono.is_file() else "")
+        + (f"\nEsta já é a versão corrigida; notas anteriores: {', '.join(str(n) for n in notas)}. Julgue o que está "
+           "nos arquivos agora, sem dar ponto pelo esforço.\n" if notas else "")
         + (f"\nREFERÊNCIAS que o agente pesquisou (a peça precisa estar NO NÍVEL delas): {refs.as_posix()}\n" if refs
            else "\nO agente NÃO deixou referências em fontes/referencias: aponte isso como problema (faltou pesquisa "
                 "visual com a ferramenta referencias).\n")
@@ -1416,7 +1583,11 @@ def checar_qualidade(t: dict, pasta: Path, r: dict, modelo_agente: str = "", ant
            "\nO agente NÃO escreveu o conceito em fontes/direcao.md: reprove (falta Ideia, Herói, Hierarquia, Grade).\n")
         + (("\nMEDIDAS objetivas da composição (feitas no HTML; cada item é reprovação até ser corrigido):\n"
             + "\n".join(f"- {k}: {v}" for k, v in medidas.items()) + "\n") if medidas else "")
-        + _CHECKLIST_QA
+        + (_CHECKLIST_IDENTIDADE if identidade else _CHECKLIST_QA + _CHECKLIST_LINGUAGEM[linguagem or "premium"]
+           + (f"\nLinguagem escolhida: {linguagem}. Se ela não combina com a referência do dono ou com o nicho, aponte "
+              "como problema de conceito.\n" if linguagem else
+              "\nO agente não declarou a linguagem na primeira linha da direção (Linguagem: produzida, 3D ou premium): "
+              "aponte isso e diga qual serve a este pedido.\n"))
         + (("\nREGRAS DESTE CLIENTE (aprendidas com revisões anteriores; acrescente \"regras_do_cliente\": true|false ao "
             "checklist — false se QUALQUER uma for descumprida, e diga qual em problemas):\n"
             + "\n".join(f"- {x}" for x in regras) + "\n") if regras else "")
@@ -1436,7 +1607,7 @@ def checar_qualidade(t: dict, pasta: Path, r: dict, modelo_agente: str = "", ant
                           referencia=f"{t['id']} {t.get('titulo') or t['agente']}")
     except Exception as e:  # noqa: BLE001 - a checagem nunca derruba a entrega
         print(f"[HAIZEN] checagem de qualidade não rodou: {e}")
-        return r
+        return None
     veredito = _json_do_texto(qa.get("result", ""))
     nota = veredito.get("nota")
     problemas = [str(p) for p in (veredito.get("problemas") or [])][:10]
@@ -1445,24 +1616,9 @@ def checar_qualidade(t: dict, pasta: Path, r: dict, modelo_agente: str = "", ant
     if falhas or medidas:
         aprovado = False                      # um "não" ou uma medida estourada reprova, qualquer que seja a nota
         problemas = (problemas + [f"{k}: {v}" for k, v in medidas.items()] + falhas)[:14]
-    if not veredito or aprovado or not r.get("session_id"):
-        r["result"] = (r.get("result") or "") + (f"\n\n_Checagem de qualidade: nota {nota}/10._" if nota else "")
-        return r
-    try:
-        r2 = executar_producao(
-            "O diretor de criação da HAIZEN revisou suas peças e NÃO aprovou ainda (nota "
-            f"{nota}/10; a régua é 8). Corrija tudo abaixo — se o problema for de conceito, refaça a peça, não remende —, "
-            "confira de novo (prancha com as referências / folha de contato), exporte por cima dos mesmos arquivos e "
-            "responda só com o relatório curto:\n" + "\n".join(f"- {p}" for p in problemas),
-            pasta, [], modelo=modelo_agente, sessao=r["session_id"], referencia=f"{t['id']} correção da checagem")
-        arrumar_entrega(pasta, t["agente"])
-        r2["result"] = (r2.get("result") or "") + (f"\n\n_Checagem de qualidade: nota {nota}/10 na primeira versão; "
-                                                   f"corrigido: {'; '.join(problemas)[:600]}_")
-        return r2
-    except Exception as e:  # noqa: BLE001
-        print(f"[HAIZEN] correção da checagem falhou: {e}")
-        r["result"] = (r.get("result") or "") + "\n\n_Checagem de qualidade apontou: " + "; ".join(problemas)[:800] + "_"
-        return r
+    if not veredito:
+        return None
+    return nota, aprovado, problemas
 
 
 def _checar_revisao(t: dict, pasta: Path, r: dict, modelo_agente: str, anterior: Path, arquivos: list[Path]) -> dict:

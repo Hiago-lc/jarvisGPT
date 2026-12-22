@@ -288,7 +288,8 @@ _COMPOSICAO_JS = r"""([W, H]) => {
       if (!g.length || x - g[g.length - 1] > W * 0.01) g.push(x); } return g.length; };
   const tol = W * 0.01;
   const alinhado = b => lista.filter(o => o !== b).some(o => Math.abs(o.r.left - b.r.left) < tol ||
-      Math.abs(o.r.right - b.r.right) < tol || Math.abs((o.r.left + o.r.right) / 2 - (b.r.left + b.r.right) / 2) < tol);
+      Math.abs(o.r.right - b.r.right) < tol || Math.abs((o.r.left + o.r.right) / 2 - (b.r.left + b.r.right) / 2) < tol ||
+      (Math.abs(o.tam - b.tam) < 1 && Math.abs(o.r.top - b.r.top) < tol));   // etiquetas na mesma linha também são grade
   const soltos = lista.filter(b => !alinhado(b)).map(b => b.txt);
   const margem = Math.min(W, H) * 0.045;
   const colados = lista.filter(b => b.r.left < margem || b.r.top < margem || W - b.r.right < margem || H - b.r.bottom < margem).map(b => b.txt);
@@ -308,30 +309,57 @@ _COMPOSICAO_JS = r"""([W, H]) => {
 }"""
 
 
-def avisos_de_composicao(m: dict) -> list[str]:
+# O que cada linguagem visual permite. Selo, script e letra com volume são defeito numa peça minimalista e são o
+# próprio estilo numa peça produzida: medir as duas com a mesma régua esvaziava as peças de turismo e promoção.
+LIMITES = {
+    "premium": {"blocos": 8, "heroi": 1.5, "familias": 2, "efeitos": 1, "soltos": 2, "cortados": 3, "volume": False},
+    "produzida": {"blocos": 16, "heroi": 1.25, "familias": 3, "efeitos": 4, "soltos": 4, "cortados": 6, "volume": True},
+    "3d": {"blocos": 20, "heroi": 1.25, "familias": 3, "efeitos": 3, "soltos": 4, "cortados": 6, "volume": True},
+}
+
+
+def linguagem_da_peca(pasta: Path) -> str:
+    """A linguagem que o agente escolheu, na linha "Linguagem: ..." do fontes/direcao.md ("" = não escreveu)."""
+    for f in (pasta / "fontes" / "direcao.md", pasta / "direcao.md", pasta.parent / "direcao.md",
+              pasta.parent / "fontes" / "direcao.md"):
+        try:
+            texto = f.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        m = re.search(r"(?im)^[\s>#*\-\d.]*linguagem[\s*]*:[\s*]*([^\n]+)", texto)
+        if m:
+            v = m.group(1).lower()
+            achados = [(v.find(k), nome) for k, nome in (("3d", "3d"), ("produzid", "produzida"), ("premium", "premium"),
+                                                         ("minimalis", "premium"), ("editorial", "premium")) if k in v]
+            return min(achados)[1] if achados else ""
+    return ""
+
+
+def avisos_de_composicao(m: dict, linguagem: str = "premium") -> list[str]:
     """Traduz as medidas em problemas de composição (vazio = a peça passou nas regras objetivas)."""
     av = []
     if not m:
         return av
-    if m.get("blocos", 0) > 8:
-        av.append(f"{m['blocos']} blocos de texto disputando atenção (o limite é 8; o ideal, 4 a 6): corte ou junte "
-                  "informações — o que não decide a compra vai para a legenda do post.")
-    if m.get("blocos", 0) > 1 and m.get("razao_heroi", 9) < 1.5:
+    lim = LIMITES.get(linguagem) or LIMITES["premium"]
+    if m.get("blocos", 0) > lim["blocos"]:
+        av.append(f"{m['blocos']} blocos de texto disputando atenção (o limite nesta linguagem é {lim['blocos']}): corte ou "
+                  "junte informações — o que não decide a compra vai para a legenda do post.")
+    if m.get("blocos", 0) > 1 and m.get("razao_heroi", 9) < lim["heroi"]:
         h = m.get("herois") or [{}, {}]
         av.append(f"sem um herói claro: \"{h[0].get('txt', '')}\" ({h[0].get('tam')}px) e \"{h[1].get('txt', '')}\" "
                   f"({h[1].get('tam')}px) têm quase o mesmo peso. Escolha UM dominante e reduza o outro (≥1,6x de diferença).")
-    if len(m.get("familias") or []) > 2:
-        av.append(f"{len(m['familias'])} famílias de fonte ({', '.join(m['familias'])}): use no máximo 2.")
-    if len(m.get("efeitos") or []) > 1:
-        av.append(f"efeitos demais no texto ({', '.join(m['efeitos'])}): fique com no máximo 1, ou nenhum.")
-    if "texto 3D / sombras empilhadas" in (m.get("efeitos") or []) or "texto com gradiente/metal" in (m.get("efeitos") or []):
+    if len(m.get("familias") or []) > lim["familias"]:
+        av.append(f"{len(m['familias'])} famílias de fonte ({', '.join(m['familias'])}): use no máximo {lim['familias']}.")
+    if len(m.get("efeitos") or []) > lim["efeitos"]:
+        av.append(f"efeitos demais no texto ({', '.join(m['efeitos'])}): fique com no máximo {lim['efeitos']}, ou nenhum.")
+    if not lim["volume"] and ("texto 3D / sombras empilhadas" in (m.get("efeitos") or []) or "texto com gradiente/metal" in (m.get("efeitos") or [])):
         av.append("letra 3D/metalizada envelhece a peça e briga com a foto: prefira cor sólida, peso e escala.")
-    if len(m.get("soltos") or []) >= 2:
+    if len(m.get("soltos") or []) >= lim["soltos"]:
         av.append("blocos fora da grade (não alinham com nenhum outro): " + "; ".join(f'"{t}"' for t in m["soltos"][:4])
                   + ". Defina 1–2 eixos (ex.: margem esquerda e centro) e alinhe tudo a eles.")
     if m.get("colados"):
         av.append("texto colado na borda (margem < 4,5%): " + "; ".join(f'"{t}"' for t in m["colados"][:3]))
-    if m.get("cortados", 0) >= 3:
+    if m.get("cortados", 0) >= lim["cortados"]:
         av.append(f"{m['cortados']} elementos cortados pela borda: sangrar 1 elemento é intenção; vários é bagunça.")
     return av
 
@@ -414,7 +442,8 @@ def _conferir_composicao(page, saida: Path, largura: int, altura: int) -> None:
         m = page.evaluate(_COMPOSICAO_JS, [largura, altura])
     except Exception:  # noqa: BLE001 - medir nunca impede a imagem
         return
-    av = avisos_de_composicao(m)
+    m["linguagem"] = linguagem_da_peca(saida.parent) or "premium"
+    av = avisos_de_composicao(m, m["linguagem"])
     m["avisos"] = av
     try:
         pasta = saida.parent / "fontes" / "medidas"

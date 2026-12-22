@@ -109,10 +109,47 @@ class FontesGratisTests(ImagensTests):
             for i in range(4):                       # passa do teto (3) porque é a cota grátis
                 r = self.im.gerar("cena", self._saida(f"{i}.png"))
         self.assertEqual(r["fonte"], "cloudflare")
-        self.assertIn("/accounts/acc/ai/run/@cf/black-forest-labs/flux-1-schnell", req.call_args.args[1])
+        self.assertIn("/accounts/acc/ai/run/@cf/black-forest-labs/flux-2-klein-4b", req.call_args.args[1])
         with Image.open(self._saida("3.png")) as im:
             self.assertEqual(im.size, (1080, 1350))
         self.assertEqual(self.im.situacao()["ia_no_mes"], 0)
+
+    def test_cloudflare_manda_referencias_pequenas_e_estilo_3d(self):
+        import io
+        from PIL import Image
+        base = Path(self.dir.name, "base.png")
+        Image.new("RGBA", (1600, 900), (10, 200, 90, 128)).save(base)
+        out = io.BytesIO()
+        Image.new("RGB", (1088, 1344), "green").save(out, "PNG")
+        resposta = json.dumps({"result": {"image": base64.b64encode(out.getvalue()).decode()}}).encode()
+        env = {"CLOUDFLARE_API_TOKEN": "c", "CLOUDFLARE_ACCOUNT_ID": "acc"}
+        with mock.patch.dict(os.environ, env), mock.patch.object(self.im, "_req", return_value=resposta) as req:
+            self.im.gerar("same character as image 0", self._saida(), referencias=[base], estilo="3d")
+        corpo = req.call_args.args[2]
+        self.assertIn(b'name="input_image_0"', corpo)
+        self.assertIn(b"3D render", corpo)
+        self.assertNotIn(b"Photorealistic", corpo)
+        self.assertIn(b"1344", corpo)
+        with Image.open(io.BytesIO(self.im._referencia_pequena(base))) as im:
+            self.assertLess(max(im.size), 512)
+
+    def test_sem_referencia_cai_no_modelo_reserva_e_com_referencia_nao(self):
+        import io
+        from PIL import Image
+        base = Path(self.dir.name, "base.png")
+        Image.new("RGB", (64, 64)).save(base)
+        out = io.BytesIO()
+        Image.new("RGB", (1024, 1024)).save(out, "PNG")
+
+        def req(metodo, url, corpo=None, cab=None, timeout=180):
+            if "flux-2" in url:
+                raise self.im.FalhaFonte("HTTP 400")
+            return json.dumps({"result": {"image": base64.b64encode(out.getvalue()).decode()}}).encode()
+        env = {"CLOUDFLARE_API_TOKEN": "c", "CLOUDFLARE_ACCOUNT_ID": "acc", "GEMINI_API_KEY": "", "OPENAI_API_KEY": ""}
+        with mock.patch.dict(os.environ, env), mock.patch.object(self.im, "_req", side_effect=req):
+            self.assertEqual(self.im.gerar("cena", self._saida())["fonte"], "cloudflare")
+            with self.assertRaises(self.im.SemFonte):        # perderia o personagem: avisa em vez de disfarçar
+                self.im.gerar("cena", self._saida("b.png"), referencias=[base])
 
     def test_pixabay(self):
         hits = {"hits": [{"id": 5, "largeImageURL": "https://px/5.jpg", "imageWidth": 4000, "imageHeight": 6000,

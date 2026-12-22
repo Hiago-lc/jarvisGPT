@@ -168,6 +168,58 @@ class QualidadeTests(unittest.TestCase):
         self.assertEqual(prod.call_args[1]["sessao"], "S")
         self.assertIn("nota 5/10", r["result"])
 
+    def test_confere_de_novo_depois_de_corrigir(self):
+        from haizen import executor
+        t = {"id": 7, "agente": "criativos", "pedido": "post", "titulo": "Post"}
+        notas = [{"result": '{"nota": 6, "problemas": ["01.png: recorte com halo"]}'},
+                 {"result": '{"nota": 9, "checklist": {"camadas": true}, "problemas": []}'}]
+        with patch("haizen.executor.rodar_claude", side_effect=notas) as qa, \
+                patch("haizen.executor.executar_producao", return_value={"result": "Corrigido", "session_id": "S2"}) as prod:
+            r = executor.checar_qualidade(t, self.pasta, {"result": "Entreguei", "session_id": "S"})
+        self.assertEqual((qa.call_count, prod.call_count), (2, 1))
+        self.assertIn("nota 9/10 (começou em 6/10", r["result"])
+
+    def test_nao_aprovado_no_fim_e_dito_no_relatorio(self):
+        from haizen import executor
+        t = {"id": 7, "agente": "criativos", "pedido": "post", "titulo": "Post"}
+        with patch("haizen.executor.rodar_claude", return_value={"result": '{"nota": 6, "problemas": ["x"]}'}), \
+                patch("haizen.executor.executar_producao", return_value={"result": "Corrigido"}) as prod:
+            r = executor.checar_qualidade(t, self.pasta, {"result": "Entreguei", "session_id": "S"})
+        self.assertEqual(prod.call_count, 2)
+        self.assertIn("NÃO aprovou", r["result"])
+
+    def test_regua_do_diretor_segue_a_linguagem_e_o_tipo(self):
+        from haizen import executor
+        (self.pasta / "fontes").mkdir()
+        direcao = self.pasta / "fontes" / "direcao.md"
+        ok = {"result": '{"nota": 9, "problemas": []}'}
+
+        def pergunta(agente, texto):
+            direcao.write_text(texto, encoding="utf-8")
+            with patch("haizen.executor.rodar_claude", return_value=ok) as qa:
+                executor.checar_qualidade({"id": 1, "agente": agente, "pedido": "p"}, self.pasta, {"result": "", "session_id": "S"})
+            return qa.call_args[0][1]
+        self.assertNotIn("sem selo", pergunta("criativos", "Linguagem: produzida"))
+        self.assertIn("elenco_consistente", pergunta("criativos", "Linguagem: 3D"))
+        self.assertIn("sem selo", pergunta("criativos", "Linguagem: premium"))
+        (self.pasta / "Logo A.png").write_bytes(b"png")
+        txt = pergunta("designer", "Linguagem: premium")
+        self.assertIn("ideia_no_logo", txt)
+        self.assertNotIn("leitura_1s", txt)
+
+    def test_paginas_do_manual_vao_para_a_checagem(self):
+        from haizen import executor
+        try:
+            import pypdfium2  # noqa: F401
+            from PIL import Image
+        except ImportError:
+            self.skipTest("sem pypdfium2")
+        pags = [Image.new("RGB", (960, 540), c) for c in ("red", "green", "blue", "white", "black", "gray", "navy")]
+        pags[0].save(self.pasta / "Manual de marca.pdf", save_all=True, append_images=pags[1:])
+        nomes = [f.name for f in executor.arquivos_para_qa(self.pasta)]
+        self.assertIn("Manual de marca-paginas-1.jpg", nomes)
+        self.assertIn("Manual de marca-paginas-2.jpg", nomes)
+
     def test_aprovado_so_anota(self):
         from haizen import executor
         t = {"id": 7, "agente": "criativos", "pedido": "post"}

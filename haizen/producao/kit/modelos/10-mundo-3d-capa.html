@@ -1,0 +1,53 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+<!-- MODELO: MUNDO 3D, capa de carrossel (feed 1080x1350). Quando usar: conteúdo educativo, listas, equipe, processos,
+     tecnologia e serviços, ou quando a referência do dono tiver personagens/cenas 3D.
+     Camadas: cenario.jpg (gerado VAZIO, desfocado) → brilho atrás do herói → heroi.png recortado → palco → linhas de luz →
+     elenco recortado (p1.png...p5.png, todos gerados a partir do MESMO personagem-base) → cartão do título → rodapé.
+     Troque cores do :root pela marca. O texto é sempre HTML, nunca dentro da imagem gerada. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700;800&family=Figtree:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="kit/haizen-kit.css">
+<style>
+  :root { --fundo: #0e2027; --tinta: #14262b; --cartao: #f6f8ef; --destaque: #a5cf3d; --luz: #d9ff7a; --escura: #0a171c;
+    --fonte-titulo: "Bricolage Grotesque", sans-serif; --fonte-texto: "Figtree", sans-serif; }
+  .cenario { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .veu { position: absolute; inset: 0; background: radial-gradient(70% 45% at 50% 42%, transparent, color-mix(in srgb, var(--escura) 62%, transparent) 100%); }
+  .brilho { position: absolute; left: 140px; top: 250px; width: 800px; height: 800px; border-radius: 50%; mix-blend-mode: screen;
+    background: radial-gradient(closest-side, color-mix(in srgb, var(--luz) 55%, transparent), transparent 72%); }
+  .rec { position: absolute; object-fit: contain; }
+  .heroi { left: 50%; top: 308px; height: 530px; transform: translateX(-50%); z-index: 9; filter: drop-shadow(0 18px 22px rgba(0,0,0,.35)); }
+  .palco { position: absolute; z-index: 10; left: 230px; top: 760px; width: 620px; height: 104px; border-radius: 26px; text-align: center;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--escura) 70%, #fff 10%), var(--escura)); color: #fff;
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--luz) 75%, transparent), 0 0 46px color-mix(in srgb, var(--luz) 45%, transparent), 0 34px 44px -14px rgba(0,0,0,.6); }
+  .palco b { display: block; font: 800 40px/1 var(--fonte-titulo); letter-spacing: -.02em; margin-top: 20px; }
+  .palco span { font: 600 26px/1.3 var(--fonte-texto); color: var(--luz); }
+  .linhas { position: absolute; inset: 0; z-index: 3; fill: none; stroke: var(--luz); stroke-width: 4; stroke-linecap: round;
+    filter: drop-shadow(0 0 8px var(--luz)); }
+  .elenco { position: absolute; z-index: 6; left: 60px; right: 60px; top: 936px; display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; }
+  .elenco div { position: relative; text-align: center; }
+  .elenco img { height: 206px; width: 100%; object-fit: contain; position: relative; filter: drop-shadow(0 10px 10px rgba(0,0,0,.35)); }
+  .elenco div::before { content: ""; position: absolute; left: 14%; right: 14%; top: 184px; height: 30px; border-radius: 50%; background: radial-gradient(closest-side, rgba(0,0,0,.6), transparent); }
+  .elenco p { display: inline-block; position: relative; margin-top: 6px; padding: 9px 16px; border-radius: 12px; background: var(--cartao);
+    font: 700 26px/1 var(--fonte-texto); color: var(--tinta); }
+  .titulo-cartao { position: absolute; z-index: 8; left: 86px; right: 86px; top: 70px; padding: 38px 40px 34px; border-radius: 34px; text-align: center;
+    background: var(--cartao); box-shadow: 0 30px 50px -22px rgba(0,0,0,.6), inset 0 -5px 0 rgba(0,0,0,.07); }
+  .titulo-cartao h1 { font: 800 88px/.98 var(--fonte-titulo); letter-spacing: -.045em; }
+  .faixa { display: inline-block; padding: 4px 26px 10px; margin-top: 6px; background: var(--destaque);
+    clip-path: polygon(0 9%, 34% 3%, 71% 8%, 100% 0, 98.4% 52%, 100% 93%, 62% 97%, 27% 92%, 1% 100%, 1.6% 48%); }
+  .rodape { position: absolute; z-index: 8; left: 0; right: 0; bottom: 58px; display: flex; align-items: center; justify-content: center; gap: 22px; }
+  .rodape .logo { height: 44px; align-self: center; }
+  .rodape p { font: 600 28px/1 var(--fonte-texto); color: #fff; }
+</style></head>
+<body><div class="peca grao">
+  <img class="cenario" src="cenario.jpg" alt=""><div class="veu"></div><div class="brilho"></div>
+  <svg class="linhas" viewBox="0 0 1080 1350"><path d="M300 862C180 872 150 900 148 946M400 864C356 880 344 908 344 946M540 866V946M680 864C724 880 736 908 736 946M780 862C900 872 930 900 932 946"/></svg>
+  <img class="rec heroi" src="heroi.png" alt="">
+  <div class="palco"><b>Agência HAIZEN</b><span>do briefing ao resultado</span></div>
+  <div class="elenco">
+    <div><img src="p1.png" alt=""><p>Design</p></div><div><img src="p2.png" alt=""><p>Vídeo</p></div>
+    <div><img src="p3.png" alt=""><p>Tráfego</p></div><div><img src="p4.png" alt=""><p>Social</p></div>
+    <div><img src="p5.png" alt=""><p>Sites</p></div>
+  </div>
+  <div class="titulo-cartao"><h1>Seu marketing com<br><span class="faixa">um time inteiro</span></h1></div>
+  <div class="rodape"><img class="logo" src="logo.png" alt=""><p>arraste para conhecer →</p></div>
+</div></body></html>

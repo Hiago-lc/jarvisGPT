@@ -22,6 +22,8 @@ Como fazer (com as ferramentas do servidor `producao`, não pelo terminal). Siga
 4. `kit_de_design()` e parta do `08-reels-kinetic.html` com o `motion.js` (M.palavras, M.mascara, M.kenburns, M.contador,
    M.destaque, M.trocar) — ou GSAP com `window.timeline`. Clipes/fotos REAIS do cliente em tela cheia (`tratar_foto` com o
    mesmo estilo; Ken Burns nas fotos); tipografia enorme; uma cor de destaque.
+   Com personagens ou cenas 3D: siga "Mundo 3D" do Padrão de criação e anime os recortes em camadas (paralaxe, balanço
+   leve, sombra acompanhando), nunca a imagem inteira parada.
 5. Antes do vídeo inteiro: `render` de 3 momentos-chave em PNG e compare com a prancha de referências.
 6. `animar` (30 fps); junte com clipes via `video` ou `ffmpeg`. Fala → `legendar` com a cor de destaque da marca.
    Música: só a da pasta do cliente; na dúvida, `PERGUNTA:` antes de produzir.
