@@ -623,6 +623,7 @@ function editarCliente(c, depois) {
       ${campo({ nome: "contato", rotulo: "Telefone / WhatsApp", valor: c.contato })}
       ${campo({ nome: "email", rotulo: "E-mail", tipo: "email", valor: c.email, largo: true })}
       ${campo({ nome: "endereco", rotulo: "Endereço", valor: c.endereco, largo: true })}
+      ${campo({ nome: "site", rotulo: "Site ou loja virtual", valor: c.site || "", largo: true, ajuda: "Ex.: sualoja.com.br. O agente acha ali o produto certo, o preço e as fotos." })}
       ${campo({ nome: "notas", rotulo: "Notas (os agentes leem: tom de voz, cores, público)", tipo: "textarea", valor: c.notas, largo: true })}
     </div>`,
     acoes: [

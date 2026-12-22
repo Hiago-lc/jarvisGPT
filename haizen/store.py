@@ -221,6 +221,7 @@ _COLUNAS_NOVAS = {
         "contato": "TEXT NOT NULL DEFAULT ''",
         "email": "TEXT NOT NULL DEFAULT ''",
         "endereco": "TEXT NOT NULL DEFAULT ''",
+        "site": "TEXT NOT NULL DEFAULT ''",
         "base44_id": "TEXT",
     },
     # 'web' (chat da central) ou 'janela' (janela de voz do start_local).

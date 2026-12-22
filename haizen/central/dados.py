@@ -155,7 +155,7 @@ def _norm_cliente(d: dict, atual: dict | None = None) -> dict:
         if not out["nome"]:
             raise ValueError("o cliente precisa de um nome")
         out["chave"] = store.chave(out["nome"])
-    for k in ("contato", "email", "endereco", "notas"):
+    for k in ("contato", "email", "endereco", "notas", "site"):
         if k in d: out[k] = (d[k] or "").strip()
     if "status" in d: out["status"] = _opcao(d["status"], STATUS_CLIENTE, "Ativo")
     return out

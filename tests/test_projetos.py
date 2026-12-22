@@ -352,7 +352,7 @@ class ProducaoTests(unittest.TestCase):
         self.assertFalse((pasta / "rascunho.html").exists())
         self.assertTrue((pasta / "fontes" / "rascunho.html").is_file())
         md = self.chamadas[0]["claude_md"]
-        self.assertIn("Padrão de criação da HAIZEN", md)
+        self.assertIn("montar_peca", md)
         self.assertIn("PERGUNTA:", md)
         self.assertIn("Não crie PDF, HTML ou documento de relatório", md)
 

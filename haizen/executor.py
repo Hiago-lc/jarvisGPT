@@ -1141,6 +1141,80 @@ def prompt_de_revisao(t: dict, anterior: dict, grandes: list[Path]) -> str:
         + "\nPedido original, só para contexto (já foi atendido; NÃO refaça):\n" + original[:3000])
 
 
+CURTOS = ("criativos", "social")       # peças estáticas: manual de uma página, sem ordens que se contradizem
+
+
+def _manual_curto(linhas: list[str], pasta: Path, agente: str) -> str:
+    return "\n".join(linhas + ["", _MANUAL_CURTO]) + "\n"
+
+
+_MANUAL_CURTO = """## Como fazer (nesta ordem; as ferramentas são do servidor `producao`)
+1. **Referência**: abra `fontes/referencias/prancha.jpg` (e `dono/`, se houver) e escolha UMA para seguir. É a régua: a sua peça tem que aguentar ficar ao lado dela.
+2. **Foto** (decide 80% do resultado). Abra as folhas `fontes/acervo/acervo-*.jpg` (fotos do cliente; o caminho de cada número está em `acervo.json`).
+   Se o pedido tem produto, rode `fotos_do_produto("nome do produto")`: acha no site da loja e traz fotos profissionais do MESMO produto.
+   Prefira GENTE usando o produto, foto grande e nítida. Roupa dobrada ou solta só se não houver outra. Nunca use foto com texto por cima.
+3. **Recorte**: `recortar` a pessoa ou o produto e ABRA o `_conferir.jpg`. Mantenha o nome da foto no recorte (`internet-01-recorte.png`). Não mude rosto, corpo nem a cor do produto.
+4. **Layout**: `modelos_de_layout()` e `montar_peca(...)`. Escolha o mais parecido com a referência; numa série, use layouts DIFERENTES com a mesma marca.
+   Só desenhe em HTML próprio (`render`) quando nenhum layout servir ao pedido (post sem produto, carrossel educativo, data comemorativa institucional).
+5. **Texto**: título de 1 a 3 palavras; preço e condição exatamente como no pedido ou no site; detalhes que são verdade. Uma ideia só.
+6. **Olhe** o PNG com Read, ao lado da referência. Corrija foco/zoom das fotos, tamanho e posição da pessoa. Repita até não ter o que apontar.
+
+## Regras que não mudam
+- Produto do anúncio = produto que o cliente vende. Foto da internet só do mesmo modelo e cor; banco de fotos só para cenário.
+- Nunca invente preço, prazo, desconto, material ou selo. Nunca copie texto ou marca de terceiros.
+- O que o dono já corrigiu (memória do cliente, acima) vale mais que este manual.
+- Finais em PNG na raiz: `01 - Feed 1080x1350 - Kit polos.png`. HTML e apoio em `fontes/`. Junto, `Textos.txt` com a legenda de cada peça.
+- Em `fontes/direcao.md`, 3 linhas: Ideia, Herói (qual foto e por quê) e Referência seguida.
+- Outras ferramentas, se precisar: `cores`, `tratar_foto`, `buscar_fotos` (cenário), `gerar_imagem` (cenário), `ver_site`, `baixar_imagens`, `prancha`, `canva_*`.
+
+## Relatório (sua resposta final)
+Não crie PDF, HTML ou documento de relatório. No máximo 8 linhas: arquivos entregues, de onde veio cada foto e pendências. Se faltar algo que só o dono pode decidir, responda só com `PERGUNTA:` e a pergunta."""
+
+
+def _preparar_fotos(t: dict, pasta: Path, marca: Path | None, kit_meta: dict) -> None:
+    """Acervo do cliente em folhas que o agente consegue ver, e logo/cores/site prontos para os layouts."""
+    from haizen import aovivo
+    from haizen.producao import fotos, layouts
+    cli = store.cliente_por_id(t["cliente_id"]) if t.get("cliente_id") else None
+    fontes = pasta / "fontes"
+    fontes.mkdir(parents=True, exist_ok=True)
+    (fontes / "cliente.json").write_text(json.dumps({"nome": (cli or {}).get("nome") or "", "site": _site_do_cliente(cli),
+                                                     "layout": layouts.da_marca(pasta, kit_meta, (cli or {}).get("nome") or "")}, ensure_ascii=False), encoding="utf-8")
+    if marca:
+        aovivo.anotar(t["id"], "Olhando as fotos do cliente")
+        a = fotos.acervo(Path(marca))
+        alvo = fontes / "acervo"
+        alvo.mkdir(exist_ok=True)
+        for f in a["folhas"]:
+            shutil.copyfile(f, alvo / Path(f).name)
+        (alvo / "acervo.json").write_text(json.dumps(a["fotos"], ensure_ascii=False, indent=0), encoding="utf-8")
+        aovivo.anotar(t["id"], "")
+
+
+def _site_do_cliente(cli: dict | None) -> str:
+    if not cli:
+        return ""
+    d = {**(cli.get("dados") or {}), **({"site": cli["site"]} if cli.get("site") else {})}
+    for k in ("site", "loja", "website", "url"):
+        if str(d.get(k) or "").strip():
+            return str(d[k]).strip()
+    try:
+        from haizen import ecommerce
+        return next((x["dominio"] for x in ecommerce.lojas() if x.get("cliente_id") == cli["id"] and x.get("plataforma") == "shopify"), "")
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def _aviso_fotos_da_internet(pasta: Path) -> str:
+    try:
+        from haizen.producao import fotos
+        us = fotos.usadas_da_internet(pasta)
+    except Exception:  # noqa: BLE001
+        return ""
+    return ("\n\n_Fotos da internet nestas peças (têm dono: confirme com o cliente ou a marca antes de anunciar): "
+            + "; ".join(x["link"] or x["titulo"] for x in us[:6]) + "_") if us else ""
+
+
 def instrucoes_da_pasta(pasta: Path, marca: Path | None, projeto: Path | None, agente: str = "",
                         revisao: bool = False, cliente_id: int | None = None) -> str:
     """O CLAUDE.md que o agente lê ao começar: onde está o material, onde gravar,
@@ -1198,6 +1272,8 @@ def instrucoes_da_pasta(pasta: Path, marca: Path | None, projeto: Path | None, a
         if texto_guia:
             linhas += ["", "## Guia da marca (o que o dono da HAIZEN já aprovou ou pediu para mudar: siga à risca)",
                        texto_guia[-6000:]]
+    if agente in CURTOS and not revisao:
+        return _manual_curto(linhas, pasta, agente)
     rec = guia.receitas()
     if rec:
         linhas += ["", "## Receitas que já deram certo",
@@ -1594,6 +1670,16 @@ def _rodadas_de_correcao() -> int:
         return 2
 
 
+def _layouts_na_checagem(pasta: Path) -> str:
+    try:
+        ls = {json.loads(f.read_text(encoding="utf-8")).get("layout") for f in (pasta / "fontes" / "medidas").glob("*.json")} - {None}
+    except (OSError, ValueError):
+        return ""
+    return ("\nPeças montadas em LAYOUT PRONTO da HAIZEN (" + ", ".join(sorted(ls)) + "): a grade, a tipografia e as etiquetas já foram aprovadas, não peça para "
+            "redesenhar. Julgue o que o agente escolheu: a FOTO (tem gente usando o produto? é grande, nítida e do produto certo?), o recorte, o enquadramento, "
+            "o texto e a variedade da série. Compare ao lado da referência e diga o que falta para chegar nela.\n") if ls else ""
+
+
 def _recados_na_checagem(t: dict) -> str:
     try:
         from haizen import recados
@@ -1694,7 +1780,7 @@ def _avaliar_pecas(t: dict, pasta: Path, arquivos: list[Path], notas: list) -> t
         + ((_CHECKLIST_VIDEO + (f"\nDECUPAGEM das referências em vídeo (cena a cena): "
                                 + ", ".join(x.as_posix() for x in refs_video) + "\n" if refs_video else ""))
            if any(a.stem.endswith(("-cenas", "-contato")) for a in arquivos) else "")
-        + f"{checagem.strip()}\n\nPedido original:\n{t['pedido'][:2500]}\n" + _recados_na_checagem(t) + "\nArquivos:\n"
+        + f"{checagem.strip()}\n\nPedido original:\n{t['pedido'][:2500]}\n" + _recados_na_checagem(t) + _layouts_na_checagem(pasta) + "\nArquivos:\n"
         + "\n".join(f"- {a.as_posix()}" for a in arquivos)
         + '\n\nResponda SÓ com JSON: {"nota": 1-10, "aprovado": true|false, "checklist": {"conceito_visivel": true|false, ...}, "problemas": ["arquivo: problema → como '
           'corrigir de forma concreta (tamanho, posição, fonte, cor, corte)", ...]}. Aprove só com nota ≥ 8: pronta '
@@ -1859,15 +1945,24 @@ def _executar(t: dict) -> Path:
                     prompt = prompt_de_revisao(t, anterior, [])
                 if t["agente"] in VISUAIS and not revisao:
                     historico_visual(marca, pasta)
+                kit_meta = {}
                 if marca and t["agente"] in (*VISUAIS, "comercial", "dev"):
                     try:                          # kit da marca (logos, cores, fontes, aprovados) em fontes/
                         from haizen.producao import kit
                         cli = store.cliente_por_id(t.get("cliente_id")) if t.get("cliente_id") else None
-                        kit.copiar_para(pasta, kit.montar(Path(marca), (cli or {}).get("nome", "")))
+                        kit_meta = kit.montar(Path(marca), (cli or {}).get("nome", ""))
+                        kit.copiar_para(pasta, kit_meta)
                     except Exception as e:  # noqa: BLE001 - o kit ajuda, não pode travar o trabalho
                         print(f"[HAIZEN] kit da marca: {e}")
                 store.atualizar(t["id"], pasta=str(pasta))     # já aparece no Ao vivo durante a pesquisa
                 pesquisado = _pesquisar(t, pasta, revisao)
+                if t["agente"] in CURTOS:
+                    try:
+                        _preparar_fotos(t, pasta, marca, kit_meta)
+                    except Cancelado:
+                        raise
+                    except Exception as e:  # noqa: BLE001 - sem o acervo, ele usa o inventário
+                        print(f"[HAIZEN] acervo de fotos: {e}")
                 (pasta / "CLAUDE.md").write_text(instrucoes_da_pasta(pasta, marca, projeto, t["agente"], revisao,
                                                                      t.get("cliente_id")) + _foco_do_pedido(t, pasta, revisao) + pesquisado
                                                  + novo_repertorio(t, pasta, revisao) + _SOBRE_RECADOS,
@@ -1876,6 +1971,9 @@ def _executar(t: dict) -> Path:
                 leitura = [p for p in (marca, projeto, pasta_haizen(), pasta_aprovados(),
                                        Path(anterior["pasta"]) if anterior and anterior.get("pasta")
                                        and Path(anterior["pasta"]).is_dir() else None) if p is not None]
+                if (pasta / "fontes" / "acervo").is_dir():      # as fotos do iPhone convertidas ficam fora da pasta do cliente
+                    from haizen.producao import fotos
+                    leitura.append(fotos.pasta_do_acervo(Path(marca)))
                 leitura = list(dict.fromkeys(leitura))
                 modelo_ag = uso.modelo("agentes", agente.extras.get("modelo", ""))
                 r = _producao_continuavel(t, prompt, pasta, leitura, sessao, ref, modelo_ag)
@@ -1884,6 +1982,7 @@ def _executar(t: dict) -> Path:
                     def conferir(x):
                         return checar_qualidade(t, pasta, x, modelo_ag, Path(anterior["pasta"]) if revisao else None)
                     r = atender_recados(t, pasta, conferir(r), modelo_ag, conferir)
+                    r["result"] = (r.get("result") or "") + _aviso_fotos_da_internet(pasta)
                     try:
                         from haizen import repertorio
                         repertorio.registrar(t, pasta)

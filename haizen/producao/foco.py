@@ -54,7 +54,7 @@ def preparar(pedido: str, pasta: Path) -> str:
     alvo = Path(pasta) / "fontes" / "foco.json"
     alvo.parent.mkdir(parents=True, exist_ok=True)
     alvo.write_text(json.dumps({"ocasioes": oc, "buscas": 0}, ensure_ascii=False), encoding="utf-8")
-    exemplos = " e ".join(f"`criativo de {o}`" for o in oc[:2]) if oc else "`criativo <produto ou serviço do pedido>`"
+    exemplos = "primeiro SÓ o segmento do cliente (`moda masculina`), depois `social media moda masculina`" + (f", depois com a ocasião (`{oc[0]} moda masculina`)" if oc else "")
     return ("\n\n## Foco do pedido (vem antes de qualquer ideia)\n"
             + (f"OCASIÃO: **{', '.join(oc)}**. Quem vê a peça tem que reconhecer isso em 1 segundo, pela imagem, sem ler.\n" if oc else "")
             + "TEXTO: título GRANDE e com peso (a primeira coisa que se lê); nenhum texto menor que 24 px numa peça de 1080 px, incluindo condição, "
@@ -64,11 +64,10 @@ def preparar(pedido: str, pasta: Path) -> str:
             + "Ordem de importância: 1) o que foi pedido, óbvio e bem feito; 2) a marca do cliente; 3) o nível das referências; 4) novidade. "
               "Uma ideia SIMPLES que faz sentido, com acabamento excelente, vale mais que uma ideia diferente que ninguém entende. Nada de "
               "elemento, cenário ou metáfora que não tenha a ver com o pedido.\n"
-              f"Busque referências como uma pessoa buscaria no Pinterest: em português, curto e direto: {exemplos}, e depois a mesma busca "
-              "com o segmento do cliente (ex.: `criativo de natal loja masculina`).\n")
+              f"Busque referências como uma pessoa buscaria no Pinterest: em português, curto e direto: {exemplos}.\n")
 
 
-def focar(tema: str, pasta: Path, livre: bool = False) -> tuple[str, str]:
+def focar(tema: str, pasta: Path, livre: bool = False, ocasiao: bool = True) -> tuple[str, str]:
     """(tema corrigido, recado para o agente). Tema vazio = não busque; o recado diz como pedir."""
     arq = Path(pasta) / "fontes" / "foco.json"
     try:
@@ -86,7 +85,7 @@ def focar(tema: str, pasta: Path, livre: bool = False) -> tuple[str, str]:
         return "", ("NÃO BUSQUEI: você já fez as buscas deste trabalho. Escolha entre as que já estão em fontes/referencias as 3 ou 4 mais próximas "
                     "do pedido e siga. (Se o dono pediu outra referência num recado, use a_pedido_do_dono=true.)")
     aviso = ""
-    if oc and not any(re.search(OCASIOES[_plano(o)], _plano(tema)) for o in oc):
+    if ocasiao and oc and not any(re.search(OCASIOES[_plano(o)], _plano(tema)) for o in oc):
         tema = f"{tema} {oc[0]}"
         aviso = f"(acrescentei \"{oc[0]}\", que é a ocasião do pedido)\n"
     f["buscas"] = f.get("buscas", 0) + 1

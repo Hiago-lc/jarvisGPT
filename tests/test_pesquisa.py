@@ -58,7 +58,7 @@ class PesquisaTests(unittest.TestCase):
         txt = self._rodar({"buscas": ["criativo de natal", "menswear christmas sale ad", "criativo loja masculina"]},
                           {"escolhidas": [{"grade": 1, "numero": 2, "pegar": "luz quente"}, {"grade": 2, "numero": 5, "pegar": "preço grande"},
                                           {"grade": 2, "numero": 1, "pegar": "x"}, {"grade": 9, "numero": 1}, {"grade": 1, "numero": 99}, {"grade": 0, "numero": 1}]})
-        self.assertEqual(self.buscas, ["criativo de natal", "criativo loja masculina natal"])
+        self.assertEqual(self.buscas, ["criativo de natal", "criativo loja masculina"])
         refs = self.p / "fontes" / "referencias"
         self.assertEqual(sorted(f.name for f in (refs / "escolhidas").iterdir()), ["01.jpg", "02.jpg", "03.jpg"])
         self.assertTrue((refs / "prancha.jpg").is_file())

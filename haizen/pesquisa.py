@@ -14,6 +14,7 @@ import shutil
 from pathlib import Path
 
 from haizen.producao import foco
+from haizen.producao.layouts import MODELOS
 
 MAX_BUSCAS, MAX_ESCOLHIDAS = 3, 5
 
@@ -51,13 +52,12 @@ def definir_buscas(t: dict, pasta: Path, perguntar=_perguntar) -> dict:
     cli = store.cliente_por_id(t["cliente_id"]) if t.get("cliente_id") else None
     ramo = " ".join(str(((cli or {}).get("dados") or {}).get(k) or "") for k in ("segmento", "nicho", "ramo", "servicos"))[:200]
     prompt = (
-        "Um designer vai criar a peça do PEDIDO abaixo e precisa de referências. Diga o que ele digitaria no Pinterest.\n"
-        "Regras: em português do Brasil, 3 a 6 palavras, literal, começando por \"criativo\", \"post\" ou \"anúncio\" (vídeo: \"reels\"; marca: "
-        "\"logo\" ou \"identidade visual\"). Se houver ocasião (Natal, ano novo...), ela entra em TODAS. Nunca estilo solto, metáfora do texto nem inglês.\n"
-        "Ex.: pedido de post de Natal para loja masculina → [\"criativo de natal\", \"criativo de natal loja masculina\", \"post natal moda masculina\"]. "
-        "Ex.: anúncio de kit de polos por R$ 398 → [\"criativo camisa polo masculina\", \"anúncio moda masculina promoção\", \"post loja roupa masculina preço\"].\n\n"
+        "Um designer vai criar a peça do PEDIDO abaixo e precisa de referências. Diga o que ele digitaria no Pinterest, do jeito mais simples.\n"
+        "3 buscas, em português do Brasil, de 1 a 4 palavras: 1) SÓ o segmento do cliente (\"moda masculina\", \"clínica odontológica\", \"pousada praia\"); "
+        "2) \"social media\" + o segmento; 3) o segmento com a ocasião (\"natal moda masculina\") ou, sem ocasião, com o produto (\"polo masculina\"). "
+        "Nunca inglês, estilo solto nem metáfora do texto.\n\n"
         f"Cliente: {(cli or {}).get('nome') or '—'} {ramo}\nPEDIDO:\n{(t.get('pedido') or '')[:2500]}\n\n"
-        'Responda SÓ com JSON: {"buscas": ["a mais literal", "com o segmento", "alternativa"], "tem_que_ter": "o que a referência precisa mostrar, em 1 frase", '
+        'Responda SÓ com JSON: {"buscas": ["segmento", "social media segmento", "segmento com ocasião ou produto"], "tem_que_ter": "o que a referência precisa mostrar, em 1 frase", '
         '"nao_combina": "o que descartar, em 1 frase"}')
     try:
         r = perguntar(prompt, pasta / "fontes", "haiku", f"{t['id']} buscas de referência")
@@ -69,7 +69,7 @@ def definir_buscas(t: dict, pasta: Path, perguntar=_perguntar) -> dict:
     foco.preparar(t.get("pedido") or "", pasta)
     certas = []
     for b in [*(r.get("buscas") or []), *_reserva(t)]:
-        tema, _ = foco.focar(str(b), pasta, livre=True)       # inglês/comprida cai fora; a ocasião entra
+        tema, _ = foco.focar(str(b), pasta, livre=True, ocasiao=False)       # inglês/comprida cai fora
         if tema and foco._plano(tema) not in map(foco._plano, certas):
             certas.append(tema)
     return {**r, "buscas": certas[:MAX_BUSCAS]}
@@ -97,10 +97,10 @@ def _escolher(t: dict, pasta: Path, tmp: Path, grades: list[dict], alvo: dict, p
         + "\n".join(f"- grade {i}: {g['grade'].as_posix()} (busca: {g['tema']}; {len(g['pins'])} imagens)" for i, g in enumerate(grades, 1))
         + f"\n\nPEDIDO:\n{(t.get('pedido') or '')[:1800]}\n\nTem que ter: {alvo.get('tem_que_ter') or 'o mesmo assunto e o mesmo tipo de peça'}\n"
         f"Não combina: {alvo.get('nao_combina') or 'outro tema, modelo genérico'}\n\n"
-        "Escolha de 0 a 5, só as que passam em TUDO: 1) mesma ocasião/assunto; 2) é uma peça pronta (post, anúncio, stories), não foto solta, mockup, "
-        "tela de site nem folha com vários modelos; 3) acabamento profissional; 4) texto grande, legível no celular. Na dúvida, deixe de fora: "
+        "Escolha de 0 a 5, só as que passam em TUDO: 1) mesmo segmento do cliente (a ocasião do pedido conta a favor); 2) é uma peça pronta (post, anúncio, stories), não foto solta, mockup, "
+        "tela de site nem folha com vários modelos; 3) acabamento profissional; 4) texto grande, legível no celular. Dê preferência às que mostram GENTE usando o produto, grande, em fundo limpo, com etiqueta de preço, detalhes ou camadas. Na dúvida, deixe de fora: "
         "referência errada estraga a peça.\n"
-        'Responda SÓ com JSON: {"escolhidas": [{"grade": 1, "numero": 3, "pegar": "o que copiar da ideia dela: composição, luz, tratamento do produto, hierarquia (1 frase concreta)"}]}')
+        'Responda SÓ com JSON: {"escolhidas": [{"grade": 1, "numero": 3, "pegar": "o que copiar da ideia dela: composição, luz, tratamento do produto, hierarquia (1 frase concreta)", "layout": "o mais parecido entre: ' + ", ".join(MODELOS) + ' (ou vazio)"}]}')
     r = perguntar(prompt, pasta / "fontes", uso.modelo("qualidade") or "sonnet", f"{t['id']} escolha das referências", tmp)
     out, vistos = [], set()
     for x in r.get("escolhidas") or []:
@@ -113,7 +113,7 @@ def _escolher(t: dict, pasta: Path, tmp: Path, grades: list[dict], alvo: dict, p
             continue
         if p["arquivo"] not in vistos:
             vistos.add(p["arquivo"])
-            out.append({**p, "tema": g["tema"], "pegar": str(x.get("pegar") or "")[:240]})
+            out.append({**p, "tema": g["tema"], "pegar": str(x.get("pegar") or "")[:240], "layout": x.get("layout") if x.get("layout") in MODELOS else ""})
     return out[:MAX_ESCOLHIDAS]
 
 
@@ -171,7 +171,7 @@ def _entregar(pasta: Path, alvo: dict, escolhidas: list[dict]) -> str:
         f = destino / "escolhidas" / f"{i:02d}.jpg"
         shutil.copyfile(p["arquivo"], f)
         arqs.append(f)
-        linhas.append(f"- `fontes/referencias/escolhidas/{f.name}` (busca \"{p['tema']}\"): {p['pegar']}" + (f" ({p['link']})" if p.get("link") else ""))
+        linhas.append(f"- `fontes/referencias/escolhidas/{f.name}` (busca \"{p['tema']}\"): {p['pegar']}" + (f" Layout parecido: {p['layout']}." if p.get("layout") else "") + (f" ({p['link']})" if p.get("link") else ""))
     with contextlib.redirect_stdout(io.StringIO()):
         visual.prancha(SimpleNamespace(imagens=[str(a) for a in arqs], saida=str(destino / "prancha.jpg"), colunas=3, largura=1800, legendas=True))
     return ("\n\n## Referências (já pesquisadas e escolhidas para ESTE pedido)\nAbra `fontes/referencias/prancha.jpg` e depois CADA uma em tamanho real antes de "

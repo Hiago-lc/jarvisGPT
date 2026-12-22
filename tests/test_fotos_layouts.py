@@ -1,0 +1,154 @@
+"""Fotos do produto (acervo, site, internet), layouts prontos e o manual curto dos criativos."""
+import io
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from PIL import Image, ImageDraw
+
+from haizen import executor
+from haizen.producao import fotos, layouts
+
+
+def _jpg(w=1000, h=1250, cor=(120, 60, 30)) -> bytes:
+    b = io.BytesIO()
+    Image.new("RGB", (w, h), cor).save(b, "JPEG")
+    return b.getvalue()
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.d = tempfile.TemporaryDirectory()
+        self.p = Path(self.d.name)
+        self.dd = patch("core.data_paths.data_dir", return_value=str(self.p / "dados"))
+        self.dd.start()
+
+    def tearDown(self):
+        self.dd.stop()
+        self.d.cleanup()
+
+
+class FotosTests(Base):
+    def test_acervo_converte_heic_e_pula_pecas_prontas(self):
+        import pillow_heif
+        m = self.p / "Loja"
+        for pasta in ("01 - FOTOS", "03 - CRIATIVOS", "99 - Entrega"):
+            (m / pasta).mkdir(parents=True)
+        im = Image.new("RGB", (1200, 1600), "navy")
+        ImageDraw.Draw(im).ellipse((200, 200, 900, 900), fill="white")
+        pillow_heif.from_pillow(im).save(m / "01 - FOTOS" / "IMG_1.HEIC")
+        (m / "01 - FOTOS" / "b.jpg").write_bytes(_jpg())
+        (m / "01 - FOTOS" / "copia.jpg").write_bytes(_jpg())
+        (m / "01 - FOTOS" / "mini.jpg").write_bytes(_jpg(200, 200))
+        (m / "03 - CRIATIVOS" / "peca.jpg").write_bytes(_jpg(cor=(0, 200, 0)))
+        (m / "99 - Entrega" / ".trabalho").write_text("1")
+        (m / "99 - Entrega" / "x.jpg").write_bytes(_jpg(cor=(200, 0, 0)))
+        a = fotos.acervo(m)
+        self.assertEqual({x["original"] for x in a["fotos"]}, {"01 - FOTOS/IMG_1.HEIC", "01 - FOTOS/b.jpg"})
+        conv = next(x for x in a["fotos"] if x["original"].endswith("HEIC"))
+        self.assertTrue(conv["arquivo"].endswith(".jpg"))
+        self.assertEqual(Image.open(conv["arquivo"]).size, (1200, 1600))
+        self.assertIn(fotos.pasta_do_acervo(m), Path(conv["arquivo"]).parents)
+        self.assertTrue(Path(a["folhas"][0]).is_file())
+        with patch.object(fotos, "_abrir", side_effect=AssertionError("refez")):
+            self.assertEqual(fotos.acervo(m), a)                     # guardado
+
+    def test_site_so_publico(self):
+        self.assertEqual(fotos.site_limpo("www.loja.com.br/colecao?x=1"), "https://www.loja.com.br")
+        for ruim in ("localhost", "127.0.0.1", "http://10.0.0.5/x", "169.254.169.254", "file:///etc/passwd", "", "https://a:b@loja.com"):
+            with self.assertRaises(ValueError):
+                fotos.site_limpo(ruim)
+
+    def _http(self, url, limite=0):
+        self.urls.append(url)
+        if "products.json" in url:
+            return json.dumps({"products": [
+                {"title": "Boné Urso", "handle": "bone", "variants": [{"price": "199.00", "available": True}], "images": [{"src": "https://cdn.x.com/bone.jpg"}]},
+                {"title": "Camisa Polo Ralph Lauren Masculina Azul", "handle": "polo-azul", "vendor": "RL",
+                 "variants": [{"price": "249.00", "compare_at_price": "399.00", "available": True}], "images": [{"src": "https://cdn.x.com/polo.jpg"}]}]}).encode()
+        if "bing.com" in url:
+            itens = [("https://foto.com/modelo.jpg", "https://marca.com/polo"), ("https://img.shutterstock.com/a.jpg", "https://shutterstock.com/a"),
+                     ("https://foto.com/pequena.jpg", "https://outra.com/x"), ("http://192.168.0.1/x.jpg", "https://z.com")]
+            return "".join('<a m="' + json.dumps({"murl": a, "purl": b, "t": "Polo"}).replace('"', "&quot;") + '">' for a, b in itens).encode()
+        return _jpg(300, 300) if "pequena" in url else _jpg()
+
+    def test_acha_no_site_e_procura_o_mesmo_produto_na_internet(self):
+        self.urls = []
+        with patch.object(fotos, "_http", side_effect=self._http):
+            r = fotos.do_produto("polo azul", self.p, "loja.com.br")
+        self.assertEqual([p["nome"] for p in r["produtos"]], ["Camisa Polo Ralph Lauren Masculina Azul"])
+        self.assertEqual(r["produtos"][0]["preco"], "249.00")
+        self.assertEqual([(x["origem"], x["link"]) for x in r["fotos"]],
+                         [("site do cliente", "https://loja.com.br/products/polo-azul"), ("internet", "https://marca.com/polo")])
+        self.assertTrue(any("Ralph+Lauren+Masculina+Azul" in u for u in self.urls))        # busca pelo nome da loja, não pelo pedido
+        self.assertFalse(any("192.168" in u or "shutterstock" in u for u in self.urls))
+        self.assertTrue(Path(r["folha"]).is_file())
+        self.assertEqual(fotos.usadas_da_internet(self.p), [])
+        (self.p / "fontes" / "peca.html").write_text('<img src="produto/internet-01-recorte.png">')
+        self.assertEqual([x["link"] for x in fotos.usadas_da_internet(self.p)], ["https://marca.com/polo"])
+        self.assertIn("https://marca.com/polo", executor._aviso_fotos_da_internet(self.p))
+
+    def test_internet_fora_do_ar_nao_quebra(self):
+        with patch.object(fotos, "_http", side_effect=OSError("sem rede")):
+            r = fotos.do_produto("polo", self.p, "loja.com.br")
+        self.assertEqual((r["fotos"], r["folha"]), ([], ""))
+
+
+class LayoutsTests(Base):
+    def _recorte(self):
+        im = Image.new("RGBA", (700, 1000), (0, 0, 0, 0))
+        ImageDraw.Draw(im).rounded_rectangle((60, 40, 640, 999), 160, fill=(160, 80, 40, 255))
+        f = self.p / "r.png"
+        im.save(f)
+        return str(f)
+
+    def test_todos_os_modelos_e_formatos(self):
+        (self.p / "f.jpg").write_bytes(_jpg())
+        f = str(self.p / "f.jpg")
+        d = {"titulo": "Kit com duas", "destaque": "Polos", "palavra": "Férias", "preco": "398", "condicao": "em até 10x", "oferta": "R$ 398", "foto": f, "fotos": [f, f, f, f],
+             "detalhes": [{"foto": f, "texto": "Gola firme"}], "recorte": self._recorte(), "fita": "Loja", "marca": "Loja", "cor_marca": "#7A1824"}
+        for m in layouts.MODELOS:
+            for fmt in ("feed", "stories"):
+                r = layouts.montar(m, d, self.p / f"{m}-{fmt}.png", fmt)
+                self.assertEqual(Image.open(r["arquivo"]).size, layouts.FORMATOS[fmt], m)
+        self.assertIn("LAYOUT PRONTO", executor._layouts_na_checagem(self.p))
+
+    def test_modelo_errado_explica(self):
+        with self.assertRaises(ValueError):
+            layouts.montar("nada", {}, self.p / "x.png")
+
+    def test_texto_do_pedido_nao_vira_html(self):
+        r = layouts.montar("colagem", {"titulo": "<script>x</script>", "destaque": "A & B", "fotos": []}, self.p / "x.png")
+        self.assertNotIn("<script>x", Path(r["html"]).read_text(encoding="utf-8") if Path(str(r["html"])).is_file() else str(r["html"]))
+
+    def test_marca_e_direcao(self):
+        im = Image.new("RGBA", (900, 200), (0, 0, 0, 0))
+        g = ImageDraw.Draw(im)
+        g.rectangle((0, 0, 180, 199), fill=(0, 0, 0, 255))
+        g.rectangle((300, 60, 899, 140), fill=(0, 0, 0, 255))
+        im.save(self.p / "logo.png")
+        d = layouts.da_marca(self.p, {"logos": [str(self.p / "logo.png")], "cores": ["#000000", "#7A1824"]}, "Loja")
+        self.assertEqual(d["cor_marca"], "#7A1824")
+        self.assertEqual(Image.open(d["logo_clara"]).getpixel((50, 50))[:3], (255, 255, 255))
+        self.assertLess(Image.open(d["simbolo_claro"]).width, 220)
+        layouts.anotar_direcao(self.p, "faixas", d)
+        layouts.anotar_direcao(self.p, "colagem", d)
+        self.assertIn("Linguagem: produzida", (self.p / "fontes" / "direcao.md").read_text(encoding="utf-8"))
+        self.assertEqual((self.p / "fontes" / "direcao.md").read_text(encoding="utf-8").count("Assinatura:"), 1)
+
+
+class ManualTests(Base):
+    def test_criativos_tem_manual_curto_e_designer_o_completo(self):
+        with patch.object(executor, "pasta_haizen", return_value=None):
+            c = executor.instrucoes_da_pasta(self.p, None, None, "criativos")
+            g = executor.instrucoes_da_pasta(self.p, None, None, "designer")
+        self.assertLess(len(c), 6000)
+        self.assertGreater(len(g), 15000)
+        for x in ("fotos_do_produto", "montar_peca", "acervo", "PERGUNTA:"):
+            self.assertIn(x, c)
+
+
+if __name__ == "__main__":
+    unittest.main()

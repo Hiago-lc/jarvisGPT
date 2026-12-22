@@ -305,6 +305,70 @@ def folha_de_contato(video: str, saida: str = "", quadros: int = 12) -> str:
 
 
 @mcp.tool()
+def fotos_do_produto(produto: str, site: str = "", internet: bool = True) -> str:
+    """Fotos do PRODUTO do anúncio. Primeiro acha o produto no site da loja do cliente (nome exato, preço, fotos) e depois
+    procura na internet fotos profissionais do MESMO produto (modelo vestindo, estúdio). `produto`: como a loja chama
+    ("polo ralph lauren masculina azul marinho"). `site`: domínio da loja; vazio = o do cadastro. Salva em fontes/produto,
+    com `folha.jpg` numerada: abra com Read e COMPARE com a foto do site. Só vale a da internet que for o mesmo produto
+    (cor, bordado, gola). Prefira gente vestindo, foto grande e fundo limpo."""
+    import json
+    from haizen.producao import fotos
+    if not site:
+        try:
+            site = json.loads((_pasta() / "fontes" / "cliente.json").read_text(encoding="utf-8")).get("site") or ""
+        except (OSError, ValueError):
+            pass
+    r = fotos.do_produto(produto, _pasta(), site, internet)
+    linhas = []
+    if not site:
+        linhas.append("AVISO: sem o site da loja no cadastro. Ache com WebSearch (nome da loja) e chame de novo passando `site`.")
+    linhas += [f"PRODUTO NO SITE: {p['nome']} | R$ {p['preco'] or '?'}" + (f" (de R$ {p['de']})" if p.get("de") else "") + f" | {p['link']}" for p in r["produtos"]]
+    linhas += [f"{x['n']}. {x['arquivo']} ({x['tamanho']}, {x['origem']}: {x['titulo'][:70]})" for x in r["fotos"]]
+    linhas += [f"FOLHA para olhar: {r['folha']}"] if r["folha"] else ["Nenhuma foto encontrada: use o acervo do cliente."]
+    return "\n".join(linhas + [f"AVISO: {a}" for a in r["avisos"]])
+
+
+@mcp.tool()
+def montar_peca(modelo: str, saida: str, dados: dict, formato: str = "feed") -> str:
+    """Monta a peça num LAYOUT PRONTO (composição, etiquetas, fita e tipografia já resolvidas). formato: feed (1080x1350),
+    stories (1080x1920) ou quadrado. Modelos e campos: rode `modelos_de_layout()`. Logos e cores da marca entram sozinhos do
+    kit; em `dados` vão os textos e as fotos (caminhos). `recorte` = PNG sem fundo feito com `recortar`. Ajuste fino da pessoa:
+    recorte_largura, recorte_x, recorte_y (px). ABRA o PNG com Read e corrija até ficar perfeito."""
+    import json
+    from haizen.producao import layouts
+    d = {}
+    try:
+        d = json.loads((_pasta() / "fontes" / "cliente.json").read_text(encoding="utf-8")).get("layout") or {}
+    except (OSError, ValueError):
+        pass
+
+    def caminho(x):
+        return str(_dentro(x, gravar=False))
+    novos = dict(dados or {})
+    for k in ("recorte", "foto", "detalhe_foto", "logo_escura", "logo_clara", "simbolo_claro", "simbolo_escuro"):
+        if novos.get(k):
+            novos[k] = caminho(novos[k])
+    for k in ("fotos", "detalhes"):
+        novos[k] = [{**x, "foto": caminho(x["foto"])} if isinstance(x, dict) and x.get("foto") else caminho(x) if isinstance(x, str) else x for x in novos.get(k) or []]
+    alvo = _dentro(saida)
+    try:
+        r = layouts.montar(modelo, {**d, **novos}, alvo, formato, _dentro(f"fontes/{alvo.stem}.html"))
+    except ValueError as e:
+        return f"ERRO: {e}"
+    layouts.anotar_direcao(_pasta(), modelo, {**d, **novos})
+    return f"OK {r['arquivo']}" + "".join(f"\nCONFERIR: {a}" for a in r["avisos"])
+
+
+@mcp.tool()
+def modelos_de_layout() -> str:
+    """Os layouts prontos: quando usar cada um e os campos."""
+    from haizen.producao import layouts
+    return "\n".join(f"- {k}: {v}" for k, v in layouts.MODELOS.items()) + (
+        "\nCampos comuns: cor_marca e cor_clara (#RRGGBB, opcionais), fita (texto curto da faixa; vazio = sem faixa), recorte. Em fotos/detalhes, cada item pode ser "
+        "{foto, texto, foco: \"50% 30%\", zoom: \"180%\"}: use foco e zoom para mostrar a gola, o bordado, o tecido.")
+
+
+@mcp.tool()
 def recortar(imagem: str, saida: str, modelo: str = "birefnet-general", refinar: bool = False) -> str:
     """Tira o fundo da foto (produto, pessoa) e salva PNG transparente, pronto para compor com sombra.
     Gera também <saida>_conferir.jpg (original | escuro | magenta): ABRA e confira antes de usar; se
