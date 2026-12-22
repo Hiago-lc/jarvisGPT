@@ -708,6 +708,8 @@ class _Handler(BaseHTTPRequestHandler):
                 t = store.atualizar(tid, urgente=1 if self._corpo().get("urgente", True) else 0)
                 worker.iniciar()
                 return _trabalho(t)
+            if len(partes) == 2 and partes[1] == "agora" and metodo == "POST":
+                return _trabalho(worker.rodar_agora(tid))
             if len(partes) == 2 and partes[1] == "tentar" and metodo == "POST":
                 t = servicos.tentar_de_novo(tid)
                 if worker.pausado_ate():              # você mandou tentar agora: não espera o horário do limite
@@ -1608,6 +1610,7 @@ def _retomar_fila() -> None:
         import time as _t
         if lim.get("volta_em", 0) > _t.time():
             worker.agendar_retomada(lim["volta_em"])
+            worker._vigiar_limite(10)                 # o limite pode ter liberado enquanto o Atlas estava fechado
         else:
             worker.retomar_apos_limite()
         if store.recuperar_interrompidos() or store.listar_trabalhos("na_fila", 1):

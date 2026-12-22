@@ -261,6 +261,28 @@ class LimiteLiberadoAntesTests(unittest.TestCase):
         self.assertFalse(self.w.pausado_ate())
         self.assertEqual(self.store.trabalho(self.tid)["status"], "na_fila")
 
+    def test_tela_explica_e_continuar_agora_fura_a_espera(self):
+        self.store.atualizar(self.tid, status="na_fila", erro="")
+        self.assertIn("Esperando o limite do Claude", self.w.motivo_parado(self.store.trabalho(self.tid))["texto"])
+        t = self.w.rodar_agora(self.tid)
+        self.assertEqual((t["status"], bool(t["urgente"]), self.w.pausado_ate()), ("na_fila", True, 0.0))
+        self.store.atualizar(self.tid, status="aprovado")
+        self.assertIsNone(self.w.motivo_parado(self.store.trabalho(self.tid)))
+        with self.assertRaises(ValueError):
+            self.w.rodar_agora(self.tid)
+
+    def test_sem_os_numeros_pergunta_ao_claude(self):
+        self.w._vigia.pop("prova", None)
+        with self._numeros(100, velho=True), patch("haizen.executor.rodar_claude", return_value={"result": "ok"}):
+            self.w._conferir_limite()
+        self.assertFalse(self.w.pausado_ate())
+
+    def test_horario_no_fuso_da_mensagem(self):
+        import calendar
+        from haizen import uso
+        agora = calendar.timegm((2026, 12, 22, 19, 10, 0))          # 16:10 em São Paulo
+        self.assertEqual(uso.volta_em("resets 5:20pm (America/Sao_Paulo)", agora) - agora, 70 * 60 + 120)
+
     def test_nao_fica_batendo_no_limite(self):
         self.w._vigia["cedo"] = time.time() - 60
         with self._numeros(3):

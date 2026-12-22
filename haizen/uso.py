@@ -164,7 +164,15 @@ def volta_em(texto: str, agora: float | None = None) -> float:
         h += 12
     if ap == "am" and h == 12:
         h = 0
-    base = dt.datetime.fromtimestamp(agora)
+    fuso = None                                       # "(America/Sao_Paulo)": o servidor pode estar em outro fuso
+    z = re.search(r"\(([A-Z][\w+-]+(?:/[\w+-]+)*)\)", texto or "")
+    if z:
+        try:
+            from zoneinfo import ZoneInfo
+            fuso = ZoneInfo(z[1])
+        except Exception:  # noqa: BLE001
+            pass
+    base = dt.datetime.fromtimestamp(agora, fuso)
     alvo = base.replace(hour=h % 24, minute=mi, second=0, microsecond=0)
     if alvo.timestamp() <= agora:
         alvo += dt.timedelta(days=1)

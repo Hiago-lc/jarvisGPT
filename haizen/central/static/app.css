@@ -1091,3 +1091,4 @@ html.exportando .ind-resultado { display: none; }
 #av-recados { display: grid; gap: 8px; max-height: 260px; overflow: auto; } #av-recados p { margin: 0; padding: 9px 12px; border-radius: 12px; font-size: 14px; overflow-wrap: anywhere; white-space: pre-wrap; } #av-recados p.sub { padding: 0; }
 #av-recados .av-eu { background: #E3F0C8; color: #1C2B2F; margin-left: 24px; } #av-recados .av-eu small { display: block; margin-top: 3px; color: #47585B; } #av-recados .av-ele { background: #E9EEEC; color: #1C2B2F; margin-right: 24px; }
 @media (max-width: 1000px) { .av { display: flex; flex-direction: column; align-items: stretch; } }
+.av-agora .botao { flex: none; margin-left: auto; } .av.parado .av-agora small { display: none; }

@@ -205,11 +205,11 @@ _vigia: dict = {"timer": None, "cedo": 0.0}
 VIGIA_S = 120.0
 
 
-def _vigiar_limite() -> None:
+def _vigiar_limite(espera: float = 0) -> None:
     """Enquanto espera, confere a cada 2 min se o Claude já liberou. Só lê os números do "Seu uso"."""
     if _vigia["timer"] is not None:
         _vigia["timer"].cancel()
-    tm = threading.Timer(VIGIA_S, _conferir_limite)
+    tm = threading.Timer(espera or VIGIA_S, _conferir_limite)
     tm.daemon = True
     tm.start()
     _vigia["timer"] = tm
@@ -224,7 +224,11 @@ def _conferir_limite() -> None:
     if _t.time() - _vigia["cedo"] > 900:
         try:
             from haizen import assinatura
-            livre = assinatura.liberado(assinatura.limites(forcar=True))
+            nums = assinatura.limites(forcar=True)
+            livre = assinatura.liberado(nums)
+            if not livre and (nums.get("velho") or not nums.get("ok")) and _t.time() - _vigia.get("prova", 0) > 600:
+                _vigia["prova"] = _t.time()       # sem os números: pergunta uma palavra ao Claude (no limite, ele só recusa)
+                livre = _claude_responde()
         except Exception as e:  # noqa: BLE001 - sem os números, espera o horário
             print(f"[HAIZEN] conferindo o limite: {e}")
     if livre:
@@ -233,6 +237,52 @@ def _conferir_limite() -> None:
         liberar_limite()
     else:
         _vigiar_limite()
+
+
+def _claude_responde() -> bool:
+    from core.data_paths import data_dir
+    from pathlib import Path
+    try:
+        return bool(executor.rodar_claude(["-p", "Responda só: ok", "--output-format", "json", "--permission-mode", "dontAsk", "--model", "haiku"],
+                                          "ok", Path(data_dir()) / "prova", 90, origem="qualidade", referencia="limite liberou?").get("result"))
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def motivo_parado(t: dict) -> dict | None:
+    """Por que este trabalho não está andando (para a tela não dizer só "Na fila")."""
+    limite = str(t.get("erro") or "").startswith(LIMITE_MARCA)
+    if t.get("status") != "na_fila" and not limite:
+        return None
+    if pausado_manual():
+        return {"texto": "A fila está pausada."}
+    if pausado_ate():
+        return {"texto": f"Esperando o limite do Claude. Volta às {_hora(pausado_ate())}, ou antes se ele liberar."}
+    if limite:
+        return {"texto": "Parou no limite do Claude."}
+    eco = _economia_agora()
+    if not t.get("urgente") and (eco.get("modo") == "so_urgentes" or t.get("agente") in (eco.get("segurar") or [])):
+        return {"texto": f"Modo econômico. {eco.get('motivo') or ''}".strip()}
+    if executor.em_execucao():
+        return {"texto": "Esperando o trabalho atual terminar."}
+    return {"texto": "Na fila, começa em instantes."}
+
+
+def rodar_agora(tid: int) -> dict:
+    """Você mandou: passa na frente, sem esperar horário de limite, pausa nem modo econômico."""
+    from . import servicos
+    t = store.trabalho(int(tid))
+    if t is None:
+        raise KeyError(f"não existe o trabalho {tid}")
+    if t["status"] == "erro":
+        servicos.tentar_de_novo(t["id"])
+    elif t["status"] != "na_fila":
+        raise ValueError("este trabalho não está parado na fila")
+    store.atualizar(t["id"], urgente=1)
+    if pausado_ate():
+        liberar_limite()
+    retomar()
+    return store.trabalho(t["id"])
 
 
 def liberar_limite() -> int:

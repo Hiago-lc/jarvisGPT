@@ -4668,7 +4668,7 @@ ROTAS.aovivo = async (param) => {
   clearInterval(navegar.timer);
   main.innerHTML = `<div class="topo"><div><h1>Ao vivo</h1><p class="sub" id="av-sub"></p></div>
       <div class="acoes-topo"><select id="av-qual" aria-label="Qual trabalho"></select><button class="botao" id="av-abrir" hidden>Abrir trabalho</button></div></div>
-    <div class="av" hidden><div class="av-esq"><div class="av-agora" role="status"><i></i><span id="av-agora"></span><small id="av-ha"></small></div>
+    <div class="av" hidden><div class="av-esq"><div class="av-agora" role="status"><i></i><span id="av-agora"></span><small id="av-ha"></small><button class="botao primario pequeno" id="av-retomar" hidden>Continuar agora</button></div>
         <div class="av-palco" id="av-palco"></div>
         <div class="av-legenda"><span id="av-legenda"></span><button class="botao pequeno" id="av-seguir" hidden>Voltar ao vivo</button></div>
         <div class="av-tira" id="av-tira" aria-label="Versões, da mais nova para a mais antiga"></div>
@@ -4746,7 +4746,8 @@ ROTAS.aovivo = async (param) => {
       const op = todos.map((t) => `<option value="${t.id}"${t.id === id ? " selected" : ""}>${t.r ? "● " : ""}${esc(t.titulo.slice(0, 50))}</option>`).join("");
       const s = $("#av-qual"); if (s.dataset.v !== op && document.activeElement !== s) { s.innerHTML = op; s.dataset.v = op; }
       caixa.hidden = false; $("#av-vazio").hidden = true; $("#av-abrir").hidden = false; caixa.classList.toggle("parado", !d.rodando);
-      $("#av-agora").textContent = d.agora ? `${d.agora.quem === "diretor" ? "Diretor de criação avaliando: " : ""}${d.agora.texto}` : `${STATUS_TRAB[d.status] || d.status}${l.fila ? ` · ${l.fila} na fila` : ""}`;
+      $("#av-agora").textContent = d.agora ? `${d.agora.quem === "diretor" ? "Diretor de criação avaliando: " : ""}${d.agora.texto}` : d.parado ? d.parado.texto : `${STATUS_TRAB[d.status] || d.status}${l.fila ? ` · ${l.fila} na fila` : ""}`;
+      $("#av-retomar").hidden = !d.parado;
       relogio(); conversa(); await palco();
       const pecas = d.quadros.filter((q) => q.papel !== "referencia" && q.papel !== "material").reverse(), refs = d.quadros.filter((q) => q.papel === "referencia").reverse(), fotos = d.quadros.filter((q) => q.papel === "material").reverse();
       const kt = d.quadros.map((q) => q.n).join();
@@ -4759,6 +4760,8 @@ ROTAS.aovivo = async (param) => {
     } catch (e) { if (vivo() && !d) { $("#av-vazio").hidden = false; $("#av-vazio").textContent = e.message; } } finally { ocupado = false; }
   };
   $("#av-seguir").addEventListener("click", () => { fixo = null; mostrado = ""; palco().then(marcar); });
+  $("#av-retomar").addEventListener("click", async (e) => { e.target.disabled = true;
+    try { await api("POST", `trabalhos/${id}/agora`, {}); avisar("Continuando de onde parou"); setTimeout(desenhar, 1200); } catch (err) { avisar(err.message); } finally { e.target.disabled = false; } });
   $("#av-abrir").addEventListener("click", () => abrirTrabalho(id, desenhar));
   $("#av-qual").addEventListener("change", (e) => { location.hash = `#/aovivo/${e.target.value}`; });
   await desenhar();

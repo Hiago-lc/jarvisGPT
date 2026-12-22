@@ -438,6 +438,11 @@ def _texto_em_construcao(pasta: Path, inicio: float) -> dict | None:
     return None
 
 
+def _parado(t: dict) -> dict | None:
+    from haizen import worker
+    return worker.motivo_parado(t)
+
+
 def ver(tid: int) -> dict:
     t = store.trabalho(int(tid))
     if t is None:
@@ -461,7 +466,7 @@ def ver(tid: int) -> dict:
             else:
                 agora = {"texto": "Pensando no próximo passo" if passos else "Lendo o pedido",
                          "q": passos[-1]["q"] if passos else e["inicio"] or time.time(), "quem": passos[-1]["quem"] if passos else "agente"}
-        return {**_cartao(t), "pedido": (t.get("pedido") or "")[:600], "rodando": rodando, "inicio": e["inicio"], "hora": time.time(),
+        return {**_cartao(t), "pedido": (t.get("pedido") or "")[:600], "rodando": rodando, "parado": _parado(t), "inicio": e["inicio"], "hora": time.time(),
                 "agora": agora, "plano": e["plano"], "passos": [{k: p[k] for k in ("q", "t", "quem", "texto")} for p in passos],
                 "quadros": [{k: x[k] for k in ("n", "q", "nome", "tipo", "papel", "versao")} for x in e["quadros"]], "texto": texto, "recados": recados.listar(tid),
                 "aceita_recado": rodando and t["agente"] != "gerente" and t.get("executor") == "claude"}
