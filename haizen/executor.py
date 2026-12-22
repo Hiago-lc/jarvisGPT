@@ -629,7 +629,10 @@ anúncio de marca grande. "Correto" não basta; parecer template é reprovação
   A Biblioteca de Anúncios da Meta mostra o que o mercado está rodando no nicho; Behance/Dribbble, acabamento.
 - Antes das buscas: o PADRÃO DO CLIENTE (grade `fontes/referencias/historico-do-cliente.jpg`, se existir) e as peças
   aprovadas no Atlas em `{aprovados}` (comece pelas pastas com o nome deste cliente). As buscas servem para ELEVAR
-  esse padrão (layout mais forte, acabamento de marca grande), não para trocar a cara da marca.
+  esse padrão (layout mais forte, acabamento de marca grande), não para trocar a cara da marca. Marca é logo, cor e
+  tom; LAYOUT não é marca: repetir a composição da peça anterior é defeito (ver "Repertório" no CLAUDE.md).
+- As buscas mudam de um trabalho para o outro: além do nicho, faça uma FORA dele (moda, editorial, cinema, embalagem,
+  museu, esporte) para trazer uma solução que os concorrentes do cliente não usam.
 - `prancha(...)` com 4 a 6 escolhidas → `fontes/referencias/prancha.jpg` e, em `fontes/direcao.md` (curto, 6–10 linhas):
   o conceito da peça e, para cada referência, O QUE pegar dela (grade, tipografia, tratamento de foto, cor, composição
   do produto, movimento) e o link/arquivo dela.
@@ -803,7 +806,8 @@ cliente; ao lado de cada cena sua, escreva qual técnica da referência ela usa.
 ### 7. Autocrítica e melhoria antes de entregar (cada peça melhor que a anterior)
 - EVOLUÇÃO: abra as 3 últimas peças APROVADAS deste cliente (biblioteca de aprovados) e escreva em `fontes/direcao.md`
   2 coisas concretas em que a nova vai além delas (ex.: "recorte saindo da moldura", "selo de preço com parcela",
-  "luz e sombra coerentes", "título com script"). A nova nunca pode ter MENOS acabamento que a última aprovada.
+  "luz e sombra coerentes", "título com script"). A nova nunca pode ter MENOS acabamento que a última aprovada,
+  nem usar a mesma composição dela.
 - Os ajustes que o dono já pediu (memória do cliente) são regras: confira um por um antes de entregar.
 Faça `prancha` com a sua peça final AO LADO das 3 melhores referências (as do dono primeiro) e olhe. Nota 1–10 em: impacto em 1 s,
 hierarquia, tipografia, acabamento (recorte, sombra, nitidez), fidelidade à marca, "parece anúncio de marca grande?".
@@ -815,6 +819,18 @@ de 8: refaça (até 2 rodadas). Um diretor de arte vai revisar depois de você c
 
 
 _IMAGENS_HIST = {".png", ".jpg", ".jpeg", ".webp"}
+
+
+def novo_repertorio(t: dict, pasta: Path, revisao: bool = False) -> str:
+    """O trecho do CLAUDE.md com as referências do dono, o que já foi feito e o desafio da vez."""
+    if revisao:                                   # ajuste muda só o que foi pedido
+        return ""
+    try:
+        from haizen import repertorio
+        return repertorio.preparar(t, pasta)
+    except Exception as e:  # noqa: BLE001 - o repertório ajuda, não pode travar o trabalho
+        print(f"[HAIZEN] repertório: {e}")
+        return ""
 
 
 def historico_visual(marca: Path | None, pasta: Path, maximo: int = 16) -> Path | None:
@@ -1106,7 +1122,8 @@ def instrucoes_da_pasta(pasta: Path, marca: Path | None, projeto: Path | None, a
                        "já fez para ele (os arquivos estão listados no .txt ao lado). ABRA ANTES DE TUDO. É a régua "
                        "mínima: a sua peça tem que parecer da mesma marca (cores, tipografia, tom, tratamento de foto, "
                        "como o produto aparece) e ser MELHOR que essas em acabamento. Abra em tamanho real 2 ou 3 "
-                       "das melhores para ver o detalhe."]
+                       "das melhores para ver o detalhe. Iguale o ACABAMENTO e a marca, nunca a composição: layout repetido é "
+                       "reprovado (ver Repertório)."]
     # Memória do cliente: as regras aprendidas com as revisões (no banco; o guia antigo em arquivo é
     # importado para ela). Sem cliente identificado, vale o guia em arquivo, se existir.
     from haizen import memoria
@@ -1624,6 +1641,15 @@ def _avaliar_pecas(t: dict, pasta: Path, arquivos: list[Path], notas: list) -> t
         problemas = (problemas + [f"{k}: {v}" for k, v in medidas.items()] + falhas)[:14]
     if not veredito:
         return None
+    if t.get("cliente_id") or t.get("projeto_id"):
+        try:
+            from haizen import repertorio
+            repetiu = repertorio.problemas_de_novidade(t, pasta)
+        except Exception as e:  # noqa: BLE001
+            print(f"[HAIZEN] repertório: {e}")
+            repetiu = []
+        if repetiu:
+            aprovado, problemas = False, (repetiu + problemas)[:14]
     return nota, aprovado, problemas
 
 
@@ -1756,7 +1782,7 @@ def _executar(t: dict) -> Path:
                     except Exception as e:  # noqa: BLE001 - o kit ajuda, não pode travar o trabalho
                         print(f"[HAIZEN] kit da marca: {e}")
                 (pasta / "CLAUDE.md").write_text(instrucoes_da_pasta(pasta, marca, projeto, t["agente"], revisao,
-                                                                     t.get("cliente_id")),
+                                                                     t.get("cliente_id")) + novo_repertorio(t, pasta, revisao),
                                                  encoding="utf-8")
                 store.atualizar(t["id"], pasta=str(pasta))
                 leitura = [p for p in (marca, projeto, pasta_haizen(), pasta_aprovados(),
@@ -1767,6 +1793,11 @@ def _executar(t: dict) -> Path:
                 arrumar_entrega(pasta, t["agente"])
                 if t["agente"] in VISUAIS and not pergunta_do_agente(r["result"]):
                     r = checar_qualidade(t, pasta, r, modelo_ag, Path(anterior["pasta"]) if revisao else None)
+                    try:
+                        from haizen import repertorio
+                        repertorio.registrar(t, pasta)
+                    except Exception as e:  # noqa: BLE001 - a memória visual não pode travar a entrega
+                        print(f"[HAIZEN] repertório: {e}")
             texto = r["result"]
             pergunta = pergunta_do_agente(texto)
             if pergunta:

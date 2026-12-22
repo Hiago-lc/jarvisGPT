@@ -4656,6 +4656,91 @@ const fmtTokens = (n) => (n >= 1e6 ? `${(n / 1e6).toLocaleString("pt-BR", { maxi
 const fmtUsd = (v) => `US$ ${(+v || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 // ── Skills dos agentes ────────────────────────────────────────────────────
+// ── Referências: o repertório visual dos agentes de criação ───────────────
+const REF = { cliente: lembrar("central.ref.cliente", ""), escolhidas: new Set(), busca: null };
+async function refImagens(raiz) {              // a API pede cabeçalho: <img> direto não serve
+  await Promise.all($$("img[data-src]", raiz).map(async (im) => {
+    try { const r = await fetch(im.dataset.src, { headers: { "X-Central": "1" } }); if (!r.ok) throw 0;
+      im.onload = () => URL.revokeObjectURL(im.src); im.src = URL.createObjectURL(await r.blob()); }
+    catch (_) { im.closest("[data-some]")?.remove(); }
+  }));
+}
+
+ROTAS.referencias = async () => {
+  const d = await api("GET", `repertorio${REF.cliente ? `?cliente=${REF.cliente}` : ""}`);
+  const nomeCli = Object.fromEntries(OPCOES.clientes.map((c) => [String(c.id), c.nome]));
+  const tipos = Object.entries(d.tipos);
+  const opCli = (v) => [["", "Todos os clientes"], ...OPCOES.clientes.map((c) => [c.id, c.nome])].map(([k, n]) => `<option value="${k}"${String(k) === String(v ?? "") ? " selected" : ""}>${esc(n)}</option>`).join("");
+  const opTipo = (v) => tipos.map(([k, n]) => `<option value="${k}"${k === v ? " selected" : ""}>${esc(n)}</option>`).join("");
+  main.innerHTML = `
+    <div class="topo"><div><h1>Referências</h1><p class="sub">O que você guarda aqui vira a régua das próximas peças. Os agentes revezam as referências e não podem repetir a receita das 3 últimas.</p></div>
+      <div class="acoes-topo"><label class="ref-filtro">Cliente <select id="ref-cliente">${opCli(REF.cliente)}</select></label></div></div>
+    <section class="bloco"><h2>Buscar nos sites</h2>
+      <form id="ref-busca" class="ref-linha"><input name="tema" required minlength="3" placeholder="Ex.: social media pousada praia" value="${esc(d.busca.tema || "")}" aria-label="O que procurar">
+        <button class="botao primario" ${d.busca.fazendo ? "disabled" : ""}>Buscar</button></form>
+      <p class="sub">Pinterest, Behance, Dribbble e Designspiration. Não gasta o Claude. Buscar de novo traz imagens novas.</p>
+      <div id="ref-res"></div></section>
+    <section class="bloco"><h2>Mandar um link ou print</h2>
+      <form id="ref-link" class="campos">
+        ${campo({ nome: "link", rotulo: "Link (projeto do Behance, pin, Dribbble)", largo: true })}
+        <label>Para <select name="cliente_id">${opCli(REF.cliente)}</select></label>
+        <label>Serve para <select name="tipo">${opTipo("post")}</select></label>
+        ${campo({ nome: "nota", rotulo: "O que você gostou nela? (os agentes leem)", largo: true })}
+        <div class="largo ref-linha"><button class="botao primario" type="submit">Guardar link</button>
+          <label class="botao ref-arq">Enviar prints<input type="file" accept="image/png,image/jpeg,image/webp" multiple hidden id="ref-arq"></label></div>
+      </form></section>
+    <section class="bloco"><h2>Guardadas <span class="selo-mini selo-ok">${d.itens.length}</span></h2>
+      ${d.itens.length ? `<div class="ref-lista">${d.itens.map((r) => `<article class="ref-item" data-ref="${r.id}">
+        <div class="ref-capas">${r.arquivos.slice(0, 4).map((_, i) => `<img data-src="/api/repertorio/${r.id}/${i}" alt="">`).join("") || `<span>${r.status === "abrindo" ? "Abrindo o link…" : "Sem imagem"}</span>`}</div>
+        <div class="ref-txt"><strong>${esc(r.titulo || "Referência")}</strong><span class="sub">${esc(r.cliente_id ? nomeCli[r.cliente_id] || "Cliente" : "Todos os clientes")} · ${esc(d.tipos[r.tipo] || "")} · ${r.usos ? `usada ${r.usos}x` : "ainda não usada"}</span>
+          ${r.nota ? `<p>${esc(r.nota)}</p>` : ""}${r.erro ? `<p class="anexo-erro">${esc(r.erro)}</p>` : ""}
+          <div class="acoes"><button class="botao pequeno" data-ref-editar="${r.id}">Editar</button>${/^https?:/.test(r.link) ? ` <a class="botao pequeno" href="${esc(r.link)}" target="_blank" rel="noopener">Abrir</a>` : ""} <button class="botao pequeno" data-ref-apagar="${r.id}">Apagar</button></div></div></article>`).join("")}</div>`
+      : '<p class="vazio">Nenhuma ainda. Busque acima e toque nas que você gostar.</p>'}</section>
+    ${d.historico.length ? `<section class="bloco"><h2>O que já foi feito</h2><p class="sub" style="margin-top:0">A receita de cada peça. A próxima precisa mudar pelo menos 3 itens.</p>
+      <div class="tabela-caixa"><table><thead><tr><th>Peça</th><th>Composição</th><th>Título</th><th>Fundo</th><th>Recurso</th><th>Cor</th></tr></thead><tbody>${d.historico.map((h) => `<tr><td>${esc(h.titulo || h.trabalho_id)}</td>${["composição", "título", "fundo", "recurso", "cor"].map((k) => `<td>${esc(h.dados[k] || "—")}</td>`).join("")}</tr>`).join("")}</tbody></table></div></section>` : ""}`;
+  const naTela = () => location.hash.startsWith("#/referencias");
+  const res = $("#ref-res");
+  const desenhar = (b) => {
+    if (b.fazendo) { res.innerHTML = '<p class="carregando">Buscando nos sites… leva de 1 a 2 minutos.</p>'; return; }
+    if (b.erro) { res.innerHTML = `<p class="anexo-erro">${esc(b.erro)}</p>`; return; }
+    if (!b.itens.length) { res.innerHTML = ""; return; }
+    if (REF.busca !== b.id) { REF.busca = b.id; REF.escolhidas.clear(); }
+    res.innerHTML = `<div class="ref-grade">${b.itens.map((x) => `<button type="button" class="ref-foto" data-some data-i="${x.i}" aria-pressed="${REF.escolhidas.has(x.i)}" title="${esc(x.titulo)}"><img data-src="/api/repertorio/busca/${b.id}/${x.i}" alt="${esc(x.titulo || "Referência")}"><span>${esc(x.fonte)}</span></button>`).join("")}</div>
+      ${b.falhas.length ? `<p class="sub">Não responderam agora: ${esc(b.falhas.join(", "))}.</p>` : ""}
+      <form id="ref-guardar" class="ref-barra"><strong id="ref-n"></strong><select name="cliente_id" aria-label="Cliente">${opCli(REF.cliente)}</select><select name="tipo" aria-label="Tipo">${opTipo("post")}</select>
+        <input name="nota" placeholder="O que você gostou?" aria-label="O que você gostou"><button class="botao primario">Guardar</button></form>`;
+    const contar = () => { const n = REF.escolhidas.size; $("#ref-n").textContent = n ? `${n} escolhida${n > 1 ? "s" : ""}` : "Toque nas que gostar"; $("#ref-guardar button").disabled = !n; };
+    contar(); refImagens(res);
+    $$(".ref-foto", res).forEach((f) => f.addEventListener("click", () => { const i = +f.dataset.i;
+      REF.escolhidas.has(i) ? REF.escolhidas.delete(i) : REF.escolhidas.add(i); f.setAttribute("aria-pressed", REF.escolhidas.has(i)); contar(); }));
+    $("#ref-guardar").addEventListener("submit", async (e) => { e.preventDefault();
+      try { await api("POST", "repertorio/guardar", { ...lerFormulario(e.target), busca: b.id, itens: [...REF.escolhidas] });
+        REF.escolhidas.clear(); avisar("Guardado: entra nas próximas peças"); ROTAS.referencias(); } catch (err) { avisar(err.message); } });
+  };
+  const acompanhar = async () => { for (;;) { await new Promise((r) => setTimeout(r, 3000)); if (!naTela() || !res.isConnected) return;
+    const b = await api("GET", "repertorio/busca").catch(() => null); if (b && !b.fazendo) { desenhar(b); const bt = $("#ref-busca button"); if (bt) bt.disabled = false; return; } } };
+  desenhar(d.busca); if (d.busca.fazendo) acompanhar();
+  refImagens($(".ref-lista") || document.createElement("div"));
+  if (d.itens.some((r) => r.status === "abrindo")) setTimeout(() => { if (naTela() && res.isConnected && !REF.escolhidas.size && !main.contains(document.activeElement)) ROTAS.referencias(); }, 6000);
+  $("#ref-cliente").addEventListener("change", (e) => { REF.cliente = e.target.value; guardar("central.ref.cliente", REF.cliente); ROTAS.referencias(); });
+  $("#ref-busca").addEventListener("submit", async (e) => { e.preventDefault();
+    try { desenhar(await api("POST", "repertorio/busca", lerFormulario(e.target))); $("#ref-busca button").disabled = true; acompanhar(); } catch (err) { avisar(err.message); } });
+  $("#ref-link").addEventListener("submit", async (e) => { e.preventDefault(); const v = lerFormulario(e.target);
+    if (!v.link) { avisar("Cole o link ou envie prints"); return; }
+    try { await api("POST", "repertorio/link", v); avisar("Abrindo o link e guardando as peças…"); document.activeElement?.blur(); ROTAS.referencias(); } catch (err) { avisar(err.message); } });
+  $("#ref-arq").addEventListener("change", async (e) => { const v = lerFormulario($("#ref-link")), ids = [];
+    try { for (const f of [...e.target.files]) { avisar(`Enviando ${f.name}…`); ids.push((await enviarAnexo(f)).id); }
+      await api("POST", "repertorio/arquivos", { ...v, anexos: ids }); avisar("Guardado: entra nas próximas peças"); ROTAS.referencias(); } catch (err) { avisar(err.message); } });
+  $$("[data-ref-apagar]").forEach((b) => b.addEventListener("click", async () => {
+    if (!(await confirmarAcao("Apagar esta referência? Os agentes deixam de usar.", "Apagar"))) return;
+    try { await api("DELETE", `repertorio/${b.dataset.refApagar}`); ROTAS.referencias(); } catch (err) { avisar(err.message); } }));
+  $$("[data-ref-editar]").forEach((b) => b.addEventListener("click", () => { const r = d.itens.find((x) => x.id === +b.dataset.refEditar);
+    dialogo({ titulo: "Editar referência", corpo: `<div class="campos">${campo({ nome: "titulo", rotulo: "Nome", valor: r.titulo, largo: true })}
+      <label>Para <select name="cliente_id">${opCli(r.cliente_id)}</select></label><label>Serve para <select name="tipo">${opTipo(r.tipo)}</select></label>
+      ${campo({ nome: "nota", rotulo: "O que você gostou nela?", tipo: "textarea", valor: r.nota, largo: true })}</div>`,
+      acoes: [{ texto: "Cancelar", acao: () => {} }, { texto: "Salvar", classe: "primario", enviar: true, acao: async (v) => { await api("POST", `repertorio/${r.id}`, v); avisar("Salvo"); ROTAS.referencias(); } }] }); }));
+};
+
 function blocoCanva(c) {
   if (!c) return "";
   const passos = `<ol class="cv-passos">

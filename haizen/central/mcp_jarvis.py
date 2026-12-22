@@ -311,6 +311,18 @@ def guia_anotar(cliente: str, nota: str, marca: str = "") -> dict:
     return _api("POST", f"clientes/{_cliente_id(cliente)}/guia", {"nota": nota, "marca": marca})
 
 
+@mcp.tool()
+def guardar_referencia(link: str = "", anexos: list[str] | None = None, cliente: str = "", tipo: str = "post", nota: str = "") -> dict:
+    """Guarda no repertório uma referência visual que o usuário mandou: `link` (Behance, Pinterest, Dribbble) OU
+    `anexos` (ids dos prints, como em [anexo:ID]). `cliente` vazio = vale para todos. tipo: post, identidade, video
+    ou site. `nota`: o que ele disse que gostou nela, com as palavras dele. Os agentes de criação passam a usar nas
+    próximas peças. Use sempre que o usuário mandar uma referência para guardar ou "seguir esse estilo"."""
+    dados = {"cliente_id": _cliente_id(cliente) if cliente else None, "tipo": tipo, "nota": nota}
+    if anexos:
+        return _api("POST", "repertorio/arquivos", {**dados, "anexos": anexos})
+    return _api("POST", "repertorio/link", {**dados, "link": link})
+
+
 # ── tráfego (Meta Ads) ─────────────────────────────────────────────────────
 @mcp.tool()
 def trafego_painel() -> dict:

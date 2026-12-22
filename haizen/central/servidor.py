@@ -476,6 +476,8 @@ class _Handler(BaseHTTPRequestHandler):
             return self._trabalhos(metodo, partes[1:], q)
         if partes == ["escritorio"] and metodo == "GET":
             return escritorio()
+        if partes and partes[0] == "repertorio":
+            return self._repertorio(metodo, partes[1:], q)
         if partes and partes[0] == "canva":
             return self._canva(metodo, partes[1:])
         if partes and partes[0] == "skills":
@@ -959,6 +961,37 @@ class _Handler(BaseHTTPRequestHandler):
                       f"<body style='font:18px system-ui;max-width:560px;margin:80px auto;padding:0 20px'>"
                       f"<h1>{_html.escape(titulo)}</h1><p>{_html.escape(texto)}</p>"
                       f"<p><a href='/#/skills'>Voltar para o Atlas</a></p></body>").encode("utf-8"))
+
+    def _repertorio(self, metodo, partes, q):
+        """Referências do dono (busca, link, print) e a receita das peças já entregues."""
+        from haizen import repertorio as rep
+        if not partes and metodo == "GET":
+            cid = int(q["cliente"]) if str(q.get("cliente") or "").isdigit() else None
+            return {"itens": rep.listar(cid), "historico": rep.historico(cid), "tipos": rep.TIPOS, "busca": rep.situacao_busca()}
+        if partes == ["busca"]:
+            if metodo == "POST":
+                c = self._corpo()
+                return rep.buscar(str(c.get("tema") or ""), bool(c.get("video")))
+            return rep.situacao_busca()
+        if len(partes) == 3 and partes[0] == "busca" and metodo == "GET":
+            return _Arquivo(rep.arquivo_da_busca(partes[1], int(partes[2])).read_bytes(), "image/jpeg")
+        if metodo == "POST" and partes in (["guardar"], ["link"], ["arquivos"]):
+            c = self._corpo()
+            comum = {"cliente_id": c.get("cliente_id") or None, "tipo": str(c.get("tipo") or "post"), "nota": str(c.get("nota") or "")}
+            if partes == ["guardar"]:
+                return rep.guardar_da_busca(str(c.get("busca") or ""), c.get("itens") or [], **comum)
+            if partes == ["link"]:
+                return rep.adicionar_link(str(c.get("link") or ""), **comum)
+            return rep.adicionar_arquivos(c.get("anexos") or [], **comum)
+        if partes and partes[0].isdigit():
+            if len(partes) == 2 and metodo == "GET":
+                return _Arquivo(rep.arquivo(int(partes[0]), int(partes[1])).read_bytes(), "image/jpeg")
+            if metodo == "POST":
+                return rep.editar(int(partes[0]), self._corpo())
+            if metodo == "DELETE":
+                rep.apagar(int(partes[0]))
+                return {"ok": True}
+        raise KeyError("rota do repertório não encontrada")
 
     def _canva(self, metodo, partes):
         from haizen import canva

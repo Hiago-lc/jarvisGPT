@@ -1054,3 +1054,16 @@ html.exportando .ind-resultado { display: none; }
 .sk-agente > summary small { font-weight: 500; color: var(--cinza); }
 .dep-equipe .tag { background: #16323B; color: #fff; border-radius: 999px; padding: 4px 11px; font-size: 13px; font-weight: 600; }
 .selo-mini.selo-ok { background: #5E8F1F; }
+
+.ref-linha { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; } .ref-linha input[name="tema"] { flex: 1 1 260px; min-width: 0; }
+.ref-filtro { display: flex; align-items: center; gap: 8px; font-weight: 600; } .ref-arq { cursor: pointer; }
+.ref-grade { columns: 5 180px; column-gap: 10px; margin-top: 12px; }
+.ref-foto { display: block; width: 100%; padding: 0; margin: 0 0 10px; border: 3px solid transparent; border-radius: 12px; overflow: hidden; position: relative; background: #E3E8E6; cursor: pointer; break-inside: avoid; min-height: 90px; }
+.ref-foto img { width: 100%; display: block; } .ref-foto span { position: absolute; left: 8px; bottom: 8px; font-size: 12px; font-weight: 600; background: rgba(10,28,34,.78); color: #fff; padding: 2px 8px; border-radius: 99px; }
+.ref-foto[aria-pressed="true"] { border-color: #6FA024; } .ref-foto[aria-pressed="true"]::after { content: "✓"; position: absolute; right: 8px; top: 8px; width: 28px; height: 28px; line-height: 28px; text-align: center; border-radius: 50%; background: #6FA024; color: #fff; font-weight: 800; }
+.ref-barra { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px; margin-top: 10px; background: #16323B; color: #fff; border-radius: 12px; }
+.ref-barra select { width: auto; max-width: 190px; } .ref-barra input { flex: 1 1 180px; min-width: 0; }
+.ref-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 14px; }
+.ref-item { border: 1px solid #DDE3E0; border-radius: 14px; overflow: hidden; min-width: 0; display: flex; flex-direction: column; }
+.ref-capas { height: 170px; display: flex; gap: 2px; background: #DDE3E0; align-items: center; justify-content: center; color: #47585B; } .ref-capas img { flex: 1 1 0; min-width: 0; height: 100%; object-fit: cover; }
+.ref-txt { padding: 14px; display: grid; gap: 6px; } .ref-txt p { margin: 0; font-size: 14px; } .ref-txt strong { overflow-wrap: anywhere; }

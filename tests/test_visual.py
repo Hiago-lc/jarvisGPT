@@ -47,7 +47,7 @@ class VisualTests(unittest.TestCase):
         self.assertTrue((self.p / "c.jpg").is_file())
 
     def test_referencias_salva_capturas_e_falhas(self):
-        def capt(page, url, saida, altura, rolar=3):
+        def capt(page, url, saida, altura, rolar=3, limite=24):
             if "dribbble" in url:
                 raise RuntimeError("bloqueado")
             Image.new("RGB", (100, 100)).save(saida)
@@ -56,13 +56,13 @@ class VisualTests(unittest.TestCase):
                 patch.object(self.v, "_pinterest", side_effect=RuntimeError("sem rede")):
             self.v.main(["referencias", "clinica", "estetica", "--pasta", str(self.p / "refs")])
         dados = json.loads((self.p / "refs" / "referencias-clinica-estetica.json").read_text(encoding="utf-8"))
-        self.assertEqual({c["fonte"] for c in dados["capturas"]}, {"meta_ads", "behance", "pinterest"})
+        self.assertEqual({c["fonte"] for c in dados["capturas"]}, {"meta_ads", "behance", "pinterest", "designspiration"})
         self.assertIn("dribbble", dados["falhas"])
         self.assertIn("q=clinica%20estetica", dados["capturas"][0]["url"])
         self.assertIn("pinterest (busca)", dados["falhas"])          # caiu para a página
 
     def test_pagina_com_poucas_imagens_conta_como_bloqueada(self):
-        def capt(page, url, saida, altura, rolar=3):
+        def capt(page, url, saida, altura, rolar=3, limite=24):
             Image.new("RGB", (100, 100)).save(saida)
             return [] if "behance" in url else [f"{url}/i{i}.jpg" for i in range(6)]
         pin = {"arquivo": str(self.p / "g.jpg"), "pins": [{"orig": "o", "arquivo": str(self.p / "p.jpg")}]}

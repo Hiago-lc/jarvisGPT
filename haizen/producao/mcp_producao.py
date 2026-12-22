@@ -129,7 +129,7 @@ def referencias(tema: str, video: bool = False, fontes: str = "") -> str:
     Biblioteca de Anúncios da Meta, Behance e Dribbble com o tema (ex.: "anuncio clinica estetica",
     "pacote viagem nordeste reels"); salva em fontes/referencias/. Abra a grade e as capturas com Read para
     VER as referências; páginas bloqueadas aparecem como FALHOU (siga com as outras). `video=True` busca motion design/anúncios em vídeo.
-    `fontes` opcional: "meta_ads,behance,dribbble,pinterest". Gera também um .json com links das imagens."""
+    `fontes` opcional: "meta_ads,behance,dribbble,pinterest,designspiration". Repetir o tema traz pins novos. Gera também um .json com links das imagens."""
     return _vis("referencias", *tema.split(), "--pasta", str(_dentro("fontes/referencias")),
                 *(["--video"] if video else []), *(["--fontes", fontes] if fontes else []), timeout=600)
 

@@ -41,6 +41,7 @@ FONTES = {
     "behance": "https://www.behance.net/search/projects?search={q}",
     "dribbble": "https://dribbble.com/search/{q_traco}",
     "pinterest": "https://br.pinterest.com/search/pins/?q={q}",
+    "designspiration": "https://www.designspiration.com/search/saves/?q={q}",
 }
 FONTES_VIDEO = {
     "meta_ads": "https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=BR&media_type=video"
@@ -188,6 +189,32 @@ def _pins_por_busca(tema: str, n: int) -> list[dict]:
     return pins[:n]
 
 
+def _arq_vistos() -> Path | None:
+    try:
+        from core.data_paths import data_dir
+        return Path(data_dir()) / "repertorio_vistos.json"
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _novos_primeiro(pins: list[dict], n: int, dias: int = 45) -> list[dict]:
+    """Os pins que nenhuma busca recente mostrou vêm antes: a mesma palavra não traz sempre a mesma grade."""
+    arq, agora = _arq_vistos(), time.time()
+    try:
+        vistos = {u: q for u, q in json.loads(arq.read_text(encoding="utf-8")).items() if agora - q < dias * 86400}
+    except (OSError, ValueError, AttributeError):
+        vistos = {}
+    pins = sorted(pins, key=lambda p: vistos.get(p["url"], 0))[:n]      # estável: entre iguais, a ordem do site
+    if arq:
+        try:
+            vistos.update({p["url"]: agora for p in pins})
+            arq.parent.mkdir(parents=True, exist_ok=True)
+            arq.write_text(json.dumps(dict(sorted(vistos.items(), key=lambda x: -x[1])[:6000])), encoding="utf-8")
+        except OSError:
+            pass
+    return pins
+
+
 def _pinterest(tema: str, pasta: Path, n: int = 16) -> dict:
     """Pinterest: baixa os pins do tema em boa resolução e monta uma grade numerada para o agente VER.
     Tenta a busca do próprio Pinterest e, se ele bloquear (comum em servidor), acha os pins pela busca
@@ -197,7 +224,7 @@ def _pinterest(tema: str, pasta: Path, n: int = 16) -> dict:
     pins, motivos = [], []
     for nome, f in (("pinterest", _pins_api), ("busca de imagens", _pins_por_busca)):
         try:
-            pins = f(tema, n + 10)
+            pins = _novos_primeiro(f(tema, n * 4), n + 10)
         except Exception as e:  # noqa: BLE001
             motivos.append(f"{nome}: {str(e)[:80]}")
             pins = []
@@ -286,13 +313,13 @@ def referencias(a) -> None:
             saida = pasta / f"ref-{nome}-{_slug(tema)}.jpg"
             page = ctx.new_page()
             try:
-                imgs = _capturar(page, url, saida, 1800)
+                imgs = _capturar(page, url, saida, 1800, limite=60)
                 texto = (page.inner_text("body") or "")[:3000].lower() if page else ""
                 if len(imgs) < 3 or any(x in texto for x in ("verify you are human", "verifique se você é humano",
                                                               "captcha", "access denied", "unusual traffic")):
                     raise RuntimeError(f"página bloqueada ou sem resultados ({len(imgs)} imagens): use as outras fontes")
                 resultado["capturas"].append({"fonte": nome, "url": url, "arquivo": str(saida)})
-                resultado["imagens"][nome] = imgs
+                resultado["imagens"][nome] = [x["url"] for x in _novos_primeiro([{"url": i} for i in imgs], 24)]
             except Exception as e:  # noqa: BLE001
                 resultado["falhas"][nome] = str(e)[:200]
             finally:

@@ -146,6 +146,7 @@
     // Estúdio: plantas e bebedouro
     add({ x: 23, y: 8, sx: 1, sy: 1, tipo: "rack", rota: "uso", nome: "Uso do Claude" });
     add({ x: 8, y: 17, sx: 1, sy: 1, tipo: "planta" });
+    add({ x: 17.4, y: 7.02, sx: 2.2, sy: 0.1, tipo: "cortica", parede: "y", z: 10, h: 26, rota: "referencias", nome: "Referências" });
     add({ x: 8.1, y: 14.6, sx: 0.7, sy: 0.7, tipo: "totem", rota: "agentes", nome: "Agentes" });
     add({ x: 23, y: 17, sx: 1, sy: 1, tipo: "bebedouro" });
     // Mídia: telão de tráfego, mesa do Google Ads, cantinho do social (luz e câmera)
