@@ -1039,3 +1039,18 @@ html.exportando .ind-resultado { display: none; }
 .soc-ed-botoes { display: flex; gap: 4px; }
 .soc-ed-add { align-self: flex-start; cursor: pointer; }
 @media (max-width: 560px) { .soc-ed-peca { grid-template-columns: 48px minmax(0, 1fr); } .soc-ed-botoes { grid-column: 1 / -1; } }
+
+.dep-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 14px; }
+.dep-cartao { border: 1px solid #E3E8E6; border-radius: 14px; padding: 16px; min-width: 0; }
+.dep-cartao h3 { margin: 0 0 8px; font-size: 18px; }
+.dep-equipe { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+.dep-cartao ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.dep-cartao li { font-size: 14px; line-height: 1.35; padding-left: 20px; position: relative; overflow-wrap: anywhere; }
+.dep-cartao li::before { content: "○"; position: absolute; left: 0; color: #8A9896; }
+.dep-cartao li.ok::before { content: "●"; color: #5E8F1F; }
+.dep-cartao li.fora::before { content: "–"; }
+.dep-cartao li span { color: var(--cinza); }
+.sk-agente > summary { cursor: pointer; font-weight: 700; padding: 4px 0; }
+.sk-agente > summary small { font-weight: 500; color: var(--cinza); }
+.dep-equipe .tag { background: #16323B; color: #fff; border-radius: 999px; padding: 4px 11px; font-size: 13px; font-weight: 600; }
+.selo-mini.selo-ok { background: #5E8F1F; }

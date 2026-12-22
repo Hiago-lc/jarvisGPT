@@ -4702,21 +4702,30 @@ function ligarCanva() {
 ROTAS.skills = async () => {
   const [st, ags, cv] = await Promise.all([api("GET", "skills"), api("GET", "agentes").catch(() => []), api("GET", "canva").catch(() => null)]);
   const nomes = Object.fromEntries((ags || []).map((a) => [a.nome, a.titulo || a.nome]));
-  const agentes = [...new Set([...Object.keys(nomes), ...Object.keys(st.agentes)])].filter((a) => a !== "revisor").sort();
+  const agentes = [...new Set([...Object.keys(nomes), ...Object.keys(st.agentes)])].filter((a) => a !== "revisor");
+  const deps = st.departamentos || [], info = Object.fromEntries(st.skills.map((x) => [x.nome, x]));
+  const depDe = Object.fromEntries((ags || []).map((a) => [a.nome, a.departamento_nome || ""]));
+  agentes.sort((a, b) => (depDe[a] || "").localeCompare(depDe[b] || "") || a.localeCompare(b));
+  const doDep = deps.flatMap((d) => d.skills), prontas = doDep.filter((n) => info[n]?.instalada).length;
   const inst = st.skills.filter((x) => x.instalada).length;
   main.innerHTML = `
-    <div class="topo"><div><h1>Skills</h1><p class="sub">Conhecimentos extras que os agentes carregam quando o trabalho pede (design sem cara de IA, Word e PowerPoint editáveis, teste de sites…).</p></div>
+    <div class="topo"><div><h1>Skills</h1><p class="sub">Os departamentos da agência, os agentes de cada um e o que eles sabem fazer. Cada agente carrega a skill quando o trabalho pede.</p></div>
       <div class="acoes-topo">${st.instalando ? `<span class="sub">${esc(st.mensagem || "Instalando…")}</span>` : ""}
-        <button class="botao primario" id="sk-instalar" ${st.instalando ? "disabled" : ""}>${inst ? "Atualizar skills" : "Instalar skills da Anthropic"}</button></div></div>
+        <button class="botao primario" id="sk-instalar" ${st.instalando ? "disabled" : ""}>${!inst ? "Instalar todas as skills" : prontas < doDep.length ? "Instalar as que faltam" : "Atualizar skills"}</button></div></div>
     ${st.mensagem && !st.instalando ? `<p class="sub">${esc(st.mensagem)}</p>` : ""}
+    <section class="bloco"><h2>Departamentos <span class="selo-mini ${prontas === doDep.length ? "selo-ok" : ""}">${prontas} de ${doDep.length} skills prontas</span></h2>
+      <div class="dep-grade">${deps.map((d) => `<article class="dep-cartao"><h3>${esc(d.nome)}</h3>
+        <p class="dep-equipe">${d.agentes.map((a) => `<span class="tag" title="${esc(a.nome)}">${esc(a.titulo)}</span>`).join(" ")}</p>
+        <ul>${d.skills.map((n) => `<li class="${info[n]?.instalada ? "ok" : ""}"><strong>${esc(n)}</strong> <span>${esc(info[n]?.descricao || "")}</span></li>`).join("")}
+        ${d.fora.map((f) => `<li class="fora"><strong>${esc(f.nome)}</strong> <span>${esc(f.motivo)}</span></li>`).join("")}</ul></article>`).join("")}</div></section>
     ${blocoCanva(cv)}
-    <section class="bloco"><h2>Skills (${inst} instaladas)</h2>
-      <ul class="lista">${st.skills.map((x) => `<li><div><strong>${esc(x.nome)}</strong><br><span class="sub">${esc(x.descricao || "")}</span></div>
+    <section class="bloco"><h2>Outras skills (${st.skills.filter((x) => !x.departamento && x.instalada).length} instaladas)</h2>
+      <ul class="lista">${st.skills.filter((x) => !x.departamento).map((x) => `<li><div><strong>${esc(x.nome)}</strong><br><span class="sub">${esc(x.descricao || "")}</span></div>
         <span class="meta">${x.instalada ? "instalada" : "não instalada"}</span></li>`).join("")}</ul></section>
-    <section class="bloco"><h2>Quem usa o quê</h2><p class="sub" style="margin-top:0">Marque as skills de cada agente. Ele só usa quando o pedido combina (ex.: docx só se pedirem Word).</p>
-      <div class="sk-grade">${agentes.map((a) => `<fieldset class="sk-agente" data-agente="${esc(a)}"><legend>${esc(nomes[a] || a)}</legend>
+    <section class="bloco"><h2>Quem usa o quê</h2><p class="sub" style="margin-top:0">Marque as skills de cada agente. Ele só usa quando o pedido combina (ex.: docx só se pedirem Word). Toque no agente para abrir.</p>
+      <div class="sk-grade">${agentes.map((a) => `<details class="sk-agente" data-agente="${esc(a)}"><summary>${esc(nomes[a] || a)} <small>${esc(depDe[a] || "")} · ${(st.agentes[a] || []).length}</small></summary>
         ${st.skills.map((x) => `<label class="sk-op"><input type="checkbox" value="${esc(x.nome)}" ${(st.agentes[a] || []).includes(x.nome) ? "checked" : ""}> ${esc(x.nome)}</label>`).join("")}
-      </fieldset>`).join("")}</div></section>`;
+      </details>`).join("")}</div></section>`;
   ligarCanva();
   $("#sk-instalar").addEventListener("click", async () => {
     await api("POST", "skills/instalar", {}); avisar("Baixando as skills… leva alguns segundos"); ROTAS.skills();

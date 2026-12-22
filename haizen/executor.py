@@ -249,7 +249,7 @@ PERMISSOES = ("Read", "Write", "Edit", "MultiEdit", "Glob", "Grep", "LS", "TodoW
               "PowerShell(node:*)", "PowerShell(npm:*)", "PowerShell(npx:*)", "PowerShell(mkdir:*)",
               "PowerShell(Get-ChildItem:*)", "PowerShell(dir:*)", "PowerShell(ls:*)",
               # As ferramentas de produção como MCP: funcionam qualquer que seja o terminal.
-              "mcp__producao",
+              "mcp__producao", "mcp__context7",
               # Skills (frontend-design, docx, pptx...): o agente carrega quando o caso pede.
               "Skill", "Bash(soffice:*)", "Bash(libreoffice:*)", "Bash(pandoc:*)", "Bash(pdftoppm:*)")
 # Comandos que mandariam material de cliente para fora (HyperFrames share/publish/cloud) ou exigem login.
@@ -311,6 +311,12 @@ def _config_mcp_producao(pasta: Path) -> Path:
     cfg = {"mcpServers": {"producao": {"command": _python_console(), "args": [str(MCP_PRODUCAO)],
                                        "env": env_mcp(MCP_PRODUCAO, chaves=True, HAIZEN_TRABALHO_PASTA=str(pasta),
                                                       **({"HAIZEN_TRILHAS": str(t)} if (t := pasta_trilhas()) else {}))}}}
+    try:                                       # documentação de bibliotecas: só para o agente que tem o context7
+        if "mcp__context7" in (pasta / "CLAUDE.md").read_text(encoding="utf-8"):
+            from haizen.skills import CONTEXT7
+            cfg["mcpServers"]["context7"] = {"type": "http", "url": CONTEXT7}
+    except OSError:
+        pass
     arq = d / f"producao-{hashlib.sha1(str(pasta).encode()).hexdigest()[:12]}.json"
     arq.write_text(json.dumps(cfg, ensure_ascii=False, indent=1), encoding="utf-8")
     try:

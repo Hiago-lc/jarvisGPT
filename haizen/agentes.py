@@ -27,6 +27,26 @@ EXECUTORES = ("local", "claude")
 _NOME_RE = re.compile(r"^[a-z][a-z0-9_-]{1,40}$")
 
 
+# Os departamentos da agência, na ordem em que aparecem. Um agente seu pode dizer o dele no cabeçalho
+# (departamento: marketing); sem dizer, vai para Operações.
+DEPARTAMENTOS: dict[str, tuple[str, tuple[str, ...]]] = {
+    "programacao": ("Programação", ("dev", "testes")),
+    "design": ("Design", ("designer", "criativos")),
+    "marketing": ("Marketing", ("trafego", "seo", "comercial")),
+    "conteudo": ("Social e Conteúdo", ("social", "redator", "video")),
+    "financas": ("Finanças", ("financeiro", "controladoria")),
+    "operacoes": ("Operações", ("gerente", "atendimento", "processos", "revisor")),
+    "juridico": ("Jurídico", ("juridico", "conformidade")),
+}
+
+
+def departamento_de(nome: str, extras: dict | None = None) -> str:
+    d = str((extras or {}).get("departamento") or "").strip().lower()
+    if d in DEPARTAMENTOS:
+        return d
+    return next((k for k, (_, ags) in DEPARTAMENTOS.items() if nome in ags), "operacoes")
+
+
 def pasta_agentes() -> Path:
     override = os.environ.get("HAIZEN_AGENTES_DIR", "").strip()
     return Path(override) if override else Path(__file__).resolve().parent / "agentes"
@@ -44,7 +64,8 @@ class Agente:
     def resumo(self) -> dict:
         return {"nome": self.nome, "titulo": self.titulo,
                 "descricao": self.descricao, "executor": self.executor,
-                "cor": self.extras.get("cor", "")}
+                "cor": self.extras.get("cor", ""),
+                "departamento": (d := departamento_de(self.nome, self.extras)), "departamento_nome": DEPARTAMENTOS[d][0]}
 
 
 def validar_nome(nome: str) -> str:

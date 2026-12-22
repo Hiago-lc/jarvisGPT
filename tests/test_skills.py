@@ -71,6 +71,60 @@ class SkillsTests(unittest.TestCase):
         md = executor.instrucoes_da_pasta(self.d / "t", None, None, "dev")
         self.assertIn("## Skills", md)
 
+    def test_departamentos_tem_equipe_e_skills(self):
+        from haizen import agentes
+        e = self.s.estado()
+        self.assertEqual(len(e["departamentos"]), 7)
+        existentes = {a.nome for a in agentes.listar()}
+        for d in e["departamentos"]:
+            self.assertGreaterEqual(len(d["agentes"]), 2, d["nome"])
+            self.assertGreaterEqual(len(d["skills"]), 6, d["nome"])
+        for nome, info in self.s.CATALOGO.items():
+            self.assertLessEqual(set(info["agentes"]), existentes, nome)          # nenhuma skill para agente que não existe
+            self.assertEqual(len(info["agentes"]), len(set(info["agentes"])), nome)
+        for _, (_, ags) in agentes.DEPARTAMENTOS.items():
+            self.assertLessEqual(set(ags), existentes)
+
+    def test_repositorios_da_comunidade_sao_travados_na_versao_revisada(self):
+        import re
+        for f, (_, versao) in self.s._REVISADOS.items():
+            self.assertRegex(versao, re.compile(r"^[0-9a-f]{40}$"))
+            self.assertIn(versao, self.s.FONTES[f][0])
+
+    def test_quem_ja_salvou_escolha_recebe_as_novas(self):
+        import json
+        self.s._arq_config().write_text(json.dumps({"dev": ["pdf"]}), encoding="utf-8")
+        dev = self.s.config()["dev"]
+        self.assertIn("systematic-debugging", dev)
+        self.assertNotIn("webapp-testing", dev)              # essa já existia e você tinha tirado
+
+    def test_context7_so_para_quem_usa(self):
+        from haizen import executor
+        for ag, tem in (("dev", True), ("redator", False)):
+            pasta = self.d / ag
+            pasta.mkdir()
+            (pasta / "CLAUDE.md").write_text(executor.instrucoes_da_pasta(pasta, None, None, ag), encoding="utf-8")
+            cfg = json.loads(executor._config_mcp_producao(pasta).read_text(encoding="utf-8"))
+            self.assertEqual("context7" in cfg["mcpServers"], tem, ag)
+
+    def test_copia_traz_os_arquivos_do_plugin_e_deixa_os_testes(self):
+        plug = self.d / "small-business"
+        src = plug / "skills" / "caixa"
+        (src / "reference").mkdir(parents=True)
+        (src / "tests").mkdir()
+        (src / "tests" / "t.py").write_text("x")
+        (plug / "shared").mkdir()
+        (plug / "shared" / "moeda.md").write_text("reais")
+        (src / "SKILL.md").write_text("veja ../../shared/moeda.md e ../../../fora.md")
+        (src / "reference" / "a.md").write_text("[x](../../../shared/moeda.md)")
+        alvo = self.d / "home" / "caixa"
+        alvo.parent.mkdir(parents=True, exist_ok=True)
+        self.s._copiar_skill(src, alvo)
+        self.assertFalse((alvo / "tests").exists())
+        self.assertIn("veja _plugin/shared/moeda.md e ../../../fora.md", (alvo / "SKILL.md").read_text())
+        self.assertIn("(../_plugin/shared/moeda.md)", (alvo / "reference" / "a.md").read_text())
+        self.assertEqual((alvo / "_plugin" / "shared" / "moeda.md").read_text(), "reais")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -160,9 +160,9 @@
     return m;
   }
 
-  // Lugares das mesas do estúdio (5 por fileira, 3 fileiras)
+  // Lugares das mesas do estúdio (3 duplas por fileira, 3 fileiras), ocupados por departamento
   const MESAS = [];
-  for (const y of [9, 12, 15]) for (const x of [9, 12, 15, 18, 21]) MESAS.push({ x, y });
+  for (const y of [9, 12, 15]) for (const x of [9, 11, 14, 16, 19, 21]) MESAS.push({ x, y });
   const ESPERA_VOCE = [[2, 4], [3, 4], [1, 4], [4, 4], [2, 5], [3, 5], [1, 5], [4, 5], [5, 3], [5, 4]];
   const COPA = [[18, 2.2], [19, 2.2], [20, 2.2], [21, 4], [17.6, 4], [21, 5], [19, 5.2], [18, 5.2], [20, 5.6], [17.4, 5.6]];
   const REUNIAO_GERENTE = [12, 5.3];
@@ -660,8 +660,10 @@
     function atualizar(d) {
       dados = d;
       const ag = (d.agentes || []).filter((a) => a.nome !== "revisor" || true);
-      // mesas: uma por agente, na ordem de sempre (gerente perto da reunião)
-      const ordem = [...ag].sort((a, c) => (a.nome === "gerente" ? -1 : c.nome === "gerente" ? 1 : a.nome.localeCompare(c.nome)));
+      // mesas: uma por agente, os do mesmo departamento lado a lado (Operações, com o gerente, perto da reunião)
+      const DEPS = ["operacoes", "design", "conteudo", "marketing", "programacao", "financas", "juridico"];
+      const posDep = (a) => { const i = DEPS.indexOf(a.departamento); return i < 0 ? DEPS.length : i; };
+      const ordem = [...ag].sort((a, c) => (a.nome === "gerente" ? -1 : c.nome === "gerente" ? 1 : posDep(a) - posDep(c) || a.nome.localeCompare(c.nome)));
       const vistos = new Set();
       ordem.forEach((a, i) => {
         const lugar = MESAS[i % MESAS.length];
