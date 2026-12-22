@@ -57,6 +57,10 @@ def preparar(pedido: str, pasta: Path) -> str:
     exemplos = " e ".join(f"`criativo de {o}`" for o in oc[:2]) if oc else "`criativo <produto ou serviço do pedido>`"
     return ("\n\n## Foco do pedido (vem antes de qualquer ideia)\n"
             + (f"OCASIÃO: **{', '.join(oc)}**. Quem vê a peça tem que reconhecer isso em 1 segundo, pela imagem, sem ler.\n" if oc else "")
+            + "TEXTO: título GRANDE e com peso (a primeira coisa que se lê); nenhum texto menor que 24 px numa peça de 1080 px, incluindo condição, "
+              "frete e botão. Se não couber, corte texto, não diminua a letra.\n"
+              "FUNDO: cenário que conta o assunto (o produto em uso, a loja, a ocasião) ou cor lisa da marca. Parede vazia, sombra de janela e textura "
+              "abstrata de banco de imagem não dizem nada: não use.\n"
             + "Ordem de importância: 1) o que foi pedido, óbvio e bem feito; 2) a marca do cliente; 3) o nível das referências; 4) novidade. "
               "Uma ideia SIMPLES que faz sentido, com acabamento excelente, vale mais que uma ideia diferente que ninguém entende. Nada de "
               "elemento, cenário ou metáfora que não tenha a ver com o pedido.\n"
@@ -92,6 +96,33 @@ def focar(tema: str, pasta: Path, livre: bool = False) -> tuple[str, str]:
     except OSError:
         pass
     return tema, aviso
+
+
+_CENARIO_VAZIO = re.compile(r"\bwalls?\b|\bshadows?\b|\btextures?\b|\btextured\b|\bplaster\b|\bstucco\b|\bconcrete\b|\bgradients?\b|\babstract\b|\bblank\b|"
+                            r"\bempty\b|\bbackdrops?\b|\bminimal(?:ist)?\b|\bparedes?\b|\bsombras?\b|\btexturas?\b|\bvazi[oa]s?\b|\babstrat[oa]s?\b")
+MAX_FOTOS = 3
+
+
+def foto_permitida(busca: str, pasta: Path) -> str:
+    """Vazio = pode buscar no banco de fotos. Senão, o motivo: banco de fotos não é referência nem parede bonita."""
+    m = _CENARIO_VAZIO.search(_plano(busca))
+    if m:
+        return (f"NÃO BUSQUEI \"{busca}\": \"{m.group(0)}\" traz parede, sombra e textura que não contam nada do pedido. Use a foto do cliente, fundo liso na cor da "
+                "marca, ou busque uma CENA do assunto (ex.: \"christmas tree lights gifts\", \"open suitcase clothes travel\", \"menswear store interior\").")
+    arq = Path(pasta) / "fontes" / "foco.json"
+    try:
+        f = json.loads(arq.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        f = {"ocasioes": [], "buscas": 0}
+    if f.get("fotos", 0) >= MAX_FOTOS:
+        return "NÃO BUSQUEI: já foram 3 buscas de foto neste trabalho. Escolha entre as que estão em fontes/fotos, use as do cliente ou fundo liso na cor da marca."
+    f["fotos"] = f.get("fotos", 0) + 1
+    try:
+        arq.parent.mkdir(parents=True, exist_ok=True)
+        arq.write_text(json.dumps(f, ensure_ascii=False), encoding="utf-8")
+    except OSError:
+        pass
+    return ""
 
 
 # ── limpeza do que volta dos sites ──────────────────────────────────────────

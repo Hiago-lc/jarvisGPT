@@ -33,7 +33,7 @@ body {
 .titulo { font-family: var(--fonte-titulo); font-weight: 700; letter-spacing: -.03em; line-height: 1.02; text-wrap: balance; }
 .t-l { font-size: 58px; } .t-m { font-size: 44px; } .t-s { font-size: 34px; }
 .texto { font-size: 30px; line-height: 1.32; color: var(--suave); text-wrap: pretty; }
-.sobre { font-size: 22px; font-weight: 600; letter-spacing: .18em; text-transform: uppercase; }
+.sobre { font-size: 26px; font-weight: 600; letter-spacing: .18em; text-transform: uppercase; }
 .serif { font-family: "Fraunces", "Playfair Display", Georgia, serif; font-weight: 600; letter-spacing: -.02em; }
 .italico { font-style: italic; }
 .vazado { color: transparent; -webkit-text-stroke: 2.5px currentColor; }
@@ -52,8 +52,8 @@ body {
   background: var(--destaque); color: var(--fundo); font: 800 46px/0.95 var(--fonte-titulo); letter-spacing: -.03em;
   transform: rotate(-12deg); box-shadow: 0 20px 50px -20px rgba(0,0,0,.55);
 }
-.selo small { display: block; font-size: 22px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
-.tag { display: inline-block; padding: 10px 18px; border-radius: 999px; font: 600 22px/1 var(--fonte-texto);
+.selo small { display: block; font-size: 26px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.tag { display: inline-block; padding: 10px 18px; border-radius: 999px; font: 600 26px/1 var(--fonte-texto);
   background: color-mix(in srgb, var(--tinta) 12%, transparent); border: 1px solid color-mix(in srgb, var(--tinta) 22%, transparent); }
 .logo { height: 54px; width: auto; object-fit: contain; align-self: flex-start; }
 

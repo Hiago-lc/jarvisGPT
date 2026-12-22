@@ -473,14 +473,18 @@ def fontes_de_imagem() -> str:
 
 @mcp.tool()
 def buscar_fotos(busca: str, pasta: str = "fontes/fotos", orientacao: str = "vertical", quantidade: int = 6) -> str:
-    """Fotos REAIS de banco (Pexels e Unsplash, uso comercial livre), em alta: ambientes, texturas, natureza,
-    objetos genéricos, pessoas genéricas. Busque em inglês e com palavras concretas ("christmas ornaments dark
+    """Fotos REAIS de banco para COMPOR a cena (não são referência de design: para isso use `referencias`). Só quando
+    o cliente não tem a foto e a cena conta o assunto do pedido: decoração de Natal, mala aberta, praia, loja. Parede,
+    sombra, textura e fundo abstrato são recusados. No máximo 3 buscas por trabalho. Busque em inglês e com palavras concretas ("christmas ornaments dark
     green background bokeh lights flat lay"). orientacao: vertical, horizontal ou quadrada. Baixa as melhores
     em `pasta` e grava os créditos em creditos.txt. Monte uma `prancha` e escolha antes de usar. Grátis."""
     import json
-    from haizen.producao import imagens
+    from haizen.producao import foco, imagens
+    recusa = foco.foto_permitida(busca, _pasta())
+    if recusa:
+        return recusa
     try:
-        r = imagens.buscar_fotos(busca, _dentro(pasta), orientacao, quantidade)
+        r = imagens.buscar_fotos(busca, _dentro(pasta), orientacao, min(quantidade, 6))
     except imagens.SemFonte as e:
         return f"ERRO: {e}"
     return json.dumps(r, ensure_ascii=False, indent=1)

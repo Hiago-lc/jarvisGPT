@@ -293,6 +293,10 @@ _COMPOSICAO_JS = r"""([W, H]) => {
   const soltos = lista.filter(b => !alinhado(b)).map(b => b.txt);
   const margem = Math.min(W, H) * 0.045;
   const colados = lista.filter(b => b.r.left < margem || b.r.top < margem || W - b.r.right < margem || H - b.r.bottom < margem).map(b => b.txt);
+  // Letra que some no celular (só em peça de rede social; um rodapé legal sozinho passa).
+  const social = W <= 1300 && H >= W * 0.8;
+  const miudos = !social ? [] : [...blocos.entries()].filter(([b, ts]) => Math.max(...ts.map(t => t.tam)) < W * 0.022 && !decor(b)
+      && b.textContent.trim().length > 2).map(([b, ts]) => `${b.textContent.trim().replace(/\s+/g, ' ').slice(0, 30)} (${Math.round(Math.max(...ts.map(t => t.tam)))}px)`);
   let cortados = 0;
   for (const el of document.body.querySelectorAll('img, svg, div, span, i')) {
     if (el.closest('svg') && el.tagName !== 'svg') continue;
@@ -305,7 +309,7 @@ _COMPOSICAO_JS = r"""([W, H]) => {
   return { blocos: lista.length, herois: porTam.slice(0, 3).map(b => ({ txt: b.txt, tam: Math.round(b.tam) })),
            razao_heroi: porTam.length > 1 ? +(porTam[0].tam / porTam[1].tam).toFixed(2) : 9,
            niveis: eixos(lista.map(b => b.tam * W / 100)), familias: [...familias], efeitos: [...efeitos],
-           soltos, colados, cortados };
+           soltos, colados, cortados, miudos };
 }"""
 
 
@@ -359,6 +363,8 @@ def avisos_de_composicao(m: dict, linguagem: str = "premium") -> list[str]:
                   + ". Defina 1–2 eixos (ex.: margem esquerda e centro) e alinhe tudo a eles.")
     if m.get("colados"):
         av.append("texto colado na borda (margem < 4,5%): " + "; ".join(f'"{t}"' for t in m["colados"][:3]))
+    if len(m.get("miudos") or []) >= 2:
+        av.append("letra miúda, ilegível no celular: " + "; ".join(m["miudos"][:5]) + ". Aumente para 24 px ou mais (em 1080 de largura) ou corte o texto.")
     if m.get("cortados", 0) >= lim["cortados"]:
         av.append(f"{m['cortados']} elementos cortados pela borda: sangrar 1 elemento é intenção; vários é bagunça.")
     return av

@@ -1212,6 +1212,7 @@ async function abrirTrabalho(id, recarregar) {
       <div id="galeria-trabalho"></div>
       ${t.entrega ? `<details class="relatorio"${t.pasta ? "" : " open"}><summary>Relatório do agente</summary><div class="entrega">${esc(t.entrega)}</div></details>` : t.status === "executando" || t.status === "na_fila" ? '<p class="sub">Ainda sem entrega. Esta tela atualiza sozinha.</p>' : ""}
       ${pode ? `<div class="campos" style="margin-top:14px">${campo({ nome: "ajuste", rotulo: "Se quiser outra versão, diga o que mudar (só isso muda; o resto fica igual)", tipo: "textarea", largo: true })}
+        ${["criativos", "designer", "social", "video"].includes(t.agente) ? campo({ nome: "recriar", rotulo: "Refazer do zero, com outras referências (marque se não gostou da peça inteira)", tipo: "checkbox", valor: false, largo: true }) : ""}
         <div class="largo"><span class="rotulo-anexos">Arquivos novos para esta versão (opcional)</span><div id="aj-anexos" class="anexos-caixa"></div></div></div>` : ""}`,
     aoAbrir: (corpo) => {
       galeriaTrabalho(t, $("#galeria-trabalho")); if (pode) sel = seletorAnexos($("#aj-anexos", corpo), corpo);
@@ -1227,8 +1228,8 @@ async function abrirTrabalho(id, recarregar) {
       ...excluir,
       ...(t.pasta ? [{ texto: "Abrir pasta", acao: async () => { await abrirNoDrive(() => api("POST", `trabalhos/${t.id}/pasta`, {})); return false; } }] : []),
       { texto: "Pedir nova versão", acao: async (v) => {
-        if (!v.ajuste.trim()) throw new Error("Escreva o que deve mudar na nova versão.");
-        await api("POST", `trabalhos/${t.id}/refazer`, { ajuste: v.ajuste, anexos: exigirAnexosProntos(sel) }); avisar("Nova versão na fila"); recarregar();
+        if (!v.ajuste.trim() && !v.recriar) throw new Error("Escreva o que deve mudar na nova versão.");
+        await api("POST", `trabalhos/${t.id}/refazer`, { ajuste: v.ajuste, recriar: !!v.recriar, anexos: exigirAnexosProntos(sel) }); avisar("Nova versão na fila"); recarregar();
       } },
       { texto: "Fechar", acao: () => {} },
       { texto: "Aprovar", classe: "primario", acao: async () => { await api("POST", `trabalhos/${t.id}/aprovar`, {}); avisar("Entrega aprovada"); recarregar(); } },
@@ -4667,7 +4668,8 @@ ROTAS.aovivo = async (param) => {
         <div class="av-palco" id="av-palco"></div>
         <div class="av-legenda"><span id="av-legenda"></span><button class="botao pequeno" id="av-seguir" hidden>Voltar ao vivo</button></div>
         <div class="av-tira" id="av-tira" aria-label="Versões, da mais nova para a mais antiga"></div>
-        <details class="av-refs" id="av-refs" hidden><summary></summary><div class="av-tira"></div></details></div>
+        <details class="av-refs" id="av-refs" open hidden><summary></summary><div class="av-tira"></div></details>
+        <details class="av-refs" id="av-fotos" hidden><summary></summary><div class="av-tira"></div></details></div>
       <aside class="av-dir"><section class="av-chat" id="av-chat" hidden><h2>Falar com o agente</h2><div id="av-recados" aria-live="polite"></div>
           <form id="av-form"><textarea name="texto" rows="2" placeholder="Ex.: troca o fundo por algo mais natalino e aumenta o preço" aria-label="Recado para o agente"></textarea>
             <div id="av-anexos" class="anexos-caixa"></div><button class="botao primario">Enviar</button></form></section>
@@ -4742,9 +4744,10 @@ ROTAS.aovivo = async (param) => {
       caixa.hidden = false; $("#av-vazio").hidden = true; $("#av-abrir").hidden = false; caixa.classList.toggle("parado", !d.rodando);
       $("#av-agora").textContent = d.agora ? `${d.agora.quem === "diretor" ? "Diretor de criação avaliando: " : ""}${d.agora.texto}` : `${STATUS_TRAB[d.status] || d.status}${l.fila ? ` · ${l.fila} na fila` : ""}`;
       relogio(); conversa(); await palco();
-      const pecas = d.quadros.filter((q) => q.papel !== "referencia" && q.papel !== "material").reverse(), refs = d.quadros.filter((q) => q.papel === "referencia" || q.papel === "material").reverse();
+      const pecas = d.quadros.filter((q) => q.papel !== "referencia" && q.papel !== "material").reverse(), refs = d.quadros.filter((q) => q.papel === "referencia").reverse(), fotos = d.quadros.filter((q) => q.papel === "material").reverse();
       const kt = d.quadros.map((q) => q.n).join();
-      if (kt !== ultimaTira) { ultimaTira = kt; tira($("#av-tira"), pecas); $("#av-refs").hidden = !refs.length; $("#av-refs summary").textContent = `Referências e fotos que ele está usando (${refs.length})`; tira($("#av-refs .av-tira"), refs); }
+      if (kt !== ultimaTira) { ultimaTira = kt; tira($("#av-tira"), pecas); $("#av-refs").hidden = !refs.length; $("#av-refs summary").textContent = `Referências de design (${refs.length})`; tira($("#av-refs .av-tira"), refs);
+        $("#av-fotos").hidden = !fotos.length; $("#av-fotos summary").textContent = `Fotos de banco e material para montar a peça (${fotos.length})`; tira($("#av-fotos .av-tira"), fotos); }
       marcar();
       $("#av-plano").hidden = !d.plano.length;
       $("#av-plano ul").innerHTML = d.plano.map((x) => `<li class="${x.s === "completed" ? "feito" : x.s === "in_progress" ? "fazendo" : ""}">${esc(x.texto)}</li>`).join("");

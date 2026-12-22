@@ -248,8 +248,12 @@ def situacao_projeto(etapas: list[dict]) -> str:
     return "andamento"
 
 
-def refazer(tid: int, ajuste: str, anexos: list | None = None) -> dict:
-    """Devolve à fila com o ajuste pedido, mantendo o histórico no pedido."""
+def refazer(tid: int, ajuste: str, anexos: list | None = None, recriar: bool = False) -> dict:
+    """Devolve à fila com o ajuste pedido, mantendo o histórico no pedido. `recriar`: a peça é feita de novo,
+    com outras referências, em vez de remendar a versão anterior."""
+    if recriar:
+        from haizen.pesquisa import RECOMECO
+        ajuste = f"{RECOMECO}. {(ajuste or '').strip() or 'Não gostei do resultado.'}"
     t = store.trabalho(tid)
     if t is None:
         raise KeyError(f"não existe o trabalho {tid}")

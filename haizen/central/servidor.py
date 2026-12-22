@@ -714,7 +714,7 @@ class _Handler(BaseHTTPRequestHandler):
                 return _trabalho(t)
             if len(partes) == 2 and partes[1] == "refazer" and metodo == "POST":
                 c = self._corpo()
-                novo = servicos.refazer(tid, c.get("ajuste", ""), c.get("anexos") or [])
+                novo = servicos.refazer(tid, c.get("ajuste", ""), c.get("anexos") or [], recriar=bool(c.get("recriar")))
                 worker.iniciar()
                 return _trabalho(novo)
         return _NAO_ACHOU

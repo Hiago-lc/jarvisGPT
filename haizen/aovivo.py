@@ -188,6 +188,18 @@ def _passos_da_linha(e: dict, d: dict, quem: str) -> list[dict]:
     return out
 
 
+def anotar(tid: int, texto: str) -> None:
+    """Um passo do próprio Atlas (antes de o agente começar). Texto vazio encerra o último."""
+    with _TRAVA:
+        e = _estado(int(tid))
+        for k in [k for k in e["abertos"] if str(k).startswith("atlas-")]:
+            e["abertos"].pop(k)
+        if texto:
+            ident = f"atlas-{len(e['passos'])}-{time.time()}"
+            e["abertos"][ident] = time.time()
+            e["passos"].append({"q": time.time(), "t": "passo", "quem": "atlas", "texto": texto[:200], "id": ident})
+
+
 # ── a pasta → quadros ───────────────────────────────────────────────────────
 def _papel(rel: str) -> str:
     r = rel.lower()

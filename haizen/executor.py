@@ -620,7 +620,8 @@ Você é diretor de arte sênior de agência premiada. A régua: a peça poderia
 anúncio de marca grande. "Correto" não basta; parecer template é reprovação.
 
 ### 1. Pesquisa visual (SEMPRE, antes de desenhar; sem ela a entrega é reprovada)
-- 2 buscas com `referencias(...)` (no máximo 4), EM PORTUGUÊS, curtas e literais, com o que foi pedido: primeiro
+- Se o CLAUDE.md tiver a seção "Referências (já pesquisadas...)", a pesquisa está FEITA: use aquelas. Senão, 2 buscas com
+  `referencias(...)` (no máximo 4), EM PORTUGUÊS, curtas e literais, com o que foi pedido: primeiro
   `criativo de <ocasião ou produto>` (ex.: "criativo de natal", "criativo de ano novo"); depois a mesma coisa com o
   segmento ("criativo de natal loja masculina"). Nada de inglês, de estilo solto ou de outro assunto. Em vídeo, `video=true`.
 - Escolha só as que são do MESMO ASSUNTO e do MESMO TIPO de peça do pedido, com acabamento de agência. Descarte
@@ -837,6 +838,23 @@ def _foco_do_pedido(t: dict, pasta: Path, revisao: bool = False) -> str:
     except Exception as e:  # noqa: BLE001 - ajuda a busca, não pode travar o trabalho
         print(f"[HAIZEN] foco do pedido: {e}")
         return ""
+
+
+def _pesquisar(t: dict, pasta: Path, revisao: bool) -> str:
+    """As referências são escolhidas ANTES de o agente começar (haizen.pesquisa)."""
+    if revisao or t["agente"] not in VISUAIS:
+        return ""
+    from haizen import aovivo, pesquisa
+    try:
+        return pesquisa.preparar(t, pasta, lambda x: aovivo.anotar(t["id"], x))
+    except Cancelado:
+        raise
+    except Exception as e:  # noqa: BLE001 - sem ela, o agente pesquisa sozinho
+        print(f"[HAIZEN] pesquisa de referências: {e}")
+        return ""
+    finally:
+        aovivo.anotar(t["id"], "")
+        _checar_cancelado()
 
 
 def _ganchos(pasta: Path) -> list[str]:
@@ -1280,7 +1298,7 @@ def instrucoes_da_pasta(pasta: Path, marca: Path | None, projeto: Path | None, a
         "exportado para PDF. Planilhas em .csv. Não crie PDF, HTML ou documento de relatório, briefing interno ou revisão.",
         "- Acabamento de agência (o padrão das peças): fundo FOTOGRÁFICO com profundidade (luz, bokeh, textura real), não "
         "ilustração chapada desenhada em CSS. Ordem de escolha do fundo: 1) fotos do cliente; 2) `buscar_fotos` quando uma "
-        "foto genérica serve (ambiente, textura, natureza, objetos de época); 3) `gerar_imagem` quando a cena precisa ser "
+        "cena do assunto falta (objetos da época, natureza, loja; nunca parede, sombra ou textura); 3) `gerar_imagem` quando a cena precisa ser "
         "específica (composição com espaço para o texto, cores da marca, objeto exato). Rode `fontes_de_imagem()` antes de "
         "decidir; se nenhuma fonte estiver pronta, siga com o material do cliente e diga em Pendências.",
         "- O fundo é UMA foto inteira que já tem a cena (ex.: \"christmas flat lay dark green background ornaments "
@@ -1484,6 +1502,10 @@ _CHECKLIST_QA = """
 CHECKLIST (responda cada item com true/false no campo "checklist"; qualquer false reprova):
 - "conceito_visivel": dá para dizer a Ideia da peça olhando só para ela, e não é só "oferta + foto"?
 - "um_heroi": existe UM elemento dominante; nada mais disputa com ele?
+- "legivel_no_celular": o título é grande e forte (não fino e tímido), e TODO texto (condição, frete, botão) se lê num celular
+  a um braço de distância?
+- "fundo_com_sentido": o fundo ajuda a contar o assunto (cenário do tema, do uso ou da loja), e não é parede, sombra ou textura
+  qualquer? Fundo liso na cor da marca é aceitável.
 - "fiel_ao_pedido": a ocasião, o tema e o produto do pedido são reconhecidos em 1 segundo pela IMAGEM, e nada na peça é
   estranho a eles (objeto, cenário ou metáfora sem relação)?
 - "leitura_1s": a oferta/mensagem principal é entendida em 1 segundo?
@@ -1824,6 +1846,12 @@ def _executar(t: dict) -> Path:
                 anterior = store.trabalho(int(t.get("revisao_de") or 0)) if t.get("revisao_de") else None
                 revisao = bool(anterior and anterior.get("pasta") and Path(anterior["pasta"]).is_dir()
                                and (t.get("ajuste") or "").strip())
+                if revisao and t["agente"] in VISUAIS:
+                    from haizen import pesquisa
+                    if pesquisa.e_recomeco(t["ajuste"]):     # rejeitou a peça inteira: cria de novo, não remenda
+                        revisao = False
+                        if not sessao:
+                            prompt += pesquisa.texto_do_recomeco(anterior, t["ajuste"])
                 if revisao and not sessao and not t.get("retomar"):
                     grandes = _copiar_versao_anterior(Path(anterior["pasta"]), pasta)
                     prompt = prompt_de_revisao(t, anterior, grandes)
@@ -1838,13 +1866,16 @@ def _executar(t: dict) -> Path:
                         kit.copiar_para(pasta, kit.montar(Path(marca), (cli or {}).get("nome", "")))
                     except Exception as e:  # noqa: BLE001 - o kit ajuda, não pode travar o trabalho
                         print(f"[HAIZEN] kit da marca: {e}")
+                store.atualizar(t["id"], pasta=str(pasta))     # já aparece no Ao vivo durante a pesquisa
+                pesquisado = _pesquisar(t, pasta, revisao)
                 (pasta / "CLAUDE.md").write_text(instrucoes_da_pasta(pasta, marca, projeto, t["agente"], revisao,
-                                                                     t.get("cliente_id")) + _foco_do_pedido(t, pasta, revisao)
+                                                                     t.get("cliente_id")) + _foco_do_pedido(t, pasta, revisao) + pesquisado
                                                  + novo_repertorio(t, pasta, revisao) + _SOBRE_RECADOS,
                                                  encoding="utf-8")
                 store.atualizar(t["id"], pasta=str(pasta))
                 leitura = [p for p in (marca, projeto, pasta_haizen(), pasta_aprovados(),
-                                       Path(anterior["pasta"]) if revisao else None) if p is not None]
+                                       Path(anterior["pasta"]) if anterior and anterior.get("pasta")
+                                       and Path(anterior["pasta"]).is_dir() else None) if p is not None]
                 leitura = list(dict.fromkeys(leitura))
                 modelo_ag = uso.modelo("agentes", agente.extras.get("modelo", ""))
                 r = _producao_continuavel(t, prompt, pasta, leitura, sessao, ref, modelo_ag)
