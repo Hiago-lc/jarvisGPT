@@ -710,8 +710,10 @@ class _Handler(BaseHTTPRequestHandler):
                 return _trabalho(t)
             if len(partes) == 2 and partes[1] == "tentar" and metodo == "POST":
                 t = servicos.tentar_de_novo(tid)
+                if worker.pausado_ate():              # você mandou tentar agora: não espera o horário do limite
+                    worker.liberar_limite()
                 worker.iniciar()
-                return _trabalho(t)
+                return _trabalho(store.trabalho(tid) or t)
             if len(partes) == 2 and partes[1] == "refazer" and metodo == "POST":
                 c = self._corpo()
                 novo = servicos.refazer(tid, c.get("ajuste", ""), c.get("anexos") or [], recriar=bool(c.get("recriar")))

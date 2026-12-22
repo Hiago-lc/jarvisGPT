@@ -156,6 +156,8 @@ def retomar() -> dict:
         _arq_pausa().unlink()
     except FileNotFoundError:
         pass
+    if pausado_ate():
+        liberar_limite()
     iniciar()
     return estado()
 
@@ -195,6 +197,56 @@ def agendar_retomada(quando: float) -> None:
     tm.daemon = True
     tm.start()
     _retomada.update(timer=tm, em=quando)
+    _vigiar_limite()
+
+
+# ── limite que voltou antes da hora (você reiniciou o limite ou comprou uso extra) ──
+_vigia: dict = {"timer": None, "cedo": 0.0}
+VIGIA_S = 120.0
+
+
+def _vigiar_limite() -> None:
+    """Enquanto espera, confere a cada 2 min se o Claude já liberou. Só lê os números do "Seu uso"."""
+    if _vigia["timer"] is not None:
+        _vigia["timer"].cancel()
+    tm = threading.Timer(VIGIA_S, _conferir_limite)
+    tm.daemon = True
+    tm.start()
+    _vigia["timer"] = tm
+
+
+def _conferir_limite() -> None:
+    import time as _t
+    if not pausado_ate():
+        return
+    livre = False
+    # retomou cedo e bateu no limite de novo: espera 15 min antes de acreditar nos números outra vez
+    if _t.time() - _vigia["cedo"] > 900:
+        try:
+            from haizen import assinatura
+            livre = assinatura.liberado(assinatura.limites(forcar=True))
+        except Exception as e:  # noqa: BLE001 - sem os números, espera o horário
+            print(f"[HAIZEN] conferindo o limite: {e}")
+    if livre:
+        _vigia["cedo"] = _t.time()
+        _avisar("O Claude já liberou. Os trabalhos parados voltaram.")
+        liberar_limite()
+    else:
+        _vigiar_limite()
+
+
+def liberar_limite() -> int:
+    """Para de esperar o horário e retoma já o que o limite parou."""
+    if _retomada["timer"] is not None:
+        _retomada["timer"].cancel()
+    _retomada.update(timer=None, em=0.0)
+    with contextlib.suppress(Exception):
+        from haizen import uso
+        uso.limpar_limite()
+    with contextlib.suppress(Exception):
+        from haizen import assinatura
+        assinatura.esquecer()                     # os 100% guardados seguravam a fila no modo econômico
+    return retomar_apos_limite()
 
 
 def pausado_ate() -> float:

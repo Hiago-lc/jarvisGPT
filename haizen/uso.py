@@ -183,6 +183,13 @@ def marcar_limite(texto: str) -> None:
         pass
 
 
+def limpar_limite() -> None:
+    """O limite liberou antes do horário: nem um reinício do Atlas volta a esperar por ele."""
+    c = config()
+    if c.pop("limite", None) is not None:
+        _arq_config().write_text(json.dumps(c, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
 def resumo(dias: int = 7) -> dict:
     agora = time.time()
     inicio_hoje = dt.datetime.combine(dt.date.today(), dt.time()).timestamp()

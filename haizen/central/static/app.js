@@ -1262,7 +1262,9 @@ ROTAS.agentes = async (param) => {
         ? `<span class="eco-aviso" title="${esc(fila.economia.motivo)}">Modo econômico · ${esc(fila.economia.modo === "leve" ? "pesados esperando" : "só urgentes")}</span>` : ""}${fila.pausada
         ? `<span class="sub">Fila pausada${fila.na_fila ? `: ${fila.na_fila} esperando` : ""}${fila.rodando ? ` (o nº ${fila.rodando} ainda termina)` : ""}</span><button class="botao primario" id="fila-retomar">Retomar fila</button>`
         : `<button class="botao" id="fila-pausar" title="Para de começar trabalhos novos. O que está rodando termina (ou cancele ele).">Pausar fila</button>`}</div></div>
-    ${fila.economia && fila.economia.modo !== "normal" && !fila.pausada ? `<div class="traf-faixa eco-faixa"><strong>Modo econômico ligado.</strong> ${esc(fila.economia.motivo)}
+    ${fila.limite_ate && !fila.pausada ? `<div class="traf-faixa eco-faixa"><strong>Esperando o limite do Claude.</strong> Volta sozinho às ${new Date(fila.limite_ate * 1000).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}, ou antes, se o limite liberar.
+      <button class="botao primario" id="fila-ja-liberou">Já liberou, retomar agora</button></div>` : ""}
+    ${fila.economia && fila.economia.modo !== "normal" && !fila.pausada && !fila.limite_ate ? `<div class="traf-faixa eco-faixa"><strong>Modo econômico ligado.</strong> ${esc(fila.economia.motivo)}
       Para rodar algo agora, abra o trabalho e marque <em>Urgente</em>. Dá para desligar em Uso do Claude.</div>` : ""}
     <div class="colunas" style="grid-template-columns:minmax(0,1fr) minmax(0,1.6fr)">
       <section class="bloco"><h2>Pedir um trabalho</h2>
@@ -1284,6 +1286,7 @@ ROTAS.agentes = async (param) => {
     await api("POST", "trabalhos/fila/pausar", {});
     avisar(fila.rodando ? `Fila pausada. O trabalho ${fila.rodando} ainda está rodando: abra ele para cancelar.` : "Fila pausada"); recarregar();
   });
+  $("#fila-ja-liberou")?.addEventListener("click", async () => { await api("POST", "trabalhos/fila/retomar", {}); avisar("Trabalhos retomados de onde pararam"); recarregar(); });
   $("#fila-retomar")?.addEventListener("click", async () => { await api("POST", "trabalhos/fila/retomar", {}); avisar("Fila retomada"); recarregar(); });
   $("#delegar").addEventListener("submit", async (e) => {
     e.preventDefault();

@@ -1,6 +1,7 @@
 """Uso do Claude anotado em cada chamada, modelos por área e avisos."""
 import json
 import os
+import time
 import subprocess
 import tempfile
 import unittest
@@ -218,6 +219,62 @@ class RevisaoGeralTests(unittest.TestCase):
         with patch("haizen.worker.iniciar"), patch("haizen.executor.claude_disponivel", return_value="claude"):
             self.assertEqual(worker.retomar_apos_limite(), 1)
         self.assertEqual(store.trabalho(t["id"])["status"], "na_fila")
+
+
+class LimiteLiberadoAntesTests(unittest.TestCase):
+    """O dono reinicia o limite antes do horário: a fila tem que perceber."""
+    def setUp(self):
+        import tempfile
+        from haizen import store, worker
+        self.dir = tempfile.TemporaryDirectory()
+        self.env = patch.dict(os.environ, {"JARVIS_DATA_DIR": self.dir.name, "HAIZEN_DB": os.path.join(self.dir.name, "h.db")})
+        self.env.start()
+        self.w, self.store = worker, store
+        t = store.criar_trabalho("criativos", "peça", "claude")
+        self.tid = t["id"]
+        store.atualizar(self.tid, status="erro", erro=worker.LIMITE_MARCA + " volta sozinho às 19:00.")
+        worker._vigia.update(cedo=0.0)
+        worker.agendar_retomada(time.time() + 7200)
+        self.ini = patch("haizen.worker.iniciar")
+        self.ini.start()
+
+    def tearDown(self):
+        for d in (self.w._retomada, self.w._vigia):
+            if d["timer"] is not None:
+                d["timer"].cancel()
+        self.w._retomada.update(timer=None, em=0.0)
+        self.w._vigia.update(timer=None, cedo=0.0)
+        self.ini.stop()
+        self.env.stop()
+        self.dir.cleanup()
+
+    def _numeros(self, sessao, semana=40, **extra):
+        return patch("haizen.assinatura.limites", return_value={"ok": True, "sessao": {"pct": sessao}, "semana": {"pct": semana}, **extra})
+
+    def test_percebe_sozinho_e_retoma(self):
+        for caso in (dict(sessao=100), dict(sessao=2, semana=100), dict(sessao=2, velho=True)):
+            with self._numeros(**caso):
+                self.w._conferir_limite()
+            self.assertTrue(self.w.pausado_ate(), caso)
+        with self._numeros(3):
+            self.w._conferir_limite()
+        self.assertFalse(self.w.pausado_ate())
+        self.assertEqual(self.store.trabalho(self.tid)["status"], "na_fila")
+
+    def test_nao_fica_batendo_no_limite(self):
+        self.w._vigia["cedo"] = time.time() - 60
+        with self._numeros(3):
+            self.w._conferir_limite()
+        self.assertTrue(self.w.pausado_ate())
+
+    def test_botao_retoma_na_hora_e_vale_depois_de_reiniciar(self):
+        from haizen import uso
+        uso.marcar_limite("You've hit your session limit · resets 7pm")
+        self.assertIn("limite", uso.config())
+        self.w.retomar()
+        self.assertFalse(self.w.pausado_ate())
+        self.assertFalse(uso.config().get("limite"))
+        self.assertEqual(self.store.trabalho(self.tid)["status"], "na_fila")
 
 
 class ContinuacaoTests(unittest.TestCase):

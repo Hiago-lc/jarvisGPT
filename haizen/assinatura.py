@@ -99,6 +99,16 @@ def veredito(semana: dict | None, sessao: dict | None) -> dict:
             "limite_em": quando}
 
 
+def liberado(d: dict) -> bool:
+    """Números FRESCOS dizendo que nenhuma janela está no limite."""
+    vistas = [d[n] for n, _ in JANELAS.values() if d.get(n)]
+    return bool(d.get("ok") and not d.get("velho") and vistas and all(j["pct"] < 99 for j in vistas))
+
+
+def esquecer() -> None:
+    _cache.clear()
+
+
 def limites(forcar: bool = False) -> dict:
     """Os limites da assinatura (com cache de 60 s)."""
     agora = time.time()

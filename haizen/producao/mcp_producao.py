@@ -305,7 +305,7 @@ def folha_de_contato(video: str, saida: str = "", quadros: int = 12) -> str:
 
 
 @mcp.tool()
-def fotos_do_produto(produto: str, site: str = "", internet: bool = True, busca: str = "") -> str:
+def fotos_do_produto(produto: str, site: str = "", busca: str = "") -> str:
     """Fotos do PRODUTO do anúncio. Primeiro acha o produto no site da loja do cliente (nome exato, preço, fotos) e depois
     procura na internet fotos profissionais do MESMO produto (modelo vestindo, estúdio). `produto`: como a loja chama
     ("polo ralph lauren masculina azul marinho"). `site`: domínio da loja; vazio = o do cadastro. `busca`: o nome do
@@ -319,7 +319,7 @@ def fotos_do_produto(produto: str, site: str = "", internet: bool = True, busca:
             site = json.loads((_pasta() / "fontes" / "cliente.json").read_text(encoding="utf-8")).get("site") or ""
         except (OSError, ValueError):
             pass
-    r = fotos.do_produto(produto, _pasta(), site, internet, busca=busca)
+    r = fotos.do_produto(produto, _pasta(), site, busca=busca)
     linhas = []
     if not site:
         linhas.append("AVISO: sem o site da loja no cadastro. Ache com WebSearch (nome da loja) e chame de novo passando `site`.")

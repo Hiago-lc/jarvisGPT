@@ -1596,6 +1596,8 @@ CHECKLIST (responda cada item com true/false no campo "checklist"; qualquer fals
 
 def sem_layout(pasta: Path, arquivos: list[Path]) -> list[str]:
     """Peças finais desenhadas do zero (fora dos layouts prontos), sem motivo declarado."""
+    if any((pasta / "fontes" / "referencias" / "dono").glob("recado-*")):
+        return []                                # o dono mandou outra referência no meio do trabalho: vale seguir ela à mão
     try:
         if re.search(r"(?im)^\W*sem layout:\s*\S", (pasta / "fontes" / "direcao.md").read_text(encoding="utf-8", errors="replace")):
             return []
