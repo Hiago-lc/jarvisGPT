@@ -24,7 +24,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from haizen import store
+from haizen import recados, store
 
 IMAGENS = {".png", ".jpg", ".jpeg", ".webp"}
 VIDEOS = {".mp4", ".mov", ".webm"}
@@ -451,7 +451,8 @@ def ver(tid: int) -> dict:
                          "q": passos[-1]["q"] if passos else e["inicio"] or time.time(), "quem": passos[-1]["quem"] if passos else "agente"}
         return {**_cartao(t), "pedido": (t.get("pedido") or "")[:600], "rodando": rodando, "inicio": e["inicio"], "hora": time.time(),
                 "agora": agora, "plano": e["plano"], "passos": [{k: p[k] for k in ("q", "t", "quem", "texto")} for p in passos],
-                "quadros": [{k: x[k] for k in ("n", "q", "nome", "tipo", "papel", "versao")} for x in e["quadros"]], "texto": texto}
+                "quadros": [{k: x[k] for k in ("n", "q", "nome", "tipo", "papel", "versao")} for x in e["quadros"]], "texto": texto, "recados": recados.listar(tid),
+                "aceita_recado": rodando and t["agente"] != "gerente" and t.get("executor") == "claude"}
 
 
 def quadro(tid: int, n: int) -> Path:

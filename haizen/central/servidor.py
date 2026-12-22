@@ -476,6 +476,10 @@ class _Handler(BaseHTTPRequestHandler):
             return self._trabalhos(metodo, partes[1:], q)
         if partes == ["escritorio"] and metodo == "GET":
             return escritorio()
+        if len(partes) == 3 and partes[0] == "aovivo" and partes[2] == "recado" and metodo == "POST":
+            from haizen import recados
+            c = self._corpo()
+            return recados.enviar(int(partes[1]), str(c.get("texto") or ""), c.get("anexos") or [])
         if partes and partes[0] == "aovivo" and metodo == "GET":
             from haizen import aovivo
             if len(partes) == 1:

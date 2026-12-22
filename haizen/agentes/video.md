@@ -14,8 +14,8 @@ Entrega:
 
 Como fazer (com as ferramentas do servidor `producao`, não pelo terminal). Siga o "Padrão de criação da HAIZEN" do CLAUDE.md:
 1. `inventario` da pasta do cliente: clipes, fotos, logo, fontes e músicas. Se houver uma receita para o tipo de vídeo, siga.
-2. Pesquisa: `referencias("<nicho> reels", video=true)` e uma busca de estilo ("kinetic typography ad", "motion design
-   <nicho>"). Abra as capturas, escolha 3 a 5, `prancha` e anote em `fontes/direcao.md` o que pegar de cada (ritmo,
+2. Pesquisa literal, em português, com o que foi pedido: `referencias("video de natal loja", video=true)` e uma segunda com
+   o produto. Abra as capturas, escolha 2 a 5 do mesmo assunto, `prancha` e anote em `fontes/direcao.md` o que pegar de cada (ritmo,
    tipografia, transições, tratamento de cor).
 3. Roteiro em cenas com tempo: gancho nos primeiros 1,5 s (movimento + frase curta e forte), algo muda a cada 1,5–2 s,
    uma ideia por cena, CTA e assinatura com o logo no fim.

@@ -26,6 +26,11 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+_RAIZ = str(Path(__file__).resolve().parents[2])
+if _RAIZ not in sys.path:                      # roda como programa: sem isto, haizen e core não são achados
+    sys.path.insert(0, _RAIZ)
+from haizen.producao import foco  # noqa: E402
+
 _AQUI = Path(__file__).resolve().parent
 if str(_AQUI.parents[1]) not in sys.path:
     sys.path.insert(0, str(_AQUI.parents[1]))
@@ -138,7 +143,7 @@ def _pins_api(tema: str, n: int) -> list[dict]:
     return pins
 
 
-def pins_do_html_de_busca(html: str, n: int) -> list[dict]:
+def pins_do_html_de_busca(html: str, n: int, dominio: str = "pinterest") -> list[dict]:
     """Imagens do Pinterest numa página de resultados de busca de imagens (Bing): cada resultado traz um
     JSON com murl (a imagem) e purl (a página do pin)."""
     import html as h
@@ -149,7 +154,9 @@ def pins_do_html_de_busca(html: str, n: int) -> list[dict]:
         except ValueError:
             continue
         img, pag = d.get("murl") or "", d.get("purl") or ""
-        if "pinimg.com" not in img and "pinterest." not in pag:
+        if dominio == "pinterest" and "pinimg.com" not in img and "pinterest." not in pag:
+            continue
+        if dominio != "pinterest" and dominio not in urllib.parse.urlparse(pag).netloc:
             continue
         alta = re.sub(r"pinimg\.com/(\d+x\d*|originals)/", "pinimg.com/736x/", img)
         if alta in vistos:
@@ -189,6 +196,15 @@ def _pins_por_busca(tema: str, n: int) -> list[dict]:
     return pins[:n]
 
 
+def _do_site(dominio: str, tema: str, n: int) -> list[dict]:
+    """Peças de um site de design (Behance, Designi) pela busca de imagens: vem a arte, não a página."""
+    q = urllib.parse.urlencode({"q": f"site:{dominio} {tema}", "first": 0, "count": 35, "mmasync": 1, "qft": "+filterui:imagesize-large"})
+    req = urllib.request.Request(f"https://www.bing.com/images/async?{q}", headers={"User-Agent": UA, "Accept-Language": "pt-BR,pt;q=0.9"})
+    with urllib.request.urlopen(req, timeout=40) as r:
+        pins = pins_do_html_de_busca(r.read().decode("utf-8", "replace"), 60, dominio)
+    return [{**p, "fonte": dominio.split(".")[0]} for p in foco.ordenar(pins, tema)[:n]]
+
+
 def _arq_vistos() -> Path | None:
     try:
         from core.data_paths import data_dir
@@ -215,7 +231,7 @@ def _novos_primeiro(pins: list[dict], n: int, dias: int = 45) -> list[dict]:
     return pins
 
 
-def _pinterest(tema: str, pasta: Path, n: int = 16) -> dict:
+def _pinterest(tema: str, pasta: Path, n: int = 16, sites: tuple = ()) -> dict:
     """Pinterest: baixa os pins do tema em boa resolução e monta uma grade numerada para o agente VER.
     Tenta a busca do próprio Pinterest e, se ele bloquear (comum em servidor), acha os pins pela busca
     de imagens."""
@@ -224,12 +240,17 @@ def _pinterest(tema: str, pasta: Path, n: int = 16) -> dict:
     pins, motivos = [], []
     for nome, f in (("pinterest", _pins_api), ("busca de imagens", _pins_por_busca)):
         try:
-            pins = _novos_primeiro(f(tema, n * 4), n + 10)
+            # Só o começo da lista: mais fundo o site foge do assunto. Entre esses, os ainda não vistos primeiro.
+            pins = _novos_primeiro(foco.ordenar(f(tema, 40), tema)[:n + 12], n + 4)
         except Exception as e:  # noqa: BLE001
             motivos.append(f"{nome}: {str(e)[:80]}")
             pins = []
         if pins:
             break
+    outros = [x for x in (_tenta(lambda s: _do_site(s, tema, 5), s) for s in sites) if x]
+    if outros:
+        extra = [p for grupo in outros for p in grupo]
+        pins, n = pins[:n - 4] + extra, max(n, n - 4 + len(extra))
     if not pins:
         raise RuntimeError("o Pinterest não devolveu pins para esse tema (" + "; ".join(motivos) + ")")
     destino = pasta / f"pinterest-{_slug(tema)}"
@@ -294,21 +315,23 @@ def referencias(a) -> None:
     q = urllib.parse.quote(tema)
     q_traco = urllib.parse.quote(re.sub(r"\s+", "-", tema.lower()))
     fontes = FONTES_VIDEO if a.video else FONTES
-    escolhidas = [f for f in (a.fontes.split(",") if a.fontes else fontes) if f in fontes]
+    escolhidas = [f for f in (a.fontes.split(",") if a.fontes else fontes) if f in fontes or f == "designi"]
     resultado = {"tema": tema, "capturas": [], "imagens": {}, "falhas": {}}
     if "pinterest" in escolhidas:
         try:
-            pin = _pinterest(tema + (" motion design" if a.video else ""), pasta)
+            sites = tuple(d for f, d in (("designi", "designi.com.br"), ("behance", "behance.net")) if f in escolhidas and not a.video)
+            pin = _pinterest(tema + (" motion design" if a.video else ""), pasta, sites=sites)
             resultado["capturas"].append({"fonte": "pinterest", "url": "pinterest (busca)", "arquivo": pin["arquivo"]})
             resultado["imagens"]["pinterest"] = [p_["orig"] for p_ in pin["pins"]]
             resultado["pinterest"] = pin["pins"]
-            escolhidas = [f for f in escolhidas if f != "pinterest"]
+            ja = {"pinterest", *(p_.get("fonte") for p_ in pin["pins"])}      # já veio na grade: não captura a página de novo
+            escolhidas = [f for f in escolhidas if f not in ja]
         except Exception as e:  # noqa: BLE001
             resultado["falhas"]["pinterest (busca)"] = str(e)[:200]      # tenta a página abaixo
     with sync_playwright() as p:
         b = _navegador(p)
         ctx = b.new_context(viewport={"width": 1440, "height": 1800}, user_agent=UA, locale="pt-BR")
-        for nome in escolhidas:
+        for nome in [f for f in escolhidas if f in fontes]:
             url = fontes[nome].format(q=q, q_traco=q_traco)
             saida = pasta / f"ref-{nome}-{_slug(tema)}.jpg"
             page = ctx.new_page()

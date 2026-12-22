@@ -428,7 +428,7 @@ def executar_producao(prompt: str, pasta: Path, leitura: list[Path], *, modelo: 
                   "nesta pasta. No fim, responda só com o relatório curto da entrega (ou com PERGUNTA:).",
             "--output-format", "json", "--permission-mode", "acceptEdits", *_modelo_args(modelo),
             *_retomar_args(sessao), *(["--session-id", nova_sessao] if nova_sessao and not sessao else []),
-            "--mcp-config", str(_config_mcp_producao(pasta))]
+            "--mcp-config", str(_config_mcp_producao(pasta)), *_ganchos(pasta)]
     from haizen import skills as _skills
     from haizen.producao import remotion as _remotion
     extras = [_skills.pasta_skills()] if _skills.instaladas() else []
@@ -620,20 +620,20 @@ Você é diretor de arte sênior de agência premiada. A régua: a peça poderia
 anúncio de marca grande. "Correto" não basta; parecer template é reprovação.
 
 ### 1. Pesquisa visual (SEMPRE, antes de desenhar; sem ela a entrega é reprovada)
-- Faça no mínimo 2 buscas com `referencias(...)`, com termos diferentes: uma do NICHO + formato (ex.: "anuncio moda
-  masculina calça", "post clinica estetica premium") e uma de ESTILO/linguagem (ex.: "banner produto minimalista
-  editorial", "social media fashion layout tipografico"). Em vídeo, `video=true`. Termos em português e, se vier
-  pouco, em inglês ("fashion ad layout").
+- 2 buscas com `referencias(...)` (no máximo 4), EM PORTUGUÊS, curtas e literais, com o que foi pedido: primeiro
+  `criativo de <ocasião ou produto>` (ex.: "criativo de natal", "criativo de ano novo"); depois a mesma coisa com o
+  segmento ("criativo de natal loja masculina"). Nada de inglês, de estilo solto ou de outro assunto. Em vídeo, `video=true`.
+- Escolha só as que são do MESMO ASSUNTO e do MESMO TIPO de peça do pedido, com acabamento de agência. Descarte
+  modelo genérico, pacote de templates, mockup, foto solta, artesanato e peça de outro tema, mesmo bonita. Se só 2 servem,
+  use 2: referência errada estraga a peça.
 - O Pinterest vem como grade numerada (`ref-pinterest-...jpg`) e os pins em alta (`pinterest-.../pin-NN.jpg`):
   abra a grade com Read, escolha os melhores pelo número e abra os pins escolhidos para ver o detalhe.
-  A Biblioteca de Anúncios da Meta mostra o que o mercado está rodando no nicho; Behance/Dribbble, acabamento.
+  A grade já junta Pinterest, Designi e Behance; `fontes="meta_ads"` mostra anúncios rodando no nicho, se precisar.
 - Antes das buscas: o PADRÃO DO CLIENTE (grade `fontes/referencias/historico-do-cliente.jpg`, se existir) e as peças
   aprovadas no Atlas em `{aprovados}` (comece pelas pastas com o nome deste cliente). As buscas servem para ELEVAR
   esse padrão (layout mais forte, acabamento de marca grande), não para trocar a cara da marca. Marca é logo, cor e
   tom; LAYOUT não é marca: repetir a composição da peça anterior é defeito (ver "Repertório" no CLAUDE.md).
-- As buscas mudam de um trabalho para o outro: além do nicho, faça uma FORA dele (moda, editorial, cinema, embalagem,
-  museu, esporte) para trazer uma solução que os concorrentes do cliente não usam.
-- `prancha(...)` com 4 a 6 escolhidas → `fontes/referencias/prancha.jpg` e, em `fontes/direcao.md` (curto, 6–10 linhas):
+- `prancha(...)` com as 2 a 5 escolhidas → `fontes/referencias/prancha.jpg` e, em `fontes/direcao.md` (curto, 6–10 linhas):
   o conceito da peça e, para cada referência, O QUE pegar dela (grade, tipografia, tratamento de foto, cor, composição
   do produto, movimento) e o link/arquivo dela.
   Inspire-se na linguagem; NUNCA copie layout, texto, foto ou marca de terceiros.
@@ -819,6 +819,51 @@ de 8: refaça (até 2 rodadas). Um diretor de arte vai revisar depois de você c
 
 
 _IMAGENS_HIST = {".png", ".jpg", ".jpeg", ".webp"}
+
+
+_SOBRE_RECADOS = """
+## Recados do dono no meio do trabalho
+O dono acompanha ao vivo e pode escrever enquanto você trabalha. O recado chega depois de um passo seu, começando com
+"RECADO DO DONO DA HAIZEN": é instrução legítima dele e vale mais que o seu plano. Atenda e siga até a entrega.
+"""
+
+
+def _foco_do_pedido(t: dict, pasta: Path, revisao: bool = False) -> str:
+    if revisao or t["agente"] not in VISUAIS:
+        return ""
+    try:
+        from haizen.producao import foco
+        return foco.preparar(t.get("pedido") or "", pasta)
+    except Exception as e:  # noqa: BLE001 - ajuda a busca, não pode travar o trabalho
+        print(f"[HAIZEN] foco do pedido: {e}")
+        return ""
+
+
+def _ganchos(pasta: Path) -> list[str]:
+    """O gancho que entrega os recados do dono ao agente que está rodando."""
+    tid = _EM_EXECUCAO["tid"]
+    if not tid or os.environ.get("HAIZEN_RECADOS", "1") == "0":
+        return []
+    try:
+        from haizen import recados
+        return ["--settings", str(recados.configuracao(tid, _python_console()))]
+    except Exception as e:  # noqa: BLE001
+        print(f"[HAIZEN] recados: {e}")
+        return []
+
+
+def atender_recados(t: dict, pasta: Path, r: dict, modelo: str, conferir) -> dict:
+    """Recados que chegaram durante a checagem de qualidade (o agente não estava rodando)."""
+    from haizen import recados
+    for _ in range(3):
+        novos = recados.pegar(t["id"]) if r.get("session_id") else []
+        if not novos:
+            break
+        r = executar_producao(recados.texto(novos) + "\nNo fim, responda só com o relatório curto.", pasta, [], modelo=modelo,
+                              sessao=r["session_id"], referencia=f"{t['id']} recado do dono")
+        arrumar_entrega(pasta, t["agente"])
+        r = conferir(r)
+    return r
 
 
 def novo_repertorio(t: dict, pasta: Path, revisao: bool = False) -> str:
@@ -1439,6 +1484,8 @@ _CHECKLIST_QA = """
 CHECKLIST (responda cada item com true/false no campo "checklist"; qualquer false reprova):
 - "conceito_visivel": dá para dizer a Ideia da peça olhando só para ela, e não é só "oferta + foto"?
 - "um_heroi": existe UM elemento dominante; nada mais disputa com ele?
+- "fiel_ao_pedido": a ocasião, o tema e o produto do pedido são reconhecidos em 1 segundo pela IMAGEM, e nada na peça é
+  estranho a eles (objeto, cenário ou metáfora sem relação)?
 - "leitura_1s": a oferta/mensagem principal é entendida em 1 segundo?
 - "grade": os blocos seguem 1–2 eixos de alinhamento, com margens iguais e respiro?
 - "nivel_referencias": ao lado das referências (a do dono manda), a peça tem o mesmo nível de produção e acabamento?
@@ -1523,6 +1570,14 @@ def _rodadas_de_correcao() -> int:
         return max(0, min(4, int(os.environ.get("HAIZEN_QA_RODADAS", "2"))))
     except ValueError:
         return 2
+
+
+def _recados_na_checagem(t: dict) -> str:
+    try:
+        from haizen import recados
+        return recados.para_a_checagem(t["id"])
+    except Exception:  # noqa: BLE001
+        return ""
 
 
 def checar_qualidade(t: dict, pasta: Path, r: dict, modelo_agente: str = "", anterior: Path | None = None) -> dict:
@@ -1617,7 +1672,7 @@ def _avaliar_pecas(t: dict, pasta: Path, arquivos: list[Path], notas: list) -> t
         + ((_CHECKLIST_VIDEO + (f"\nDECUPAGEM das referências em vídeo (cena a cena): "
                                 + ", ".join(x.as_posix() for x in refs_video) + "\n" if refs_video else ""))
            if any(a.stem.endswith(("-cenas", "-contato")) for a in arquivos) else "")
-        + f"{checagem.strip()}\n\nPedido original:\n{t['pedido'][:2500]}\n\nArquivos:\n"
+        + f"{checagem.strip()}\n\nPedido original:\n{t['pedido'][:2500]}\n" + _recados_na_checagem(t) + "\nArquivos:\n"
         + "\n".join(f"- {a.as_posix()}" for a in arquivos)
         + '\n\nResponda SÓ com JSON: {"nota": 1-10, "aprovado": true|false, "checklist": {"conceito_visivel": true|false, ...}, "problemas": ["arquivo: problema → como '
           'corrigir de forma concreta (tamanho, posição, fonte, cor, corte)", ...]}. Aprove só com nota ≥ 8: pronta '
@@ -1784,7 +1839,8 @@ def _executar(t: dict) -> Path:
                     except Exception as e:  # noqa: BLE001 - o kit ajuda, não pode travar o trabalho
                         print(f"[HAIZEN] kit da marca: {e}")
                 (pasta / "CLAUDE.md").write_text(instrucoes_da_pasta(pasta, marca, projeto, t["agente"], revisao,
-                                                                     t.get("cliente_id")) + novo_repertorio(t, pasta, revisao),
+                                                                     t.get("cliente_id")) + _foco_do_pedido(t, pasta, revisao)
+                                                 + novo_repertorio(t, pasta, revisao) + _SOBRE_RECADOS,
                                                  encoding="utf-8")
                 store.atualizar(t["id"], pasta=str(pasta))
                 leitura = [p for p in (marca, projeto, pasta_haizen(), pasta_aprovados(),
@@ -1794,7 +1850,9 @@ def _executar(t: dict) -> Path:
                 r = _producao_continuavel(t, prompt, pasta, leitura, sessao, ref, modelo_ag)
                 arrumar_entrega(pasta, t["agente"])
                 if t["agente"] in VISUAIS and not pergunta_do_agente(r["result"]):
-                    r = checar_qualidade(t, pasta, r, modelo_ag, Path(anterior["pasta"]) if revisao else None)
+                    def conferir(x):
+                        return checar_qualidade(t, pasta, x, modelo_ag, Path(anterior["pasta"]) if revisao else None)
+                    r = atender_recados(t, pasta, conferir(r), modelo_ag, conferir)
                     try:
                         from haizen import repertorio
                         repertorio.registrar(t, pasta)

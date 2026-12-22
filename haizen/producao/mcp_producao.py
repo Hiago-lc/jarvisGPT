@@ -124,14 +124,18 @@ def _vis(*args: str, timeout: int = 900) -> str:
 
 
 @mcp.tool()
-def referencias(tema: str, video: bool = False, fontes: str = "") -> str:
-    """PESQUISA VISUAL: Pinterest (grade numerada + pins em alta em fontes/referencias/pinterest-<tema>/),
-    Biblioteca de Anúncios da Meta, Behance e Dribbble com o tema (ex.: "anuncio clinica estetica",
-    "pacote viagem nordeste reels"); salva em fontes/referencias/. Abra a grade e as capturas com Read para
-    VER as referências; páginas bloqueadas aparecem como FALHOU (siga com as outras). `video=True` busca motion design/anúncios em vídeo.
-    `fontes` opcional: "meta_ads,behance,dribbble,pinterest,designspiration". Repetir o tema traz pins novos. Gera também um .json com links das imagens."""
-    return _vis("referencias", *tema.split(), "--pasta", str(_dentro("fontes/referencias")),
-                *(["--video"] if video else []), *(["--fontes", fontes] if fontes else []), timeout=600)
+def referencias(tema: str, video: bool = False, fontes: str = "", a_pedido_do_dono: bool = False) -> str:
+    """PESQUISA VISUAL. `tema` curto, em português e literal, como uma pessoa busca no Pinterest: "criativo de natal",
+    "criativo de ano novo loja masculina", "criativo pousada praia". Traz uma grade numerada (Pinterest + Designi + Behance)
+    e as peças em alta em fontes/referencias/pinterest-<tema>/. Abra a grade com Read e fique só com as que são do mesmo
+    assunto e tipo de peça do pedido. `video=True` busca anúncios em vídeo. `fontes` opcional: "pinterest,designi,behance,
+    dribbble,meta_ads,designspiration". No máximo 4 buscas por trabalho; `a_pedido_do_dono=True` só quando ele pedir outra referência."""
+    from haizen.producao import foco
+    certo, aviso = foco.focar(tema, _pasta(), a_pedido_do_dono)
+    if not certo:
+        return aviso
+    return aviso + _vis("referencias", *certo.split(), "--pasta", str(_dentro("fontes/referencias")), *(["--video"] if video else []),
+                        "--fontes", fontes or ("pinterest,meta_ads" if video else "pinterest,designi,behance"), timeout=600)
 
 
 @mcp.tool()

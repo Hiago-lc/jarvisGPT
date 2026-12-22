@@ -4668,7 +4668,10 @@ ROTAS.aovivo = async (param) => {
         <div class="av-legenda"><span id="av-legenda"></span><button class="botao pequeno" id="av-seguir" hidden>Voltar ao vivo</button></div>
         <div class="av-tira" id="av-tira" aria-label="Versões, da mais nova para a mais antiga"></div>
         <details class="av-refs" id="av-refs" hidden><summary></summary><div class="av-tira"></div></details></div>
-      <aside class="av-dir"><section id="av-plano" hidden><h2>Plano do agente</h2><ul></ul></section>
+      <aside class="av-dir"><section class="av-chat" id="av-chat" hidden><h2>Falar com o agente</h2><div id="av-recados" aria-live="polite"></div>
+          <form id="av-form"><textarea name="texto" rows="2" placeholder="Ex.: troca o fundo por algo mais natalino e aumenta o preço" aria-label="Recado para o agente"></textarea>
+            <div id="av-anexos" class="anexos-caixa"></div><button class="botao primario">Enviar</button></form></section>
+        <section id="av-plano" hidden><h2>Plano do agente</h2><ul></ul></section>
         <section><h2>Passo a passo</h2><ol id="av-passos"></ol></section></aside></div>
     <div id="av-vazio" class="vazio" hidden></div>`;
   const caixa = $(".av"), urls = new Map(), vivo = () => location.hash.startsWith("#/aovivo") && caixa.isConnected;
@@ -4706,6 +4709,21 @@ ROTAS.aovivo = async (param) => {
       b.addEventListener("click", () => { fixo = +b.dataset.n; palco(); marcar(); }); });
   };
   const marcar = () => $$(".av-tira button").forEach((b) => b.setAttribute("aria-pressed", mostrado === `${id}/${b.dataset.n}`));
+  const anexosAv = seletorAnexos($("#av-anexos"), $("#av-form"));
+  const hm = (q) => new Date(q * 1000).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  const conversa = () => {
+    $("#av-chat").hidden = !d.aceita_recado && !d.recados.length; $("#av-form").hidden = !d.aceita_recado;
+    const el = $("#av-recados"), falas = d.passos.filter((p) => p.t === "fala" && p.quem === "agente");
+    const h = d.recados.map((r, i) => { const prox = d.recados[i + 1]?.lido_em || Infinity;
+      const resp = r.lido_em ? falas.find((f) => f.q > r.lido_em && f.q < prox) : null;
+      return `<p class="av-eu">${esc(r.texto)}${r.arquivos.length ? ` <small>+ ${r.arquivos.length} arquivo${r.arquivos.length > 1 ? "s" : ""}</small>` : ""}<small>${r.lido_em ? `Lido às ${hm(r.lido_em)}` : d.rodando ? "Ele lê assim que terminar o passo atual" : "Não deu tempo de ler: peça uma nova versão"}</small></p>${resp ? `<p class="av-ele">${esc(resp.texto)}</p>` : ""}`; }).join("")
+      || '<p class="sub">Escreva a qualquer momento: ele lê entre um passo e outro, sem parar o trabalho.</p>';
+    if (el.dataset.v !== h) { el.innerHTML = h; el.dataset.v = h; el.scrollTop = el.scrollHeight; }
+  };
+  $("#av-form").addEventListener("submit", async (e) => { e.preventDefault(); const tx = e.target.texto, b = $("#av-form > .botao");
+    try { b.disabled = true; const an = exigirAnexosProntos(anexosAv); await api("POST", `aovivo/${id}/recado`, { texto: tx.value, anexos: an });
+      tx.value = ""; $$("#av-anexos [data-tirar]").forEach(() => $("#av-anexos [data-tirar]")?.click()); await desenhar(); } catch (err) { avisar(err.message); } finally { b.disabled = false; } });
+  $("#av-form textarea").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing && innerWidth > 1000) { e.preventDefault(); $("#av-form").requestSubmit(); } });
   const relogio = () => { if (!d) return; const h = Date.now() / 1000 + defasagem;
     $("#av-ha").textContent = d.agora ? `há ${avTempo(h - d.agora.q)}` : "";
     $("#av-sub").textContent = `${d.cliente || "Sem cliente"} · ${d.titulo}${d.rodando && d.inicio ? ` · começou há ${avTempo(h - d.inicio)}` : ""}`; };
@@ -4723,7 +4741,7 @@ ROTAS.aovivo = async (param) => {
       const s = $("#av-qual"); if (s.dataset.v !== op && document.activeElement !== s) { s.innerHTML = op; s.dataset.v = op; }
       caixa.hidden = false; $("#av-vazio").hidden = true; $("#av-abrir").hidden = false; caixa.classList.toggle("parado", !d.rodando);
       $("#av-agora").textContent = d.agora ? `${d.agora.quem === "diretor" ? "Diretor de criação avaliando: " : ""}${d.agora.texto}` : `${STATUS_TRAB[d.status] || d.status}${l.fila ? ` · ${l.fila} na fila` : ""}`;
-      relogio(); await palco();
+      relogio(); conversa(); await palco();
       const pecas = d.quadros.filter((q) => q.papel !== "referencia" && q.papel !== "material").reverse(), refs = d.quadros.filter((q) => q.papel === "referencia" || q.papel === "material").reverse();
       const kt = d.quadros.map((q) => q.n).join();
       if (kt !== ultimaTira) { ultimaTira = kt; tira($("#av-tira"), pecas); $("#av-refs").hidden = !refs.length; $("#av-refs summary").textContent = `Referências e fotos que ele está usando (${refs.length})`; tira($("#av-refs .av-tira"), refs); }

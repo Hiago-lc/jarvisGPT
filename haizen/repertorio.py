@@ -284,9 +284,9 @@ def _buscar(bid: str, tema: str, video: bool) -> None:
             shutil.rmtree(velha, ignore_errors=True)
         pasta.mkdir(parents=True, exist_ok=True)
         _visual("referencias", *tema.split(), "--pasta", str(pasta), *(["--video"] if video else []),
-                "--fontes", "pinterest,behance,dribbble,designspiration", timeout=600)
+                "--fontes", "pinterest,designi,behance,dribbble,designspiration", timeout=600)
         achado = json.loads(next(pasta.glob("referencias-*.json")).read_text(encoding="utf-8"))
-        itens = [{"arquivo": p["arquivo"], "fonte": "pinterest", "titulo": p.get("titulo") or "", "link": p.get("link") or ""}
+        itens = [{"arquivo": p["arquivo"], "fonte": p.get("fonte") or "pinterest", "titulo": p.get("titulo") or "", "link": p.get("link") or ""}
                  for p in achado.get("pinterest") or [] if p.get("arquivo")]
         links = {c["fonte"]: c["url"] for c in achado.get("capturas") or []}
         for fonte in ("behance", "dribbble", "designspiration"):
@@ -506,7 +506,7 @@ def preparar(t: dict, pasta: Path) -> str:
             copiadas.append(alvo)
         linhas.append(f"- {', '.join(nomes)}: {r['titulo'] or 'referência'}" + (f". O que o dono gostou: {r['nota']}" if r["nota"] else "")
                       + (f" ({r['link']})" if r["link"] else ""))
-    out = ["", "## Repertório: esta peça precisa trazer algo novo"]
+    out = ["", "## Repertório: variar o layout sem sair do assunto"]
     if copiadas:
         try:
             from haizen.producao import visual
@@ -528,8 +528,7 @@ def preparar(t: dict, pasta: Path) -> str:
         out += ["O QUE ESTE CLIENTE JÁ RECEBEU (não repita a receita):",
                 *[f"- {a['titulo'] or a['trabalho_id']}: " + "; ".join(f"{k}={v}" for k, v in a["dados"].items()) for a in ant]]
     if desafio:
-        out.append(f"DESAFIO DESTA PEÇA: **{desafio}**. Resolva o conceito por aí. Se ele atrapalhar a mensagem, a referência do dono ou uma "
-                   "regra do cliente, troque por outra solução igualmente incomum e diga por quê em `fontes/direcao.md`.")
+        out.append(f"SUGESTÃO PARA VARIAR (opcional): {desafio}. Só use se deixar o pedido MAIS claro; na dúvida, ignore e faça o simples bem feito.")
     if not continuar:
         out.append("A MARCA continua (logo, cores, tom, regras do cliente); o que muda é a solução: pelo menos 3 destes 5 itens têm que ser "
                    "diferentes das 3 últimas peças. Peças da MESMA série combinam entre si.")
