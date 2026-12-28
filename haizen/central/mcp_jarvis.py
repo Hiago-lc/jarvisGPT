@@ -514,11 +514,20 @@ def googleads_painel() -> list:
 
 
 @mcp.tool()
-def googleads_anuncios(conta_id: str, campanha: str = "") -> list:
-    """Os anúncios de pesquisa de uma conta como estão AGORA no Google Ads: recurso, campanha, grupo, títulos, descrições,
-    caminhos, link, força e aprovação. Use antes de reescrever textos; depois crie a proposta com googleads_propor
-    tipo editar_anuncio. NÃO mande o usuário colar no Google Ads: dá para trocar daqui, com o OK dele."""
+def googleads_anuncios(conta_id: str, campanha: str = "") -> dict:
+    """TODOS os anúncios de uma conta como estão AGORA no Google Ads (Pesquisa, vídeo do YouTube/Demand Gen, imagem, Display e
+    Performance Max): recurso, tipo, campanha, grupo, títulos, títulos longos, descrições, link, status e aprovação. Use antes de
+    reescrever textos; depois crie a proposta com googleads_propor tipo editar_anuncio. NÃO mande o usuário colar no Google Ads:
+    dá para trocar daqui, com o OK dele, sempre que da_para_trocar for true."""
     return _api("GET", f"googleads/contas/{str(conta_id).replace('-', '')}/anuncios", campanha=campanha)
+
+
+@mcp.tool()
+def googleads_publicos(conta_id: str, campanha: str = "", buscar_interesse: str = "") -> dict:
+    """Os PÚBLICOS de cada grupo de anúncios agora (interesses, listas de remarketing, idades, gêneros e exclusões) e o que há
+    na conta para usar: públicos salvos, listas com o tamanho, personalizados. `buscar_interesse`: palavra para achar interesses
+    do Google (tente em português e em inglês, uma palavra só). Para mudar: googleads_propor tipo mudar_publico."""
+    return _api("GET", f"googleads/contas/{str(conta_id).replace('-', '')}/publicos", campanha=campanha, buscar=buscar_interesse)
 
 
 @mcp.tool()
@@ -532,8 +541,12 @@ def googleads_propor(conta_id: str, tipo: str, titulo: str, detalhes: dict, moti
     """Cria uma PROPOSTA (não aplica). Tipos: orcamento {campanha_id, orcamento_diario (R$/dia)};
     pausar_campanha/ativar_campanha {campanha_id}; negativar_termos {campanha_id, termos: [...],
     correspondencia: PHRASE|EXACT|BROAD}; pausar_palavra {recurso}; pausar_anuncio {recurso};
-    editar_anuncio {recurso, titulos, descricoes, caminho1, caminho2, url_final} TROCA os textos de um anúncio de pesquisa que já existe
-    (mande só o que muda; mas cada lista enviada substitui a lista inteira, então repita os textos que ficam). Leia antes com googleads_anuncios;
+    editar_anuncio {recurso, titulos, titulos_longos, descricoes, caminho1, caminho2, url_final} TROCA os textos de um anúncio que já existe,
+    de qualquer tipo que googleads_anuncios mostre com da_para_trocar (mande só o que muda; mas cada lista enviada substitui a lista
+    inteira, então repita os textos que ficam). Se a proposta voltar com recriar=true, avise: o Google não edita esse anúncio, então
+    entra um novo igual com os textos novos e o antigo é pausado (o histórico fica no antigo);
+    mudar_publico {grupo_id, incluir: [recursos], tirar: [recursos], excluir: [listas de remarketing], idades: ["18-24","25-34","35-44","45-54",
+    "55-64","65+"] (as que FICAM), generos: ["homens","mulheres"] (os que FICAM)}: só mande o que muda; recursos de googleads_publicos;
     criar_campanha_pesquisa {nome, orcamento_diario, lance: conversoes|cliques|cpa, cpa_alvo, locais: ["São Paulo"]
     (vazio = Brasil), url_final, negativas: [...], grupos: [{nome, palavras: [{texto, correspondencia}], titulos: [3–15,
     até 30 caracteres], descricoes: [2–4, até 90], caminho1, caminho2}]} — nasce pausada. Pergunte ao usuário o que

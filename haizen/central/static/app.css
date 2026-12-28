@@ -1096,3 +1096,4 @@ html.exportando .ind-resultado { display: none; }
 .ga-rotulo { font-weight: 700; margin: 10px 0 4px; } .ga-troca { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .ga-troca li { padding: 6px 10px; border-radius: 8px; overflow-wrap: anywhere; } .ga-troca b { display: inline-block; min-width: 46px; }
 .ga-troca .sai { background: #FBE9E7; color: #7A2A20; } .ga-troca .entra { background: #E6F0D8; color: #2F4A12; }
+.ga-aviso { margin: 8px 0; padding: 9px 12px; border-radius: 8px; background: #FFF3D6; color: #5C4200; }

@@ -1099,6 +1099,8 @@ class _Handler(BaseHTTPRequestHandler):
                 return {**indicadores.google(c["id"], q.get("ini", ""), q.get("fim", "")), "conta_info": c,
                         "analise": {k: an.get(k) for k in ("criado_em", "resumo", "saude", "alertas")} if an else None,
                         "acoes": ga.acoes(c["id"], ("proposta", "erro"))}
+            if acao == "publicos" and metodo == "GET":
+                return ga.publicos(cid, str((q or {}).get("campanha") or ""), str((q or {}).get("buscar") or ""))
             if acao == "anuncios" and metodo == "GET":
                 return ga.anuncios(cid, str((q or {}).get("campanha") or ""))
             if acao == "analisar" and metodo == "POST":

@@ -2640,12 +2640,18 @@ function gaDetalhes(a) {
     case "orcamento": return `<p class="ec-mudanca">${d.orcamento_anterior ? `${moeda(d.orcamento_anterior)} → ` : ""}<strong>${moeda(d.orcamento_diario)}/dia</strong> ${camp}</p>`;
     case "negativar_termos": return `<p class="ec-mudanca">${camp}</p><p class="ga-termos">${(d.termos || []).map((t) => `<span class="tag">${esc(t)}</span>`).join(" ")}</p>`;
     case "pausar_campanha": case "ativar_campanha": return `<p class="ec-mudanca">${camp}</p>`;
+    case "mudar_publico": {
+      const r = d.resumo || {}, li = (cl, rot, xs) => (xs || []).map((t) => `<li class="${cl}"><b>${rot}</b> ${esc(t)}</li>`).join("");
+      return `<p class="ec-mudanca">${camp}${d.grupo ? ` <span class="sub">· ${esc(d.grupo)}</span>` : ""}</p>
+        <ul class="ga-troca">${li("sai", "Sai", r.sai)}${li("entra", "Entra", r.entra)}${li("sai", "Não mostrar para", r.exclui)}</ul>
+        ${r.idades ? `<p class="sub">Idades: <strong>${esc(r.idades.join(", "))}</strong></p>` : ""}${r.generos ? `<p class="sub">Gênero: <strong>${esc(r.generos.join(" e "))}</strong></p>` : ""}`;
+    }
     case "editar_anuncio": {
       const an = d.antes || {}, novos = (k) => (d[k] || []).filter((t) => !(an[k] || []).includes(t)), saem = (k) => (an[k] || []).filter((t) => !(d[k] || []).includes(t));
       const bloco = (rot, k) => { const n = novos(k), s = saem(k), ficam = (d[k] || []).length - n.length; if (!n.length && !s.length) return "";
         return `<p class="ga-rotulo">${rot}${ficam ? ` <span class="sub">${ficam} continua${ficam > 1 ? "m" : ""} igual</span>` : ""}</p><ul class="ga-troca">${s.map((t) => `<li class="sai"><b>Sai</b> ${esc(t)}</li>`).join("")}${n.map((t) => `<li class="entra"><b>Entra</b> ${esc(t)} <span class="sub">${t.length}</span></li>`).join("")}</ul>`; };
       const linha = (rot, k) => (an[k] || "") !== (d[k] || "") ? `<p class="sub">${rot}: ${esc(an[k] || "vazio")} → <strong>${esc(d[k] || "vazio")}</strong></p>` : "";
-      return `<p class="ec-mudanca">${camp}${d.grupo ? ` <span class="sub">· ${esc(d.grupo)}</span>` : ""}</p>${bloco("Títulos", "titulos")}${bloco("Descrições", "descricoes")}${linha("Caminho 1", "caminho1")}${linha("Caminho 2", "caminho2")}${linha("Link", "url_final")}
+      return `<p class="ec-mudanca">${camp}${d.grupo ? ` <span class="sub">· ${esc(d.grupo)}</span>` : ""}</p>${d.recriar ? '<p class="ga-aviso">O Google não deixa editar este anúncio. Ao aprovar, entra um <strong>anúncio novo</strong> igual, com os textos novos, e o <strong>antigo é pausado</strong>. O histórico continua no antigo e o novo recomeça o aprendizado.</p>' : ""}${bloco("Títulos", "titulos")}${bloco("Títulos longos", "titulos_longos")}${bloco("Descrições", "descricoes")}${linha("Caminho 1", "caminho1")}${linha("Caminho 2", "caminho2")}${linha("Link", "url_final")}
         <p class="sub">O Google revisa o anúncio de novo depois da troca.</p>`;
     }
     case "criar_campanha_pesquisa": {

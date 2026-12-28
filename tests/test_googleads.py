@@ -45,6 +45,10 @@ class GoogleAdsTests(unittest.TestCase):
                 return {"resourceNames": ["customers/1112223333"]}
             corpo = json.loads(dados or b"{}")
             q = corpo.get("query", "")
+            if q and getattr(self, "consulta", None) and self.consulta(q) is not None:
+                return {"results": self.consulta(q)}
+            if getattr(self, "recusa", None) and url.endswith(self.recusa):
+                raise api.ErroGoogleAds("IMMUTABLE_FIELD: Field cannot be modified by 'UPDATE' operation.")
             if "FROM customer_client" in q:
                 return {"results": [
                     {"customerClient": {"id": "1112223333", "descriptiveName": "HAIZEN MCC", "manager": True, "status": "ENABLED"}},
@@ -128,12 +132,12 @@ class GoogleAdsTests(unittest.TestCase):
                      "campaign": {"id": "11", "name": "Search Marca", "status": "ENABLED"}, "adGroup": {"name": "G1"}}]
 
     def _enviados(self):
-        return [(u, json.loads(d)["operations"]) for _m, u, d, _c in self.chamadas if u.endswith("/ads:mutate")]
+        return [(u, json.loads(d)["operations"]) for _m, u, d, _c in self.chamadas if u.endswith("/ads:mutate") and not json.loads(d).get("validateOnly")]
 
     def test_troca_textos_so_depois_do_ok_e_mantem_o_fixado(self):
         self._conectar()
         self._com_anuncio()
-        self.assertEqual(self.ga.anuncios("4445556666")[0]["titulos"][0], "Loja Exemplo")
+        self.assertEqual(self.ga.anuncios("4445556666")["anuncios"][0]["titulos"][0], "Loja Exemplo")
         a = self.ga.propor("4445556666", "editar_anuncio", "Textos novos",
                            detalhes={"recurso": self.rec, "titulos": ["Loja Exemplo", "Parcele em 10x", "Envio Imediato"]})
         self.assertEqual(self._enviados(), [])
@@ -155,6 +159,106 @@ class GoogleAdsTests(unittest.TestCase):
         r = self.ga.aprovar(a["id"])
         self.assertEqual((r["status"], self._enviados()), ("erro", []))
         self.assertIn("Mexeram Aqui", r["detalhes"]["antes"]["titulos"])
+
+    def _lote(self, provas=False):
+        return [json.loads(d)["mutateOperations"] for _m, u, d, _c in self.chamadas
+                if u.endswith("googleAds:mutate") and bool(json.loads(d).get("validateOnly")) == provas]
+
+    def test_video_que_o_google_nao_edita_vira_anuncio_novo_e_pausa_o_antigo(self):
+        self._conectar()
+        self._com_anuncio("DEMAND_GEN_VIDEO_RESPONSIVE_AD")
+        ad = self.ads[0]["adGroupAd"]["ad"]
+        del ad["responsiveSearchAd"]
+        ad["demandGenVideoResponsiveAd"] = {"headlines": [{"text": "Velho", "assetPerformanceLabel": "GOOD"}], "longHeadlines": [{"text": "Longo"}],
+                                            "descriptions": [{"text": "Desc"}], "videos": [{"asset": "customers/4445556666/assets/1", "policySummaryInfo": {"x": 1}}],
+                                            "logoImages": [{"asset": "customers/4445556666/assets/2"}], "businessName": {"text": "Loja"}}
+        self.ads[0]["adGroup"]["resourceName"] = "customers/4445556666/adGroups/5"
+        lista = self.ga.anuncios("4445556666")["anuncios"]
+        self.assertEqual((lista[0]["da_para_trocar"], lista[0]["titulos_longos"]), (True, ["Longo"]))
+        self.recusa = "/ads:mutate"
+        a = self.ga.propor("4445556666", "editar_anuncio", "x", detalhes={"recurso": self.rec, "titulos": ["Título novo com mais de trinta letras"]})
+        self.assertTrue(a["detalhes"]["recriar"])
+        self.assertEqual((len(self._lote(True)), self._lote()), (1, []))                # até aqui, só validação
+        r = self.ga.aprovar(a["id"])
+        self.assertEqual(r["status"], "aplicada", r["resultado"])
+        [[novo, velho]] = self._lote()
+        self.assertEqual(novo["adGroupAdOperation"]["create"]["ad"]["demandGenVideoResponsiveAd"], {
+            "headlines": [{"text": "Título novo com mais de trinta letras"}], "longHeadlines": [{"text": "Longo"}], "descriptions": [{"text": "Desc"}],
+            "videos": [{"asset": "customers/4445556666/assets/1"}], "logoImages": [{"asset": "customers/4445556666/assets/2"}], "businessName": {"text": "Loja"}})
+        self.assertEqual(velho["adGroupAdOperation"]["update"], {"resourceName": self.rec, "status": "PAUSED"})
+
+    def test_performance_max_troca_so_os_textos_que_mudaram(self):
+        self._conectar()
+        self.ga.sincronizar_contas()
+        g = "customers/4445556666/assetGroups/7"
+        itens = [("HEADLINE", t) for t in ("Um", "Dois", "Três")] + [("LONG_HEADLINE", "Longo"), ("DESCRIPTION", "D1"), ("DESCRIPTION", "D2")]
+        self.consulta = lambda q: [{"assetGroup": {"resourceName": g, "name": "G"}, "campaign": {"name": "PMax"}, "asset": {"textAsset": {"text": t}},
+                                    "assetGroupAsset": {"resourceName": f"lig/{i}", "fieldType": f}} for i, (f, t) in enumerate(itens)] if "FROM asset_group_asset" in q else None
+        a = self.ga.propor("4445556666", "editar_anuncio", "x", detalhes={"recurso": g, "titulos": ["Um", "Dois", "Quatro"]})
+        self.assertEqual(self.ga.aprovar(a["id"])["status"], "aplicada")
+        [ops] = self._lote()
+        self.assertEqual(ops[0]["assetOperation"]["create"]["textAsset"], {"text": "Quatro"})
+        self.assertEqual(ops[1]["assetGroupAssetOperation"]["create"]["fieldType"], "HEADLINE")
+        self.assertEqual(ops[2:], [{"assetGroupAssetOperation": {"remove": "lig/2"}}])
+
+    def _publicos(self, crits, agrupado=False):
+        self._conectar()
+        self.ga.sincronizar_contas()
+        p = "customers/4445556666/"
+        self.crits = crits
+
+        def consulta(q):
+            if "FROM ad_group_criterion" in q:
+                return [{"adGroup": {"id": "5"}, "adGroupCriterion": x} for x in self.crits]
+            if "FROM ad_group WHERE" in q:
+                return [{"adGroup": {"id": "5", "name": "G1", "resourceName": p + "adGroups/5", "audienceSetting": {"useAudienceGrouped": agrupado}},
+                         "campaign": {"name": "Vídeo", "status": "ENABLED"}}]
+            if "FROM audience" in q:
+                return [{"audience": {"resourceName": p + "audiences/3", "name": "Velho", "dimensions": [
+                    {"audienceSegments": {"segments": [{"userInterest": {"userInterestCategory": p + "userInterests/80"}}]}}, {"gender": {"genders": ["MALE"]}}]}}]
+            if "FROM user_interest" in q:
+                return [{"userInterest": {"resourceName": p + f"userInterests/{n}", "name": nome, "taxonomyType": "IN_MARKET"}} for n, nome in ((80, "Moda"), (81, "Viagem"))]
+            if "FROM user_list" in q:
+                return [{"userList": {"resourceName": p + "userLists/9", "name": "Compradores", "sizeForDisplay": "1200"}}]
+            return []
+        self.consulta = consulta
+        return p
+
+    def test_publico_agrupado_cria_outro_e_nao_mexe_no_antigo(self):
+        p = self._publicos([])
+        self.crits = [{"resourceName": p + "adGroupCriteria/5~1", "type": "AUDIENCE", "audience": {"audience": p + "audiences/3"}}]
+        lido = self.ga.publicos("4445556666", buscar="viagem")
+        self.assertEqual(lido["grupos"][0]["publico"]["segmentos"][0]["nome"], "Moda")
+        self.assertEqual(lido["disponiveis"]["listas_remarketing"][0]["nome"], "Compradores")
+        self.assertEqual(len(lido["interesses_encontrados"]), 2)
+        a = self.ga.propor("4445556666", "mudar_publico", "x", detalhes={"grupo_id": "5", "incluir": [p + "userInterests/81"], "tirar": [p + "userInterests/80"],
+                                                                        "excluir": [p + "userLists/9"], "idades": ["25-34", "65+"]})
+        self.assertEqual((a["detalhes"]["resumo"]["entra"], a["detalhes"]["resumo"]["sai"]), (["Viagem"], ["Moda"]))
+        self.assertEqual(self._lote(), [])
+        self.assertEqual(self.ga.aprovar(a["id"])["status"], "aplicada")
+        [[cria, tira, liga]] = self._lote()
+        dims = cria["audienceOperation"]["create"]["dimensions"]
+        self.assertIn({"gender": {"genders": ["MALE"]}}, dims)                          # o que não foi pedido continua
+        self.assertIn({"age": {"ageRanges": [{"minAge": 25, "maxAge": 34}, {"minAge": 65}], "includeUndetermined": False}}, dims)
+        self.assertEqual(tira, {"adGroupCriterionOperation": {"remove": p + "adGroupCriteria/5~1"}})
+        self.assertEqual(liga["adGroupCriterionOperation"]["create"]["audience"], {"audience": p + "audiences/-1"})
+
+    def test_publico_solto_e_mudanca_por_fora(self):
+        p = self._publicos([])
+        self.crits = [{"resourceName": p + "adGroupCriteria/5~80", "type": "USER_INTEREST", "userInterest": {"userInterestCategory": p + "userInterests/80"}}]
+        det = {"grupo_id": "5", "incluir": [p + "userInterests/81"], "generos": ["mulheres"]}
+        a = self.ga.propor("4445556666", "mudar_publico", "x", detalhes=det)
+        self.crits = [*self.crits, {"resourceName": p + "adGroupCriteria/5~99", "type": "USER_LIST", "userList": {"userList": p + "userLists/9"}}]
+        self.assertEqual((self.ga.aprovar(a["id"])["status"], self._lote()), ("erro", []))
+        self.assertEqual(self.ga.aprovar(a["id"])["status"], "aplicada")                 # conferiu e aprovou de novo
+        [ops] = self._lote()
+        self.assertEqual([o["adGroupCriterionOperation"]["create"] for o in ops], [
+            {"adGroup": p + "adGroups/5", "userInterest": {"userInterestCategory": p + "userInterests/81"}},
+            {"adGroup": p + "adGroups/5", "gender": {"type": "MALE"}, "negative": True}])
+        for ruim in ({"grupo_id": "5"}, {"grupo_id": "5", "incluir": ["Moda"]}, {"grupo_id": "5", "idades": ["20-30"]}, {"grupo_id": "5", "incluir": ["customers/1/userInterests/8"]},
+                     {"grupo_id": "5", "tirar": [p + "userInterests/12"]}):
+            with self.assertRaises(ValueError, msg=str(ruim)):
+                self.ga.propor("4445556666", "mudar_publico", "x", detalhes=ruim)
 
     def test_textos_que_o_google_recusaria(self):
         self._conectar()

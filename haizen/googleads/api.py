@@ -208,16 +208,17 @@ def gaql(conta: dict, consulta: str) -> list[dict]:
             return linhas
 
 
-def mutate(conta: dict, recurso: str, operacoes: list[dict]) -> dict:
+def mutate(conta: dict, recurso: str, operacoes: list[dict], provar: bool = False) -> dict:
+    """`provar`: o Google só confere se aceitaria, sem alterar nada."""
     cid = str(conta["id"]).replace("-", "")
-    return _chamar("POST", f"customers/{cid}/{recurso}:mutate", {"operations": operacoes},
+    return _chamar("POST", f"customers/{cid}/{recurso}:mutate", {"operations": operacoes, **({"validateOnly": True} if provar else {})},
                    conta.get("login_id", ""))
 
 
-def mutate_tudo(conta: dict, operacoes: list[dict]) -> dict:
+def mutate_tudo(conta: dict, operacoes: list[dict], provar: bool = False) -> dict:
     """Várias criações de uma vez, tudo ou nada (ids temporários negativos ligam as peças)."""
     cid = str(conta["id"]).replace("-", "")
-    return _chamar("POST", f"customers/{cid}/googleAds:mutate", {"mutateOperations": operacoes},
+    return _chamar("POST", f"customers/{cid}/googleAds:mutate", {"mutateOperations": operacoes, **({"validateOnly": True} if provar else {})},
                    conta.get("login_id", ""))
 
 

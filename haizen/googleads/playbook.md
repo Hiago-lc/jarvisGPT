@@ -31,7 +31,7 @@ recebidos; nunca invente métrica, meta ou valor. Valores em reais.
 - `negativar_termos`: {"campanha_id", "termos": ["vagas de emprego", "gratis"], "correspondencia": "PHRASE"|"EXACT"|"BROAD"}
 - `pausar_palavra`: {"recurso": "customers/.../adGroupCriteria/...~..."}  (o resource_name da palavra-chave)
 - `editar_anuncio`: {"recurso": "customers/.../adGroupAds/...~...", "titulos": [3 a 15, até 30 caracteres], "descricoes": [2 a 4, até 90]}
-  (só anúncio de pesquisa; a lista nova SUBSTITUI a atual inteira, então repita os textos que devem ficar; use com força fraca ou CTR baixo, e não mexa
+  (limites do anúncio de Pesquisa; nos outros tipos os limites mudam, então só proponha com os textos que recebeu; a lista nova SUBSTITUI a atual inteira, então repita os textos que devem ficar; use com força fraca ou CTR baixo, e não mexa
   no que está convertendo bem)
 - `pausar_anuncio`: {"recurso": "customers/.../adGroupAds/...~..."}
 - `alerta`: {} — aviso para o dono (rastreamento, landing page, anúncio fraco). Não muda nada.
