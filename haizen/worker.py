@@ -103,6 +103,15 @@ def _rodar() -> None:
                     with _lock:
                         _thread = None
                     return
+                if executor.AVISO_LOGIN in str(e) or executor._erro_de_login(str(e)):
+                    # Sem login, os próximos falhariam igual: a fila espera em vez de queimar um por um.
+                    store.atualizar(t["id"], status="erro", erro=f"{LOGIN_MARCA} {executor.AVISO_LOGIN}"[:500])
+                    _avisar("O Claude do servidor perdeu o login. A fila espera e volta sozinha quando você conectar.")
+                    _notificar("Conecte o Claude de novo", executor.AVISO_LOGIN, "erro", t)
+                    esperar_login()
+                    with _lock:
+                        _thread = None
+                    return
                 if isinstance(e, executor.TempoEsgotado):
                     atual = store.trabalho(t["id"]) or {}
                     n = int(atual.get("interrupcoes") or 0) + 1
@@ -128,6 +137,7 @@ def _rodar() -> None:
 
 
 LIMITE_MARCA = "Limite do Claude:"
+LOGIN_MARCA = "Login do Claude:"
 CANCELADO_MARCA = "Cancelado por você."
 
 
@@ -156,6 +166,8 @@ def retomar() -> dict:
         _arq_pausa().unlink()
     except FileNotFoundError:
         pass
+    if sem_login():
+        login_voltou()
     if pausado_ate():
         liberar_limite()
     iniciar()
@@ -163,7 +175,7 @@ def retomar() -> dict:
 
 
 def estado() -> dict:
-    return {"pausada": pausado_manual(), "rodando": executor.em_execucao(), "limite_ate": pausado_ate(),
+    return {"pausada": pausado_manual(), "rodando": executor.em_execucao(), "limite_ate": pausado_ate(), "sem_login": executor.AVISO_LOGIN if sem_login() else "",
             "economia": _economia_agora(),
             "na_fila": len(store.listar_trabalhos("na_fila", 500))}
 _retomada: dict = {"timer": None, "em": 0.0}
@@ -174,12 +186,22 @@ def _hora(ts: float) -> str:
     return _t.strftime("%H:%M", _t.localtime(ts))
 
 
+def _parou_por_fora(t: dict) -> bool:
+    """Parou por limite ou login, não por defeito do trabalho."""
+    import time as _t
+    e = str(t.get("erro") or "")
+    if e.startswith((LIMITE_MARCA, LOGIN_MARCA)):
+        return True
+    # versões antigas marcavam a falta de login como erro comum: só os recentes voltam
+    return ("Claude Code" in e and "não está conectado" in e or executor._erro_de_login(e)) and _t.time() - float(t.get("atualizado_em") or 0) < 5 * 86400
+
+
 def retomar_apos_limite() -> int:
-    """Os trabalhos parados pelo limite voltam para a fila e ela anda de novo."""
+    """Os trabalhos parados pelo limite (ou pela falta de login) voltam para a fila e ela anda de novo."""
     from . import servicos
     n = 0
     for t in store.listar_trabalhos("erro", 200):
-        if str(t.get("erro") or "").startswith(LIMITE_MARCA):
+        if _parou_por_fora(t):
             with contextlib.suppress(Exception):
                 servicos.tentar_de_novo(t["id"])
                 n += 1
@@ -252,8 +274,11 @@ def _claude_responde() -> bool:
 def motivo_parado(t: dict) -> dict | None:
     """Por que este trabalho não está andando (para a tela não dizer só "Na fila")."""
     limite = str(t.get("erro") or "").startswith(LIMITE_MARCA)
-    if t.get("status") != "na_fila" and not limite:
+    login = str(t.get("erro") or "").startswith(LOGIN_MARCA)
+    if t.get("status") != "na_fila" and not (t.get("status") == "erro" and (limite or login)):
         return None
+    if login or sem_login():
+        return {"texto": executor.AVISO_LOGIN}
     if pausado_manual():
         return {"texto": "A fila está pausada."}
     if pausado_ate():
@@ -279,6 +304,8 @@ def rodar_agora(tid: int) -> dict:
     elif t["status"] != "na_fila":
         raise ValueError("este trabalho não está parado na fila")
     store.atualizar(t["id"], urgente=1)
+    if sem_login():
+        login_voltou()
     if pausado_ate():
         liberar_limite()
     retomar()
@@ -302,6 +329,59 @@ def liberar_limite() -> int:
 def pausado_ate() -> float:
     import time as _t
     return _retomada["em"] if _retomada["em"] > _t.time() else 0.0
+
+
+# ── login do Claude caiu: a fila espera e volta quando ele estiver conectado ──
+_login: dict = {"timer": None, "desde": 0.0, "arquivo": 0.0, "prova": 0.0}
+
+
+def _login_mudou_em() -> float:
+    try:
+        from haizen import assinatura
+        return assinatura._arquivo_login().stat().st_mtime
+    except OSError:
+        return 0.0
+
+
+def sem_login() -> bool:
+    return bool(_login["desde"])
+
+
+def esperar_login(espera: float = 20.0) -> None:
+    import time as _t
+    if not _login["desde"]:
+        _login.update(desde=_t.time(), arquivo=_login_mudou_em(), prova=_t.time())
+    if _login["timer"] is not None:
+        _login["timer"].cancel()
+    tm = threading.Timer(espera, _conferir_login)
+    tm.daemon = True
+    tm.start()
+    _login["timer"] = tm
+
+
+def _conferir_login() -> None:
+    """Só pergunta ao Claude quando o login foi regravado (você conectou) ou a cada 10 minutos."""
+    import time as _t
+    if not sem_login():
+        return
+    mudou = _login_mudou_em()
+    if mudou == _login["arquivo"] and _t.time() - _login["prova"] < 600:
+        return esperar_login()
+    _login.update(arquivo=mudou, prova=_t.time())
+    executor._SEM_LOGIN["ate"] = 0.0
+    if _claude_responde():
+        _avisar("O Claude voltou a responder. Os trabalhos parados voltaram.")
+        login_voltou()
+    else:
+        esperar_login()
+
+
+def login_voltou() -> int:
+    if _login["timer"] is not None:
+        _login["timer"].cancel()
+    _login.update(timer=None, desde=0.0)
+    executor._SEM_LOGIN["ate"] = 0.0
+    return 0 if pausado_ate() else retomar_apos_limite()
 
 
 _reolhada: dict = {"timer": None}
@@ -350,7 +430,7 @@ def iniciar(avisar: Callable[[str], None] | None = None) -> bool:
     global _thread, _avisar
     if avisar:
         _avisar = avisar
-    if pausado_ate() or pausado_manual():  # limite do Claude ou pausa sua: a retomada liga a fila
+    if pausado_ate() or pausado_manual() or sem_login():  # sem login também espera; limite do Claude ou pausa sua: a retomada liga a fila
         return False
     with _lock:
         if _thread is not None and _thread.is_alive():

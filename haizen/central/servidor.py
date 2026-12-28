@@ -712,6 +712,8 @@ class _Handler(BaseHTTPRequestHandler):
                 return _trabalho(worker.rodar_agora(tid))
             if len(partes) == 2 and partes[1] == "tentar" and metodo == "POST":
                 t = servicos.tentar_de_novo(tid)
+                if worker.sem_login():
+                    worker.login_voltou()
                 if worker.pausado_ate():              # você mandou tentar agora: não espera o horário do limite
                     worker.liberar_limite()
                 worker.iniciar()

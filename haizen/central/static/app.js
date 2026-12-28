@@ -1204,7 +1204,7 @@ async function abrirTrabalho(id, recarregar) {
     titulo: t.titulo ? `${t.titulo} (trabalho ${t.id}, ${t.agente})` : `Trabalho ${t.id}, ${t.agente}`,
     corpo: `<p class="sub" style="margin-top:0">${esc(t.cliente_nome || "Sem cliente")}, <span class="status-${t.status}">${esc(STATUS_TRAB[t.status] || t.status)}</span>, feito por ${t.executor === "claude" ? "Claude Code" : "modelo local"}</p>
       <p style="white-space:pre-wrap;margin:0 0 12px"><strong>Pedido:</strong> ${esc(t.pedido)}</p>
-      ${t.erro ? `<p class="erro">${esc(t.erro)}</p>${/not logged in|\/login/i.test(t.erro) ? '<p class="sub">O Claude Code deste PC não está conectado à sua conta. Abra o Prompt de Comando, digite <code>claude</code>, Enter, depois <code>/login</code> e escolha a conta com assinatura. Depois clique em Tentar de novo (ou tente agora: sem a conexão, o agente usa o modelo local).</p>' : ""}` : ""}
+      ${t.erro ? `<p class="erro">${esc(t.erro)}</p>${/not logged in|\/login/i.test(t.erro) && !/sudo jarvis|conectar-claude/.test(t.erro) ? '<p class="sub">O Claude Code deste PC não está conectado à sua conta. Abra o Prompt de Comando, digite <code>claude</code>, Enter, depois <code>/login</code> e escolha a conta com assinatura. Depois clique em Tentar de novo (ou tente agora: sem a conexão, o agente usa o modelo local).</p>' : ""}` : ""}
       ${t.observacao ? `<p class="sub">${esc(t.observacao)}</p>` : ""}
       ${t.status === "aguardando_resposta" && t.opcoes ? `<div class="pergunta-agente opcoes-agente"><p><strong>${esc(t.agente)} preparou duas opções de conceito.</strong> Veja as duas abaixo (opcao-A e opcao-B) e escolha, ou peça para misturar.</p><div class="md">${mdSimples(t.pergunta)}</div>
         <div class="opcoes-botoes"><button type="button" class="botao primario" data-escolha="A">Seguir a opção A</button><button type="button" class="botao primario" data-escolha="B">Seguir a opção B</button></div></div>` : ""}
@@ -1262,7 +1262,9 @@ ROTAS.agentes = async (param) => {
         ? `<span class="eco-aviso" title="${esc(fila.economia.motivo)}">Modo econômico · ${esc(fila.economia.modo === "leve" ? "pesados esperando" : "só urgentes")}</span>` : ""}${fila.pausada
         ? `<span class="sub">Fila pausada${fila.na_fila ? `: ${fila.na_fila} esperando` : ""}${fila.rodando ? ` (o nº ${fila.rodando} ainda termina)` : ""}</span><button class="botao primario" id="fila-retomar">Retomar fila</button>`
         : `<button class="botao" id="fila-pausar" title="Para de começar trabalhos novos. O que está rodando termina (ou cancele ele).">Pausar fila</button>`}</div></div>
-    ${fila.limite_ate && !fila.pausada ? `<div class="traf-faixa eco-faixa"><strong>Esperando o limite do Claude.</strong> Volta sozinho às ${new Date(fila.limite_ate * 1000).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}, ou antes, se o limite liberar.
+    ${fila.sem_login && !fila.pausada ? `<div class="traf-faixa erro"><strong>Os agentes estão parados.</strong> ${esc(fila.sem_login)}
+      <button class="botao primario" id="fila-ja-liberou">Já conectei, retomar agora</button></div>` : ""}
+    ${fila.limite_ate && !fila.pausada && !fila.sem_login ? `<div class="traf-faixa eco-faixa"><strong>Esperando o limite do Claude.</strong> Volta sozinho às ${new Date(fila.limite_ate * 1000).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}, ou antes, se o limite liberar.
       <button class="botao primario" id="fila-ja-liberou">Já liberou, retomar agora</button></div>` : ""}
     ${fila.economia && fila.economia.modo !== "normal" && !fila.pausada && !fila.limite_ate ? `<div class="traf-faixa eco-faixa"><strong>Modo econômico ligado.</strong> ${esc(fila.economia.motivo)}
       Para rodar algo agora, abra o trabalho e marque <em>Urgente</em>. Dá para desligar em Uso do Claude.</div>` : ""}

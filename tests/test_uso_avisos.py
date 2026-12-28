@@ -221,6 +221,55 @@ class RevisaoGeralTests(unittest.TestCase):
         self.assertEqual(store.trabalho(t["id"])["status"], "na_fila")
 
 
+class LoginCaiuTests(unittest.TestCase):
+    """Sem login, a fila espera (não queima um trabalho por vez) e volta sozinha quando a pessoa conecta."""
+    def setUp(self):
+        import tempfile
+        from haizen import store, worker
+        self.dir = tempfile.TemporaryDirectory()
+        self.env = patch.dict(os.environ, {"JARVIS_DATA_DIR": self.dir.name, "HAIZEN_DB": os.path.join(self.dir.name, "h.db"),
+                                           "CLAUDE_CONFIG_DIR": self.dir.name, "HAIZEN_NOTIFICAR_WINDOWS": "0"})
+        self.env.start()
+        self.w, self.store = worker, store
+        self.a, self.b = (store.criar_trabalho("criativos", p, "claude")["id"] for p in ("um", "dois"))
+
+    def tearDown(self):
+        if self.w._login["timer"] is not None:
+            self.w._login["timer"].cancel()
+        self.w._login.update(timer=None, desde=0.0, arquivo=0.0, prova=0.0)
+        self.env.stop()
+        self.dir.cleanup()
+
+    def test_espera_e_volta_sozinha(self):
+        from haizen import executor
+        with patch("haizen.executor.executar", side_effect=RuntimeError(executor.AVISO_LOGIN)) as ex, patch("haizen.worker._notificar"):
+            self.w._rodar()
+        self.assertEqual(ex.call_count, 1)
+        self.assertEqual([self.store.trabalho(i)["status"] for i in (self.a, self.b)], ["erro", "na_fila"])
+        self.assertIn("não está conectado", self.w.motivo_parado(self.store.trabalho(self.b))["texto"])
+        self.assertFalse(self.w.iniciar())
+        with patch("haizen.worker._claude_responde") as fala, patch("haizen.worker.iniciar"):
+            self.w._conferir_login()
+            fala.assert_not_called()                              # nada mudou: nem pergunta
+            with open(os.path.join(self.dir.name, ".credentials.json"), "w") as f:
+                f.write("{}")
+            fala.return_value = False
+            self.w._conferir_login()
+            self.assertTrue(self.w.sem_login())
+            os.utime(os.path.join(self.dir.name, ".credentials.json"), (1, 1))
+            fala.return_value = True
+            self.w._conferir_login()
+        self.assertFalse(self.w.sem_login())
+        self.assertEqual(self.store.trabalho(self.a)["status"], "na_fila")
+
+    def test_os_que_falharam_na_versao_antiga_tambem_voltam(self):
+        self.store.atualizar(self.a, status="erro", erro="RuntimeError: O Claude Code deste PC não está conectado à sua conta. Para conectar: ...")
+        self.store.atualizar(self.b, status="erro", erro="ValueError: outra coisa")
+        with patch("haizen.worker.iniciar"):
+            self.assertEqual(self.w.retomar_apos_limite(), 1)
+        self.assertEqual([self.store.trabalho(i)["status"] for i in (self.a, self.b)], ["na_fila", "erro"])
+
+
 class LimiteLiberadoAntesTests(unittest.TestCase):
     """O dono reinicia o limite antes do horário: a fila tem que perceber."""
     def setUp(self):

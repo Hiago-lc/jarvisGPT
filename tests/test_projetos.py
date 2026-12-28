@@ -170,7 +170,7 @@ class ProjetoTests(unittest.TestCase):
             alvo = store.pegar_proximo()
             with self.assertRaises(RuntimeError) as erro:
                 executor.executar(alvo)
-            self.assertIn("conectar-claude.bat", str(erro.exception))
+            self.assertIn("Para conectar", str(erro.exception))
             self.assertEqual(self.prompts, [])                     # o modelo local nem foi chamado
             store.atualizar(t["id"], status="erro", erro=str(erro.exception))
             novo = servicos.tentar_de_novo(t["id"])

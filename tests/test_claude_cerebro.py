@@ -94,7 +94,7 @@ class CerebroClaudeTests(Base):
         self._rodar([(erro, "")])
         with self.assertRaises(PermissionError) as c:
             claude_cerebro.responder("oi")
-        self.assertIn("conectar-claude", str(c.exception))
+        self.assertIn("Para conectar", str(c.exception))
 
     def test_cerebro_da_central_responde_pelo_claude(self):
         from haizen.central import cerebro, claude_cerebro

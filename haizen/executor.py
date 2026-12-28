@@ -136,7 +136,9 @@ def _candidatos_claude() -> list[Path]:
 _SEM_LOGIN = {"ate": 0.0}
 AVISO_LOGIN = ("O Claude Code deste PC não está conectado à sua conta. Para conectar: dê dois cliques em "
                "conectar-claude.bat (na área de trabalho ou em C:\\JARVIS), digite /login e escolha a conta "
-               "com assinatura. Depois clique em Tentar de novo.")
+               "com assinatura. Os trabalhos parados voltam sozinhos.") if os.name == "nt" else (
+               "O Claude Code do servidor não está conectado à sua conta. Para conectar: no terminal do servidor, rode "
+               "sudo jarvis claude, digite /login e escolha a conta com assinatura. Os trabalhos parados voltam sozinhos.")
 # Cair no modelo local quando o Claude Code falha só se a pessoa pedir: o modelo
 # local divide a placa de vídeo com a voz do Atlas e estoura a memória.
 PERMITIR_LOCAL = os.environ.get("HAIZEN_PERMITIR_LOCAL", "").strip() == "1"
@@ -149,7 +151,8 @@ def claude_sem_login() -> bool:
 
 def _erro_de_login(texto: str) -> bool:
     t = (texto or "").lower()
-    return "not logged in" in t or "/login" in t or "invalid api key" in t or "please run /login" in t
+    return "not logged in" in t or "/login" in t or "invalid api key" in t or "please run /login" in t \
+        or "authentication_error" in t or "invalid authentication" in t or "oauth token" in t or "api error: 401" in t
 
 
 def claude_disponivel() -> str | None:
