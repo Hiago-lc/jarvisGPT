@@ -58,7 +58,7 @@ class PesquisaTests(unittest.TestCase):
         txt = self._rodar({"buscas": ["criativo de natal", "menswear christmas sale ad", "criativo loja masculina"]},
                           {"escolhidas": [{"grade": 1, "numero": 2, "pegar": "luz quente"}, {"grade": 2, "numero": 5, "pegar": "preço grande"},
                                           {"grade": 2, "numero": 1, "pegar": "x"}, {"grade": 9, "numero": 1}, {"grade": 1, "numero": 99}, {"grade": 0, "numero": 1}]})
-        self.assertEqual(self.buscas, ["criativo de natal", "criativo loja masculina"])
+        self.assertEqual(self.buscas, ["criativo de natal", "criativo loja masculina", pesquisa.IDEIAS[3]])
         refs = self.p / "fontes" / "referencias"
         self.assertEqual(sorted(f.name for f in (refs / "escolhidas").iterdir()), ["01.jpg", "02.jpg", "03.jpg"])
         self.assertTrue((refs / "prancha.jpg").is_file())
@@ -70,13 +70,24 @@ class PesquisaTests(unittest.TestCase):
     def test_poucas_boas_tenta_a_terceira_busca(self):
         self._rodar({"buscas": ["criativo de natal", "post natal", "anuncio natal loja"]}, {"escolhidas": [{"grade": 1, "numero": 1}]},
                     {"escolhidas": [{"grade": 1, "numero": 2}, {"grade": 1, "numero": 3}]})
-        self.assertEqual(len(self.buscas), 3)
+        self.assertEqual(len(self.buscas), 4)
         self.assertEqual(len(list((self.p / "fontes/referencias/escolhidas").iterdir())), 3)
 
     def test_sem_claude_usa_a_ocasiao_e_nada_bom_avisa(self):
-        txt = self._rodar(RuntimeError("limite"), {"escolhidas": []})
-        self.assertEqual(self.buscas, ["criativo de natal"])
+        txt = self._rodar(RuntimeError("limite"), {"escolhidas": []}, {"escolhidas": []})
+        self.assertEqual(self.buscas, ["criativo de natal", pesquisa.IDEIAS[3]])
         self.assertIn("nada serviu", txt)
+
+    def test_segunda_frente_traz_ideias_de_qualquer_ramo(self):
+        txt = self._rodar({"buscas": ["moda masculina"], "coisa": "camisa"}, {"escolhidas": [{"grade": 1, "numero": 1, "pegar": "luz"}]},
+                          {"escolhidas": [{"grade": 2, "numero": 4, "pegar": "a camisa vira envelope"}]})
+        self.assertEqual(self.buscas[-2:], [pesquisa.IDEIAS[3], "anúncio criativo camisa"])
+        self.assertIn("o ramo NÃO importa", self.perguntas[-1])
+        self.assertNotIn("o ramo NÃO importa", self.perguntas[-2])
+        self.assertIn("mesmo segmento do cliente", self.perguntas[-2])
+        self.assertIn("- IDEIA `fontes/referencias/escolhidas/", txt)
+        self.assertIn("- SEGMENTO `", txt)
+        self.assertIn("de ideia escolhidas", self.passos[-1])
 
     def test_recomeco_ou_ajuste(self):
         for t in ("REFAZER DO ZERO. x", "busque outras referências", "os criativos ficaram muito estranhos", "não gostei", "refaça os criativos", "quero outro conceito",

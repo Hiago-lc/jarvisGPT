@@ -654,12 +654,10 @@ anúncio de marca grande. "Correto" não basta; parecer template é reprovação
 A PRIMEIRA linha de `fontes/direcao.md` é uma destas, exatamente assim (a medição e o diretor de criação usam a régua
 da linguagem escrita ali; sem a linha, vale a minimalista): `Linguagem: produzida`, `Linguagem: 3D` ou
 `Linguagem: premium`.
-- **Produzida (social media brasileiro de agência, nível Photoshop/Behance)**: é o padrão para turismo e viagens,
-  pousadas e hotéis, eventos, varejo e promoções, alimentação, imobiliário popular, datas comemorativas, e SEMPRE que
-  as referências do dono forem desse tipo. Siga a seção "Linguagem produzida" abaixo; o orçamento "minimalista" do
-  conceito NÃO vale para ela (camadas, recortes, selos e efeitos são o próprio estilo, desde que organizados).
-- **Premium minimalista / editorial**: marcas de luxo, tecnologia, B2B, saúde premium, moda autoral, identidade
-  visual, e quando as referências do dono forem limpas. Siga o orçamento do conceito.
+- **Produzida (camadas, nível Photoshop/Behance)**: SÓ quando as referências que o dono mandou neste pedido forem desse
+  tipo. Siga a seção "Linguagem produzida" abaixo, com ordem e respiro: poluição é reprovação em qualquer linguagem.
+- **Premium minimalista / editorial**: é o PADRÃO para qualquer segmento: poucos elementos, uma ideia visual e
+  acabamento impecável. Siga o orçamento do conceito.
 - **Mundo 3D (personagens e cenas 3D)**: conteúdo educativo e de autoridade (carrosséis "como funciona", listas,
   equipe, processos), tecnologia, serviços, infantil, mascotes, lançamentos, e SEMPRE que a referência do dono for
   desse tipo. Siga a seção "Mundo 3D" abaixo.
@@ -1156,7 +1154,9 @@ def _manual_curto(linhas: list[str], pasta: Path, agente: str) -> str:
     linhas += ["", _PENSAMENTO, "", _MANUAL_CURTO]
     saber = conhecimento(agente)
     if saber:
-        linhas += ["", "## O que faz a peça vender (aplique, não cite)", saber]
+        linhas += ["", "## O que faz a peça vender: seu repertório sênior (aplique, não cite)", saber]
+    if agente != "criativos":
+        linhas += ["", _repertorio_de_ideias()]
     try:
         from haizen import skills
         # as de arte e de site puxam para o minimalista (quase sem texto, sem oferta): em anúncio atrapalham
@@ -1169,8 +1169,8 @@ def _manual_curto(linhas: list[str], pasta: Path, agente: str) -> str:
 _PENSAMENTO = """## Pensamento criativo (antes de abrir qualquer ferramenta)
 A régua é LIMPO E BEM TRABALHADO: poucos elementos, uma ideia forte, acabamento impecável. Nem poluído, nem simples.
 1. Escreva a frase da peça: o que a pessoa deve sentir ou entender em 1 segundo.
-2. Pense em 3 jeitos de a IMAGEM dizer essa frase sem o texto. Caminhos: a foto dentro da palavra; algo que falta (silhueta, lugar vazio); dois mundos divididos no mesmo objeto;
-   repetição com uma quebra; tudo no tom do produto; o produto no lugar de uma letra ou de um sinal; mudança de escala; o close que vira paisagem; um objeto do dia a dia do cliente que vira outra coisa.
+2. Pense em 3 jeitos bem diferentes de a IMAGEM dizer essa frase sem o texto (foto dentro da palavra, algo que falta, dois mundos no mesmo objeto, troca de escala, dupla leitura,
+   repetição com quebra, tudo num tom, close extremo, só tipografia...). Rascunhe as 3 juntas, sem acabamento, em `fontes/rascunhos.png`, e olhe.
 3. Escolha a mais inesperada que ainda se entende na hora. Teste: troque o título por outro qualquer. Se a imagem continuar servindo, não há ideia: pense de novo.
 4. Tire. No máximo 5 elementos (marca, herói, gancho, apoio, ação). Nada de selo, fita, cartão, ícone em fila, moldura ou brilho que não faça parte da ideia.
 5. Trabalhe o que ficou: luz, tom do fundo ligado ao produto, camada entre título e herói, corte ousado, contraste grande de escala, alinhamento exato, espaço vazio proposital.
@@ -1179,14 +1179,14 @@ Registre em `fontes/direcao.md`: `Frase:`, `Ideia:` (o que a imagem faz) e as 2 
 
 
 _MANUAL_CURTO = """## Como fazer (nesta ordem; as ferramentas são do servidor `producao`)
-1. **Referência**: abra `fontes/referencias/prancha.jpg`. Se houver "AS REFERÊNCIAS DO DONO PARA ESTE PEDIDO" abaixo, siga o plano de lá. Senão, escolha UMA para cada peça. É a régua: a sua peça tem que aguentar ficar ao lado dela.
+1. **Referência**: abra `fontes/referencias/prancha.jpg`. Se houver "AS REFERÊNCIAS DO DONO PARA ESTE PEDIDO" abaixo, siga o plano de lá. Senão, use as de IDEIA para pensar e as de SEGMENTO para o nível de foto e acabamento. É a régua: a sua peça tem que aguentar ficar ao lado delas.
 2. **Foto** (decide 80% do resultado). Abra as folhas `fontes/acervo/acervo-*.jpg` (fotos do cliente; o caminho de cada número está em `acervo.json`).
    Se o pedido tem produto, rode `fotos_do_produto("nome do produto")`: acha no site da loja e traz fotos profissionais do MESMO produto.
    Passe `busca` em inglês, como a marca chama ("polo ralph lauren custom slim fit mesh navy"): é onde estão as fotos com modelo. Uma regra antiga de "usar fotos do site"
    quer dizer que o PRODUTO é o do site; foto profissional dele na internet também vale.
    Prefira GENTE usando o produto, foto grande e nítida. As fotos do cliente com gente vestindo são as melhores para closes, tiras e mosaicos (use `foco` e `zoom`). Roupa dobrada ou solta só se não houver outra. Nunca use foto com texto por cima.
 3. **Recorte**: `recortar` a pessoa ou o produto e ABRA o `_conferir.jpg`. Mantenha o nome da foto no recorte (`internet-01-recorte.png`). Não mude rosto, corpo nem a cor do produto.
-4. **Layout**: `modelos_de_layout()` e `montar_peca(...)`. Escolha o mais parecido com a referência; numa série, use layouts DIFERENTES com a mesma marca.
+4. **Layout**: `modelos_de_layout()` e `montar_peca(...)`. Escolha o que serve à sua ideia (ou o do plano do dono, se houver); numa série, use layouts DIFERENTES com a mesma marca.
    Comece pelos de CONCEITO. Os 6 são exemplos de ideia, não moldes para repetir: se a sua ideia pede outra forma, desenhe em HTML próprio (`render`) e escreva em
    `fontes/direcao.md` a linha `Conceito próprio: <a ideia em uma frase>`. Vale inventar; não vale fundo liso com pessoa recortada e um título.
    Fora isso, peça com produto sai de `montar_peca`: desenhada do zero sem conceito é devolvida automaticamente. HTML próprio (`render`) só em post sem produto (carrossel educativo, data institucional);
@@ -1196,12 +1196,12 @@ _MANUAL_CURTO = """## Como fazer (nesta ordem; as ferramentas são do servidor `
 6. **Olhe** o PNG com Read, ao lado da referência. Corrija foco/zoom das fotos, tamanho e posição da pessoa. Repita até não ter o que apontar.
 
 ## Regras que não mudam
-- Produto do anúncio = produto que o cliente vende. Foto da internet só do mesmo modelo e cor; banco de fotos só para cenário.
+- Produto do anúncio = produto que o cliente vende. Foto da internet só do mesmo modelo e cor; banco de fotos só para cenário ou objeto da ideia.
 - Nunca invente preço, prazo, desconto, material ou selo. Nunca copie texto ou marca de terceiros.
 - O que o dono já corrigiu (memória do cliente, acima) vale mais que este manual.
 - Finais em PNG na raiz: `01 - Feed 1080x1350 - Kit polos.png`. HTML e apoio em `fontes/`. Junto, `Textos.txt` com a legenda de cada peça.
 - Em `fontes/direcao.md`, além da frase e da ideia: Herói (qual foto e por quê) e Referência seguida.
-- Outras ferramentas, se precisar: `cores`, `tratar_foto`, `buscar_fotos` (cenário), `gerar_imagem` (cenário), `ver_site`, `baixar_imagens`, `prancha`, `canva_*`.
+- Outras ferramentas, se precisar: `cores`, `tratar_foto`, `buscar_fotos` e `gerar_imagem` (cenário, ou o objeto da ideia; nunca para fingir produto, prato, loja, equipe ou cliente dele), `ver_site`, `baixar_imagens`, `prancha`, `canva_*`.
 
 ## Relatório (sua resposta final)
 Não crie PDF, HTML ou documento de relatório. No máximo 8 linhas: arquivos entregues, de onde veio cada foto e pendências. Se faltar algo que só o dono pode decidir, responda só com `PERGUNTA:` e a pergunta."""
@@ -1457,7 +1457,7 @@ def instrucoes_da_pasta(pasta: Path, marca: Path | None, projeto: Path | None, a
     if revisao:
         linhas += ["", _MODO_REVISAO]
     elif agente in VISUAIS:
-        linhas += ["", _PENSAMENTO, "", _DIRECAO_DE_ARTE.format(aprovados=(pasta_aprovados() or Path("—")).as_posix())]
+        linhas += ["", _PENSAMENTO, "", _repertorio_de_ideias(), "", _DIRECAO_DE_ARTE.format(aprovados=(pasta_aprovados() or Path("—")).as_posix())]
     saber = conhecimento(agente)
     if saber:
         linhas += ["", "## Conhecimento da sua função (padrão sênior: aplique, não cite)", saber]
@@ -1484,6 +1484,12 @@ def conhecimento(agente: str) -> str:
         pass
     arq = CONHECIMENTO / f"{agente}.md"
     return arq.read_text(encoding="utf-8").strip() if arq.is_file() else ""
+
+
+def _repertorio_de_ideias() -> str:
+    """Os 12 jeitos de a imagem falar, da base de criativos, para os outros agentes visuais."""
+    m = re.search(r"^## O repertório.*?(?=^## )", (CONHECIMENTO / "criativos.md").read_text(encoding="utf-8"), re.S | re.M)
+    return m.group(0).strip() if m else ""
 
 
 # ── checagem de qualidade (um segundo olhar antes de chegar até você) ──────

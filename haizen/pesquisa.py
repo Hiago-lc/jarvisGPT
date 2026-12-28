@@ -17,7 +17,9 @@ from pathlib import Path
 from haizen.producao import foco
 from haizen.producao.layouts import MODELOS
 
-MAX_BUSCAS, MAX_ESCOLHIDAS = 3, 5
+MAX_BUSCAS, MAX_ESCOLHIDAS, MAX_IDEIAS = 3, 3, 3
+# Só o segmento traz sempre o mesmo post. Estas trazem IDEIA, de qualquer ramo; muda a cada trabalho.
+IDEIAS = ("publicidade criativa minimalista", "anúncio criativo minimalista", "propaganda criativa produto", "cartaz tipográfico criativo", "anúncio conceitual publicidade")
 
 
 def _json(texto: str) -> dict:
@@ -58,7 +60,7 @@ def definir_buscas(t: dict, pasta: Path, perguntar=_perguntar) -> dict:
         "2) \"social media\" + o segmento; 3) o segmento com a ocasião (\"natal moda masculina\") ou, sem ocasião, com o produto (\"polo masculina\"). "
         "Nunca inglês, estilo solto nem metáfora do texto.\n\n"
         f"Cliente: {(cli or {}).get('nome') or '—'} {ramo}\nPEDIDO:\n{(t.get('pedido') or '')[:2500]}\n\n"
-        'Responda SÓ com JSON: {"buscas": ["segmento", "social media segmento", "segmento com ocasião ou produto"], "tem_que_ter": "o que a referência precisa mostrar, em 1 frase", '
+        'Responda SÓ com JSON: {"buscas": ["segmento", "social media segmento", "segmento com ocasião ou produto"], "coisa": "o objeto principal da peça em 1 palavra (camisa, café, mala, dente)", "tem_que_ter": "o que a referência precisa mostrar, em 1 frase", '
         '"nao_combina": "o que descartar, em 1 frase"}')
     try:
         r = perguntar(prompt, pasta / "fontes", "haiku", f"{t['id']} buscas de referência")
@@ -73,7 +75,9 @@ def definir_buscas(t: dict, pasta: Path, perguntar=_perguntar) -> dict:
         tema, _ = foco.focar(str(b), pasta, livre=True, ocasiao=False)       # inglês/comprida cai fora
         if tema and foco._plano(tema) not in map(foco._plano, certas):
             certas.append(tema)
-    return {**r, "buscas": certas[:MAX_BUSCAS]}
+    coisa = " ".join(re.findall(r"[^\W\d_]+", str(r.get("coisa") or ""))[:2]).lower()
+    ideias = [IDEIAS[int(t.get("id") or 0) % len(IDEIAS)], *([f"anúncio criativo {coisa}"] if coisa else [])]
+    return {**r, "buscas": certas[:MAX_BUSCAS], "ideias": ideias}
 
 
 def _procurar(tema: str, onde: Path, video: bool) -> dict | None:
@@ -91,17 +95,23 @@ def _procurar(tema: str, onde: Path, video: bool) -> dict | None:
         return None
 
 
-def _escolher(t: dict, pasta: Path, tmp: Path, grades: list[dict], alvo: dict, perguntar) -> list[dict]:
+def _escolher(t: dict, pasta: Path, tmp: Path, grades: list[dict], alvo: dict, perguntar, ideia: bool = False) -> list[dict]:
     from haizen import uso
+    limite = MAX_IDEIAS if ideia else MAX_ESCOLHIDAS
     prompt = (
         "Você é diretor de arte. Abra com Read cada grade abaixo (cada imagem tem um número no canto) e escolha as referências para a peça do pedido.\n"
         + "\n".join(f"- grade {i}: {g['grade'].as_posix()} (busca: {g['tema']}; {len(g['pins'])} imagens)" for i, g in enumerate(grades, 1))
-        + f"\n\nPEDIDO:\n{(t.get('pedido') or '')[:1800]}\n\nTem que ter: {alvo.get('tem_que_ter') or 'o mesmo assunto e o mesmo tipo de peça'}\n"
-        f"Não combina: {alvo.get('nao_combina') or 'outro tema, modelo genérico'}\n\n"
-        "Escolha de 0 a 5, só as que passam em TUDO: 1) mesmo segmento do cliente (a ocasião do pedido conta a favor); 2) é uma peça pronta (post, anúncio, stories), não foto solta, mockup, "
-        "tela de site nem folha com vários modelos; 3) acabamento profissional; 4) texto grande, legível no celular. Dê preferência às que mostram GENTE usando o produto, grande, em fundo limpo, com etiqueta de preço, detalhes ou camadas. Na dúvida, deixe de fora: "
-        "referência errada estraga a peça.\n"
-        'Responda SÓ com JSON: {"escolhidas": [{"grade": 1, "numero": 3, "pegar": "o que copiar da ideia dela: composição, luz, tratamento do produto, hierarquia (1 frase concreta)", "layout": "o mais parecido entre: ' + ", ".join(MODELOS) + ' (ou vazio)"}]}')
+        + f"\n\nPEDIDO:\n{(t.get('pedido') or '')[:1800]}\n\n"
+        + ("" if ideia else f"Tem que ter: {alvo.get('tem_que_ter') or 'o mesmo assunto e o mesmo tipo de peça'}\n"
+           f"Não combina: {alvo.get('nao_combina') or 'outro tema, modelo genérico'}\n\n")
+        + (f"Aqui o ramo NÃO importa: procure IDEIAS. Escolha de 0 a {limite}, só as que passam em TUDO: 1) a imagem sozinha já diz alguma coisa (dupla leitura, algo que falta, troca de escala, "
+           "produto virando letra ou outro objeto, repetição com quebra); 2) limpa, poucos elementos; 3) acabamento de estúdio; 4) a mesma ideia dá para adaptar ao pedido e ao produto do cliente. "
+           "Fora: poluída, só bonita sem ideia, foto solta, mockup, texto que explica tudo. Na dúvida, deixe de fora.\n" if ideia else
+        f"Escolha de 0 a {limite}, só as que passam em TUDO: 1) mesmo segmento do cliente (a ocasião do pedido conta a favor); 2) é uma peça pronta (post, anúncio, stories), não foto solta, mockup, "
+        "tela de site nem folha com vários modelos; 3) acabamento profissional; 4) limpa, com poucos elementos e título legível no celular. Dê preferência às que têm uma ideia visual ou direção de foto fora do comum; descarte o post genérico de modelo pronto e o poluído. "
+        "Na dúvida, deixe de fora: referência errada estraga a peça.\n")
+        +
+        'Responda SÓ com JSON: {"escolhidas": [{"grade": 1, "numero": 3, "pegar": "' + ("qual é a ideia e como ela viraria a peça deste pedido" if ideia else "o que aprender dela: composição, luz, tratamento do produto, hierarquia") + ' (1 frase concreta)", "layout": "o mais parecido entre: ' + ", ".join(MODELOS) + ' (ou vazio)"}]}')
     r = perguntar(prompt, pasta / "fontes", uso.modelo("qualidade") or "sonnet", f"{t['id']} escolha das referências", tmp)
     out, vistos = [], set()
     for x in r.get("escolhidas") or []:
@@ -114,8 +124,8 @@ def _escolher(t: dict, pasta: Path, tmp: Path, grades: list[dict], alvo: dict, p
             continue
         if p["arquivo"] not in vistos:
             vistos.add(p["arquivo"])
-            out.append({**p, "tema": g["tema"], "pegar": str(x.get("pegar") or "")[:240], "layout": x.get("layout") if x.get("layout") in MODELOS else ""})
-    return out[:MAX_ESCOLHIDAS]
+            out.append({**p, "tema": g["tema"], "pegar": str(x.get("pegar") or "")[:240], "layout": x.get("layout") if x.get("layout") in MODELOS else "", "ideia": ideia})
+    return out[:limite]
 
 
 def preparar(t: dict, pasta: Path, avisar=lambda texto: None, perguntar=_perguntar) -> str:
@@ -153,9 +163,23 @@ def preparar(t: dict, pasta: Path, avisar=lambda texto: None, perguntar=_pergunt
                 grades = []
                 if len(escolhidas) >= 3:
                     break
+        try:                                     # segunda frente: ideias de qualquer ramo
+            grades = []
+            for i, tema in enumerate(alvo["ideias"], 1):
+                avisar(f"Procurando ideias: {tema}")
+                g = _procurar(tema, tmp / f"i{i}", False)
+                if g:
+                    grades.append(g)
+            if grades:
+                avisar("Escolhendo as ideias que servem para este pedido")
+                escolhidas = escolhidas + _escolher(t, pasta, tmp, grades, alvo, perguntar, ideia=True)
+        except Exception as e:  # noqa: BLE001 - sem as ideias, seguem as do segmento
+            if type(e).__name__ == "Cancelado":
+                raise
+            print(f"[HAIZEN] ideias: {str(e)[:200]}")
         trecho = _entregar(pasta, alvo, escolhidas)
-        guardado.write_text(json.dumps({"trecho": trecho, "buscas": alvo["buscas"], "escolhidas": len(escolhidas)}, ensure_ascii=False), encoding="utf-8")
-        avisar(f"{len(escolhidas)} referência(s) escolhida(s) para esta peça" if escolhidas else "Nenhuma referência boa o bastante: o agente vai procurar também")
+        guardado.write_text(json.dumps({"trecho": trecho, "buscas": [*alvo["buscas"], *alvo["ideias"]], "escolhidas": len(escolhidas)}, ensure_ascii=False), encoding="utf-8")
+        avisar(f"{sum(not x['ideia'] for x in escolhidas)} referência(s) do segmento e {sum(x['ideia'] for x in escolhidas)} de ideia escolhidas" if escolhidas else "Nenhuma referência boa o bastante: o agente vai procurar também")
         return trecho
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
@@ -275,11 +299,12 @@ def _entregar(pasta: Path, alvo: dict, escolhidas: list[dict]) -> str:
         f = destino / "escolhidas" / f"{i:02d}.jpg"
         shutil.copyfile(p["arquivo"], f)
         arqs.append(f)
-        linhas.append(f"- `fontes/referencias/escolhidas/{f.name}` (busca \"{p['tema']}\"): {p['pegar']}" + (f" Layout parecido: {p['layout']}." if p.get("layout") else "") + (f" ({p['link']})" if p.get("link") else ""))
+        linhas.append(("- IDEIA " if p.get("ideia") else "- SEGMENTO ") + f"`fontes/referencias/escolhidas/{f.name}` (busca \"{p['tema']}\"): {p['pegar']}" + (f" Layout parecido: {p['layout']}." if p.get("layout") else "") + (f" ({p['link']})" if p.get("link") else ""))
     with contextlib.redirect_stdout(io.StringIO()):
         visual.prancha(SimpleNamespace(imagens=[str(a) for a in arqs], saida=str(destino / "prancha.jpg"), colunas=3, largura=1800, legendas=True))
     return ("\n\n## Referências (já pesquisadas e escolhidas para ESTE pedido)\nAbra `fontes/referencias/prancha.jpg` e depois CADA uma em tamanho real antes de "
-            "desenhar:\n" + "\n".join(linhas) + "\nA sua peça precisa parecer irmã destas em assunto, clareza e acabamento, com a marca do cliente. Em "
+            "desenhar:\n" + "\n".join(linhas) + "\nAs de SEGMENTO mostram o nível de foto e acabamento do ramo; as de IDEIA mostram jeitos de a imagem falar sozinha. A sua peça é uma ideia NOVA, "
+            "do cliente e do pedido, com esse nível: use o raciocínio, não refaça a peça de ninguém. Em "
             "`fontes/direcao.md`, diga qual é a principal e o que veio dela. Não troque a prancha nem busque outras, a não ser que o dono peça "
             "num recado. As referências do dono (`dono/`), se houver, mandam mais. Nunca copie texto, foto ou marca.\n")
 

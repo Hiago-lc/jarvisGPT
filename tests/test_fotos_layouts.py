@@ -229,6 +229,7 @@ class ManualTests(Base):
         self.assertLess(len(c), 16000)
         self.assertGreater(len(g), 15000)
         self.assertIn("Pensamento criativo", c)
+        self.assertIn("12 jeitos de a imagem falar", g)
         self.assertIn("Pensamento criativo", g)                     # vale para todo agente visual
         self.assertIn("O que faz a peça vender", c)                 # o manual curto já perdeu isto e as skills uma vez
         with patch("haizen.skills.instrucoes", return_value=["## Skills", "- `ad-creative`: x.", "- `canvas-design`: y."]), patch.object(executor, "pasta_haizen", return_value=None):

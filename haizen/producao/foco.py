@@ -57,12 +57,12 @@ def preparar(pedido: str, pasta: Path) -> str:
     exemplos = "primeiro SÓ o segmento do cliente (`moda masculina`), depois `social media moda masculina`" + (f", depois com a ocasião (`{oc[0]} moda masculina`)" if oc else "")
     return ("\n\n## Foco do pedido (vem antes de qualquer ideia)\n"
             + (f"OCASIÃO: **{', '.join(oc)}**. Quem vê a peça tem que reconhecer isso em 1 segundo, pela imagem, sem ler.\n" if oc else "")
-            + "TEXTO: título GRANDE e com peso (a primeira coisa que se lê); nenhum texto menor que 24 px numa peça de 1080 px, incluindo condição, "
+            + "TEXTO: título com peso e poucas palavras; nenhum texto menor que 24 px numa peça de 1080 px, incluindo condição, "
               "frete e botão. Se não couber, corte texto, não diminua a letra.\n"
               "FUNDO: cenário que conta o assunto (o produto em uso, a loja, a ocasião) ou cor lisa da marca. Parede vazia, sombra de janela e textura "
-              "abstrata de banco de imagem não dizem nada: não use.\n"
-            + "Ordem de importância: 1) o que foi pedido, óbvio e bem feito; 2) a marca do cliente; 3) o nível das referências; 4) novidade. "
-              "Uma ideia SIMPLES que faz sentido, com acabamento excelente, vale mais que uma ideia diferente que ninguém entende. Nada de "
+              "abstrata de banco de imagem não dizem nada: não use. Cor lisa só quando ela faz parte da ideia.\n"
+            + "Ordem de importância: 1) o que foi pedido, óbvio e bem feito; 2) a marca do cliente; 3) uma ideia visual própria; 4) o acabamento das referências. "
+              "A ideia tem que surpreender E ser entendida na hora: óbvia demais ou estranha demais, troque. Nada de "
               "elemento, cenário ou metáfora que não tenha a ver com o pedido.\n"
               f"Busque referências como uma pessoa buscaria no Pinterest: em português, curto e direto: {exemplos}.\n")
 
