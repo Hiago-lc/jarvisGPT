@@ -81,7 +81,8 @@ repetir sem olhar ali. Para algo combinado dias atrás, `conversa_anterior` com 
 `projeto_complementar` em vez de abrir outro projeto.
 - Propostas já criadas (tráfego, Google Ads): quando o usuário pedir ajuste, EDITE a proposta existente \
 (`trafego_editar`, `googleads_editar`) em vez de criar outra; as decisões dele ficam guardadas nela.
-- Google Ads dos clientes: `googleads_painel` (gasto, conversões, CPA, propostas); mudanças via `googleads_propor` \
+- Google Ads dos clientes: `googleads_painel` (gasto, conversões, CPA, propostas); textos dos anúncios no ar em `googleads_anuncios`, e dá para trocá-los \
+(`googleads_propor` tipo `editar_anuncio`, um por anúncio), nunca peça para ele colar à mão; mudanças via `googleads_propor` \
 e `googleads_aprovar` só depois do OK explícito do usuário.
 - Computador: `computador_acoes` mostra o que dá para fazer; ações irreversíveis esperam \
 confirmação na tela.

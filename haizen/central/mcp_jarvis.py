@@ -514,6 +514,14 @@ def googleads_painel() -> list:
 
 
 @mcp.tool()
+def googleads_anuncios(conta_id: str, campanha: str = "") -> list:
+    """Os anúncios de pesquisa de uma conta como estão AGORA no Google Ads: recurso, campanha, grupo, títulos, descrições,
+    caminhos, link, força e aprovação. Use antes de reescrever textos; depois crie a proposta com googleads_propor
+    tipo editar_anuncio. NÃO mande o usuário colar no Google Ads: dá para trocar daqui, com o OK dele."""
+    return _api("GET", f"googleads/contas/{str(conta_id).replace('-', '')}/anuncios", campanha=campanha)
+
+
+@mcp.tool()
 def googleads_analisar(conta_id: str = "") -> dict:
     """Roda a análise de uma conta do Google Ads (ou de todas as ativas) em segundo plano."""
     return _api("POST", f"googleads/contas/{conta_id}/analisar" if conta_id else "googleads/analisar")
@@ -524,6 +532,8 @@ def googleads_propor(conta_id: str, tipo: str, titulo: str, detalhes: dict, moti
     """Cria uma PROPOSTA (não aplica). Tipos: orcamento {campanha_id, orcamento_diario (R$/dia)};
     pausar_campanha/ativar_campanha {campanha_id}; negativar_termos {campanha_id, termos: [...],
     correspondencia: PHRASE|EXACT|BROAD}; pausar_palavra {recurso}; pausar_anuncio {recurso};
+    editar_anuncio {recurso, titulos, descricoes, caminho1, caminho2, url_final} TROCA os textos de um anúncio de pesquisa que já existe
+    (mande só o que muda; mas cada lista enviada substitui a lista inteira, então repita os textos que ficam). Leia antes com googleads_anuncios;
     criar_campanha_pesquisa {nome, orcamento_diario, lance: conversoes|cliques|cpa, cpa_alvo, locais: ["São Paulo"]
     (vazio = Brasil), url_final, negativas: [...], grupos: [{nome, palavras: [{texto, correspondencia}], titulos: [3–15,
     até 30 caracteres], descricoes: [2–4, até 90], caminho1, caminho2}]} — nasce pausada. Pergunte ao usuário o que

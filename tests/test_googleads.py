@@ -78,7 +78,7 @@ class GoogleAdsTests(unittest.TestCase):
                     {"searchTermView": {"searchTerm": "comprar loja exemplo"}, "campaign": {"id": "11", "name": "Search Marca"},
                      "metrics": _met(200, 70, 9)}]}
             if "FROM ad_group_ad" in q:
-                return {"results": []}
+                return {"results": getattr(self, "ads", [])}
             if url.endswith("geoTargetConstants:suggest"):
                 return {"geoTargetConstantSuggestions": [
                     {"searchTerm": "São Paulo", "geoTargetConstant": {"resourceName": "geoTargetConstants/1001773",
@@ -118,6 +118,56 @@ class GoogleAdsTests(unittest.TestCase):
         self.assertTrue(self.api.conectado())
         self.ga.sincronizar_contas()
         return self.ga.editar_conta("4445556666", {"ativo": True, "meta_cpa": "45"})
+
+    def _com_anuncio(self, tipo="RESPONSIVE_SEARCH_AD"):
+        self.ga.sincronizar_contas()
+        self.rec = "customers/4445556666/adGroupAds/5~9"
+        self.ads = [{"adGroupAd": {"resourceName": self.rec, "status": "ENABLED", "ad": {"id": "9", "type": tipo, "finalUrls": ["https://loja.com/a"],
+                     "responsiveSearchAd": {"headlines": [{"text": "Loja Exemplo", "pinnedField": "HEADLINE_1"}, {"text": "Compre Já"}, {"text": "Frete Rápido"}],
+                                            "descriptions": [{"text": "Descrição um."}, {"text": "Descrição dois."}], "path1": "loja"}}},
+                     "campaign": {"id": "11", "name": "Search Marca", "status": "ENABLED"}, "adGroup": {"name": "G1"}}]
+
+    def _enviados(self):
+        return [(u, json.loads(d)["operations"]) for _m, u, d, _c in self.chamadas if u.endswith("/ads:mutate")]
+
+    def test_troca_textos_so_depois_do_ok_e_mantem_o_fixado(self):
+        self._conectar()
+        self._com_anuncio()
+        self.assertEqual(self.ga.anuncios("4445556666")[0]["titulos"][0], "Loja Exemplo")
+        a = self.ga.propor("4445556666", "editar_anuncio", "Textos novos",
+                           detalhes={"recurso": self.rec, "titulos": ["Loja Exemplo", "Parcele em 10x", "Envio Imediato"]})
+        self.assertEqual(self._enviados(), [])
+        self.assertEqual(a["detalhes"]["antes"]["titulos"][1], "Compre Já")
+        self.assertEqual(a["detalhes"]["campanha_nome"], "Search Marca")
+        r = self.ga.aprovar(a["id"])
+        self.assertEqual(r["status"], "aplicada", r["resultado"])
+        [(url, [op])] = self._enviados()
+        self.assertEqual(op["update"]["resourceName"], "customers/4445556666/ads/9")
+        self.assertEqual(op["updateMask"], "responsiveSearchAd.headlines")          # descrição e link nem vão
+        self.assertEqual(op["update"]["responsiveSearchAd"], {"headlines": [{"text": "Loja Exemplo", "pinnedField": "HEADLINE_1"},
+                                                                           {"text": "Parcele em 10x"}, {"text": "Envio Imediato"}]})
+
+    def test_anuncio_mudado_por_fora_pede_para_conferir(self):
+        self._conectar()
+        self._com_anuncio()
+        a = self.ga.propor("4445556666", "editar_anuncio", "x", detalhes={"recurso": self.rec, "descricoes": ["Nova um.", "Nova dois."]})
+        self.ads[0]["adGroupAd"]["ad"]["responsiveSearchAd"]["headlines"][1]["text"] = "Mexeram Aqui"
+        r = self.ga.aprovar(a["id"])
+        self.assertEqual((r["status"], self._enviados()), ("erro", []))
+        self.assertIn("Mexeram Aqui", r["detalhes"]["antes"]["titulos"])
+
+    def test_textos_que_o_google_recusaria(self):
+        self._conectar()
+        self._com_anuncio()
+        for det in ({"titulos": ["a" * 31, "b", "c"]}, {"titulos": ["A", "a", "b"]}, {"descricoes": ["só uma"]}, {},
+                    {"titulos": ["Loja Exemplo", "Compre Já", "Frete Rápido"]}):
+            with self.assertRaises(ValueError, msg=str(det)):
+                self.ga.propor("4445556666", "editar_anuncio", "x", detalhes={"recurso": self.rec, **det})
+        with self.assertRaises(ValueError):
+            self.ga.propor("4445556666", "editar_anuncio", "x", detalhes={"recurso": "customers/999/adGroupAds/5~9", "caminho1": "x"})
+        self._com_anuncio("RESPONSIVE_DISPLAY_AD")
+        with self.assertRaises(ValueError):
+            self.ga.propor("4445556666", "editar_anuncio", "x", detalhes={"recurso": self.rec, "caminho1": "x"})
 
     def test_conexao_mcc_e_segredo_fora_do_banco(self):
         c = self._conectar()

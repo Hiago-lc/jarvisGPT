@@ -21,7 +21,8 @@ from haizen.googleads import api
 
 TIPOS = {"orcamento": "Orçamento", "pausar_campanha": "Pausar campanha", "ativar_campanha": "Ativar campanha",
          "negativar_termos": "Negativar termos", "pausar_palavra": "Pausar palavra-chave",
-         "pausar_anuncio": "Pausar anúncio", "criar_campanha_pesquisa": "Nova campanha de pesquisa",
+         "pausar_anuncio": "Pausar anúncio", "editar_anuncio": "Trocar textos do anúncio",
+         "criar_campanha_pesquisa": "Nova campanha de pesquisa",
          "criar_campanha_demand_gen": "Nova campanha YouTube / Demand Gen", "criar_campanha_display": "Nova campanha de Display",
          "alerta": "Aviso"}
 PESADAS = ("criar_campanha_demand_gen", "criar_campanha_display")      # sobem arquivos: rodam em segundo plano
@@ -229,11 +230,99 @@ def coletar(c: dict, hoje: dt.date | None = None) -> dict:
         termos = []
     try:
         anuncios = api.gaql(c, f"""SELECT ad_group_ad.resource_name, ad_group_ad.ad.id, ad_group_ad.ad.type,
+            ad_group_ad.ad.responsive_search_ad.headlines, ad_group_ad.ad.responsive_search_ad.descriptions,
             ad_group_ad.status, ad_group_ad.ad_strength, campaign.name, ad_group.name, ad_group.id, {met}
             FROM ad_group_ad WHERE {p30} AND ad_group_ad.status != 'REMOVED' ORDER BY metrics.cost_micros DESC LIMIT 40""")
     except api.ErroGoogleAds:
         anuncios = []
     return metricas(camp, camp_ant, dias, sete, sete_ant, palavras, termos, anuncios, hoje)
+
+
+def _textos_do_anuncio(ad: dict) -> dict:
+    r = ad.get("responsiveSearchAd") or {}
+    return {"titulos": [x.get("text") or "" for x in r.get("headlines") or []],
+            "descricoes": [x.get("text") or "" for x in r.get("descriptions") or []],
+            "caminho1": r.get("path1") or "", "caminho2": r.get("path2") or "", "url_final": (ad.get("finalUrls") or [""])[0]}
+
+
+_ANUNCIO = r"customers/\d+/adGroupAds/\d+~\d+"
+
+
+def _ler_anuncios(c: dict, onde: str) -> list[dict]:
+    return api.gaql(c, f"""SELECT ad_group_ad.resource_name, ad_group_ad.ad.id, ad_group_ad.ad.type, ad_group_ad.ad.final_urls,
+        ad_group_ad.ad.responsive_search_ad.headlines, ad_group_ad.ad.responsive_search_ad.descriptions,
+        ad_group_ad.ad.responsive_search_ad.path1, ad_group_ad.ad.responsive_search_ad.path2, ad_group_ad.status,
+        ad_group_ad.ad_strength, ad_group_ad.policy_summary.approval_status, campaign.name, campaign.status, ad_group.name
+        FROM ad_group_ad WHERE {onde}""")
+
+
+def anuncios(cid: str, campanha: str = "") -> list[dict]:
+    """Os anúncios de pesquisa como estão AGORA no Google Ads, com todos os textos."""
+    c = conta(cid)
+    out = []
+    for l in _ler_anuncios(c, "ad_group_ad.status != 'REMOVED' AND campaign.status != 'REMOVED' AND ad_group_ad.ad.type = 'RESPONSIVE_SEARCH_AD'"):
+        a, nome = l.get("adGroupAd") or {}, (l.get("campaign") or {}).get("name") or ""
+        if campanha and campanha.lower() not in nome.lower():
+            continue
+        out.append({"recurso": a.get("resourceName"), "campanha": nome, "campanha_status": (l.get("campaign") or {}).get("status"),
+                    "grupo": (l.get("adGroup") or {}).get("name"), "status": a.get("status"), "forca": a.get("adStrength"),
+                    "aprovacao": (a.get("policySummary") or {}).get("approvalStatus"), **_textos_do_anuncio(a.get("ad") or {})})
+    return out[:60]
+
+
+def _anuncio_atual(c: dict, recurso: str) -> dict:
+    if not re.fullmatch(_ANUNCIO, recurso or "") or recurso.split("/")[1] != str(c["id"]):
+        raise ValueError("anúncio não encontrado nesta conta")
+    linhas = _ler_anuncios(c, f"ad_group_ad.resource_name = '{recurso}'")
+    if not linhas or (linhas[0].get("adGroupAd") or {}).get("status") == "REMOVED":
+        raise ValueError("este anúncio não existe mais no Google Ads")
+    if ((linhas[0]["adGroupAd"].get("ad") or {}).get("type")) != "RESPONSIVE_SEARCH_AD":
+        raise ValueError("só dá para trocar os textos de anúncio de pesquisa responsivo; os outros tipos, mude no Google Ads")
+    return linhas[0]
+
+
+def _completar_anuncio(c: dict, det: dict) -> dict:
+    """Guarda como o anúncio está agora (para comparar e poder voltar) e completa o que não vai mudar."""
+    l = _anuncio_atual(c, det["recurso"])
+    antes = _textos_do_anuncio(l["adGroupAd"]["ad"])
+    d = {**det, "antes": antes, "campanha_nome": (l.get("campaign") or {}).get("name") or "", "grupo": (l.get("adGroup") or {}).get("name") or ""}
+    for k, v in antes.items():
+        d.setdefault(k, v)
+    if all(d[k] == antes[k] for k in antes):
+        raise ValueError("os textos são iguais aos que já estão no anúncio")
+    return d
+
+
+def _trocar_textos(c: dict, det: dict) -> dict:
+    atual = _anuncio_atual(c, det["recurso"])["adGroupAd"]["ad"]
+    agora = _textos_do_anuncio(atual)
+    if det.get("antes") and det["antes"] != agora:
+        det["antes"] = agora
+        raise ValueError("o anúncio foi mudado no Google Ads depois desta proposta. Atualizei o \"antes\": confira e aprove de novo se ainda quiser")
+    det["antes"] = agora
+    rsa = atual.get("responsiveSearchAd") or {}
+
+    def itens(chave, textos):               # texto que continua mantém a posição fixada
+        fixos = {x.get("text"): x.get("pinnedField") for x in rsa.get(chave) or []}
+        return [{"text": t, **({"pinnedField": fixos[t]} if fixos.get(t) not in (None, "UNSPECIFIED", "UNKNOWN") else {})} for t in textos]
+    novo, mascara = {}, []
+    for chave, campo in (("headlines", "titulos"), ("descriptions", "descricoes")):
+        if det.get(campo) and det[campo] != agora[campo]:
+            novo[chave] = itens(chave, det[campo])
+            mascara.append(f"responsiveSearchAd.{chave}")
+    for chave, campo in (("path1", "caminho1"), ("path2", "caminho2")):
+        if campo in det and det[campo] != agora[campo]:
+            novo[chave] = det[campo]
+            mascara.append(f"responsiveSearchAd.{chave}")
+    ad = {"resourceName": f"customers/{c['id']}/ads/{atual['id']}"}
+    if novo:
+        ad["responsiveSearchAd"] = novo
+    if det.get("url_final") and det["url_final"] != agora["url_final"]:
+        ad["finalUrls"] = [det["url_final"]]
+        mascara.append("finalUrls")
+    if not mascara:
+        raise ValueError("os textos são iguais aos que já estão no anúncio")
+    return api.mutate(c, "ads", [{"update": ad, "updateMask": ",".join(mascara)}])
 
 
 def _var(a, b):
@@ -291,6 +380,7 @@ def metricas(camp, camp_ant, dias, sete, sete_ant, palavras, termos, anuncios, h
     for l in anuncios:
         a, m = l.get("adGroupAd") or {}, l.get("metrics") or {}
         anu.append({"recurso": a.get("resourceName"), "tipo": (a.get("ad") or {}).get("type"), "status": a.get("status"),
+                    **({k: v for k, v in _textos_do_anuncio(a.get("ad") or {}).items() if k in ("titulos", "descricoes") and v}),
                     "forca": a.get("adStrength"), "campanha": (l.get("campaign") or {}).get("name"),
                     "grupo": (l.get("adGroup") or {}).get("name"), "grupo_id": str((l.get("adGroup") or {}).get("id")),
                     **{k: v for k, v in _resumo_metricas(m).items() if k in ("custo", "cliques", "ctr", "conversoes")}})
@@ -396,6 +486,8 @@ def validar(tipo: str, det: dict, m: dict | None = None) -> dict:
         return _validar_demand_gen(det)
     if tipo == "criar_campanha_display":
         return _validar_display(det)
+    if tipo == "editar_anuncio":
+        return _validar_textos(det)
     if tipo in ("pausar_palavra", "pausar_anuncio"):
         det["recurso"] = str(det.get("recurso") or "")
         padrao = r"customers/\d+/adGroupCriteria/\d+~\d+" if tipo == "pausar_palavra" else r"customers/\d+/adGroupAds/\d+~\d+"
@@ -406,6 +498,36 @@ def validar(tipo: str, det: dict, m: dict | None = None) -> dict:
             if det["recurso"] not in {x["recurso"] for x in lista}:
                 raise ValueError("palavra-chave/anúncio não encontrado")
     return det
+
+
+def _validar_textos(det: dict) -> dict:
+    """Troca de textos: só o que veio muda. Lista nova substitui a lista inteira (é assim que o Google faz)."""
+    d = {k: det[k] for k in ("recurso", "antes", "campanha_nome", "grupo") if k in det}
+    if not re.fullmatch(_ANUNCIO, str(d.get("recurso") or "")):
+        raise ValueError("recurso do anúncio inválido (pegue em googleads_anuncios)")
+    erros: list = []
+    for k, minimo, maximo, limite, rotulo in (("titulos", 3, 15, 30, "títulos"), ("descricoes", 2, 4, 90, "descrições")):
+        if det.get(k) is None:
+            continue
+        d[k] = _textos(det[k], minimo, maximo, limite, rotulo, erros)
+        if len({t.lower() for t in d[k]}) < len(d[k]):
+            erros.append(f"{rotulo} repetidos (o Google recusa)")
+    for k in ("caminho1", "caminho2"):
+        if det.get(k) is not None:
+            d[k] = re.sub(r"\s+", "-", str(det[k]).strip())
+            if len(d[k]) > 15:
+                erros.append(f"{k} passa de 15 caracteres")
+    if d.get("caminho2") and "caminho1" in d and not d["caminho1"]:
+        erros.append("caminho2 precisa do caminho1")
+    if det.get("url_final"):
+        d["url_final"] = str(det["url_final"]).strip()
+        if not re.fullmatch(r"https?://[^\s]+\.[^\s]+", d["url_final"]):
+            erros.append("url_final inválida (link completo, com https://)")
+    if erros:
+        raise ValueError("o Google recusaria: " + "; ".join(erros))
+    if not any(k in d for k in ("titulos", "descricoes", "caminho1", "caminho2", "url_final")):
+        raise ValueError("faltaram os textos novos")
+    return d
 
 
 def _validar_campanha(det: dict) -> dict:
@@ -813,7 +935,9 @@ def analisar(cid: str, hoje: dt.date | None = None) -> dict:
             tipo = str(a.get("tipo") or "")
             try:
                 det = validar(tipo, a.get("detalhes") or {}, m) if tipo != "alerta" else {}
-            except (ValueError, TypeError) as e:
+                if tipo == "editar_anuncio":
+                    det = _completar_anuncio(c, det)
+            except (ValueError, TypeError, api.ErroGoogleAds) as e:
                 print(f"[Google Ads] proposta descartada ({tipo}): {e}")
                 continue
             con.execute("INSERT INTO gads_acoes(conta_id, analise_id, tipo, titulo, motivo, impacto, detalhes, criado_em,"
@@ -869,6 +993,8 @@ def propor(cid: str, tipo: str, titulo: str, motivo: str = "", detalhes: dict | 
     an = ultima_analise(c["id"])
     m = (an or {}).get("metricas") or None
     det = validar(tipo, detalhes or {}, m) if tipo != "alerta" else {}
+    if tipo == "editar_anuncio":
+        det = _completar_anuncio(c, det)
     agora = time.time()
     with store.conexao() as con:
         _garantir(con)
@@ -885,6 +1011,8 @@ def editar(aid: int, detalhes: dict) -> dict:
         raise ValueError("esta proposta não pode mais ser ajustada")
     det = {k: v for k, v in (detalhes or {}).items() if not k.startswith("_")}
     det = validar(a["tipo"], det) if a["tipo"] != "alerta" else {}
+    if a["tipo"] == "editar_anuncio":
+        det = _completar_anuncio(conta(a["conta_id"]), {**det, "recurso": a["detalhes"]["recurso"]})
     return _mudar_acao(aid, detalhes=det, status="proposta" if a["status"] == "erro" else a["status"])
 
 
@@ -981,6 +1109,8 @@ def _aplicar(c: dict, tipo: str, det: dict) -> dict:
     if tipo == "pausar_palavra":
         return api.mutate(c, "adGroupCriteria", [{"update": {"resourceName": det["recurso"], "status": "PAUSED"},
                                                  "updateMask": "status"}])
+    if tipo == "editar_anuncio":
+        return _trocar_textos(c, det)
     if tipo == "pausar_anuncio":
         return api.mutate(c, "adGroupAds", [{"update": {"resourceName": det["recurso"], "status": "PAUSED"},
                                             "updateMask": "status"}])
@@ -997,6 +1127,8 @@ def _descrever(tipo: str, d: dict) -> str:
         return f"Orçamento de {nome}: {_brl(d.get('orcamento_anterior'))} → {_brl(d['orcamento_diario'])} por dia."
     if tipo == "negativar_termos":
         return f"{len(d['termos'])} termo(s) negativado(s) em {nome}."
+    if tipo == "editar_anuncio":
+        return f"Textos do anúncio trocados em {nome or 'campanha'}. O Google revisa de novo antes de voltar a mostrar (em geral, até 1 dia útil)."
     if tipo in ("criar_campanha_demand_gen", "criar_campanha_display"):
         rot = "YouTube / Demand Gen" if tipo == "criar_campanha_demand_gen" else "Display"
         return (f"Campanha {rot} \"{d['nome']}\" criada {'ATIVA' if d.get('ativar') else 'PAUSADA (ative no Google Ads ou peça aqui)'}"
