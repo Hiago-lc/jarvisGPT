@@ -221,7 +221,7 @@ def do_dono(t: dict, pasta: Path, avisar, perguntar) -> str:
         + "\nLAYOUTS PRONTOS:\n" + "\n".join(f"- {k}: {v}" for k, v in MODELOS.items())
         + "\n\n1) Diga o que é cada imagem: \"referencia\" (peça de outra marca para seguir o estilo), \"produto\" (foto para usar), \"rejeitada\" (peça nossa que ele está criticando) ou \"outro\".\n"
         "2) Liste as peças do pedido (sem repetir por formato) e, para cada uma, escolha a referência dele a seguir e o layout pronto que MAIS se parece com ela. "
-        "Espalhe as referências pelas peças: layouts diferentes na mesma série.\n"
+        "Espalhe as referências pelas peças: layouts diferentes na mesma série. Se nenhuma referência pedir um layout de catálogo, prefira um de CONCEITO, um diferente para cada peça.\n"
         'Responda SÓ com JSON: {"imagens": [{"n": 1, "tipo": "referencia", "pegar": "o que faz ela funcionar: foto, corte, título, respiro (1 frase concreta)"}], '
         '"pecas": [{"nome": "Kit 02 polos", "referencia": 1, "layout": "kit-duplo", "foto": "que foto do cliente ou do produto pede (1 frase)"}]}')
     try:

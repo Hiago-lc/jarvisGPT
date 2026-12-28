@@ -12,8 +12,11 @@ import re
 from pathlib import Path
 
 FONTES = Path(__file__).resolve().parent / "kit" / "fontes"
+from haizen.producao import conceitos
+
 FORMATOS = {"feed": (1080, 1350), "stories": (1080, 1920), "quadrado": (1080, 1080)}
 MODELOS = {
+    **conceitos.MODELOS,
     "catalogo-classico": "Editorial de catálogo, fundo branco: tira com 3 fotos em cima (gente usando ou closes), título fino e elegante e o PRODUTO recortado grande embaixo, encostando no título. Campos: fotos (3), destaque, texto, recorte (produto), preco, condicao, chamada.",
     "foto-na-foto": "Close do tecido ocupando tudo e, no centro, uma foto inteira com moldura branca; etiquetas brancas nas laterais. Campos: fundo {foto,foco,zoom} (close da mesma peça), foto, etiqueta_esq, etiqueta_dir, chamada.",
     "mosaico": "4 quadros sem espaço entre eles: o primeiro é o close do tecido com cartela de cor, nome e preço; os outros 3 são a peça em uso. Campos: fotos (4, a 1ª é o close), cor_nome, titulo, preco, condicao.",
@@ -129,11 +132,13 @@ def _html(modelo: str, d: dict, W: int, H: int, dx: int = 0) -> str:
         return f'<img class="logo" src="{u}" style="{st}">' if u else ""
 
     def pessoa(larg, x, y, classe="sombra", ate=0):
-        if ate and d.get("_prop"):                    # corpo cortado: tem que chegar até a borda (ou até a barra)
+        if ate and d.get("_prop") and d.get("_base", True):                    # corpo cortado: tem que chegar até a borda (ou até a barra)
             larg = max(larg, round((ate - y) * d["_prop"]) + 4)
         return f'<img id="recorte" class="recorte {classe}" src="{rec}" style="width:{lr or larg}px;left:{x + xr}px;top:{y + yr}px">' if rec else ""
     base = f"body{{--c:{c};--p:{p};--t:{tc};background:{c}}}"
-    if modelo == "oferta-dividida":
+    if modelo in conceitos.MODELOS:
+        corpo = conceitos.montar(modelo, d, W, H, _url, lambda larg, x, y, ate: pessoa(larg, x, y, ate=ate), _tinta, _mistura)
+    elif modelo == "oferta-dividida":
         k = 500
         marca = _url(d.get("simbolo_claro")) if tp == "#FFFFFF" else _url(d.get("simbolo_escuro"))
         det = _url(d.get("detalhe_foto"))
@@ -283,7 +288,7 @@ def _html(modelo: str, d: dict, W: int, H: int, dx: int = 0) -> str:
             + logo(logo_c, f"right:56px;top:{H - rod + 74}px;width:250px;height:104px;object-position:right center"))
     else:
         raise ValueError(f"modelo desconhecido: {modelo}. Use um destes: {', '.join(MODELOS)}")
-    css = _CSS % {"o": (FONTES / "outfit.woff2").as_uri(), "a": (FONTES / "archivo.woff2").as_uri(), "i": (FONTES / "italiana.woff2").as_uri(), "b": (FONTES / "bodoni.woff2").as_uri(), "bi": (FONTES / "bodoni-italico.woff2").as_uri(), "W": W, "H": H}
+    css = (_CSS + conceitos.CSS) % {"o": (FONTES / "outfit.woff2").as_uri(), "a": (FONTES / "archivo.woff2").as_uri(), "i": (FONTES / "italiana.woff2").as_uri(), "b": (FONTES / "bodoni.woff2").as_uri(), "bi": (FONTES / "bodoni-italico.woff2").as_uri(), "W": W, "H": H}
     return f'<!doctype html><html lang="pt-BR"><meta charset="utf-8"><style>{css}{base}</style><body{' class="com-sombra"' if d.get('sombra') else ''}>{corpo}</body></html>'
 
 
@@ -297,7 +302,7 @@ _AJUSTE = """async () => { for (const e of document.querySelectorAll('div')) { c
   if (e.hasAttribute('data-crescer')) { t = t * L / w(); t = Math.min(t, +(e.dataset.max || 520)); e.style.fontSize = t + 'px'; } while (w() > L + 1 && t > 34) { t -= 2; e.style.fontSize = t + 'px'; } if (e.hasAttribute('data-centro')) e.style.left = (innerWidth - e.getBoundingClientRect().width) / 2 + 'px'; } }"""
 _BORRADAS = """async () => { const out = []; const nome = (u) => decodeURIComponent(u.split('/').pop());
   for (const i of document.querySelectorAll('img.recorte')) { const e = i.offsetWidth / i.naturalWidth; if (e > 1.4) out.push(nome(i.src) + ' ' + e.toFixed(1) + 'x'); }
-  for (const e of document.querySelectorAll('div')) { const cs = getComputedStyle(e), m = cs.backgroundImage.match(/^url\\("(.*)"\\)$/); if (!m || e.offsetWidth < 200) continue; const i = new Image(); i.src = m[1]; await i.decode().catch(() => {}); if (!i.naturalWidth) continue;
+  for (const e of document.querySelectorAll('div')) { const cs = getComputedStyle(e), m = cs.backgroundImage.match(/^url\\("(.*)"\\)$/); if (!m || m[1].startsWith('data:') || e.offsetWidth < 200) continue; const i = new Image(); i.src = m[1]; await i.decode().catch(() => {}); if (!i.naturalWidth) continue;
     const z = cs.backgroundSize.match(/^([\\d.]+)px/); const k = z ? z[1] / i.naturalWidth : Math.max(e.clientWidth / i.naturalWidth, e.clientHeight / i.naturalHeight); if (k > 1.9) out.push(nome(m[1]) + ' ' + k.toFixed(1) + 'x'); }
   return out; }"""
 _LIVRES = """() => { const r = document.getElementById('recorte')?.getBoundingClientRect(); const f = (n) => { const g = document.createRange(); g.selectNodeContents(n); return [...g.getClientRects()].map(x => [x.left, x.top, x.right, x.bottom]); };
@@ -325,11 +330,41 @@ def _tapados(med: dict, alfa) -> list[str]:
     return out
 
 
+# Sem estes campos o layout perde a ideia e vira fundo liso + pessoa + título.
+EXIGE = {
+    **conceitos.EXIGE,
+    "catalogo-classico": (("fotos", 3), ("destaque", 1), ("texto", 1), ("recorte", 1)),
+    "foto-na-foto": (("fundo", 1), ("foto", 1), ("etiqueta_esq", 1), ("etiqueta_dir", 1), ("chamada", 1)),
+    "mosaico": (("fotos", 4), ("titulo", 1), ("cor_nome", 1)),
+    "frente-e-costas": (("titulo", 1), ("destaque", 1), ("recorte", 1), ("recorte2", 1), ("texto", 1)),
+    "kit-duplo": (("destaque", 1), ("recorte", 1), ("recorte2", 1), ("preco", 1), ("condicao", 1), ("chamada", 1)),
+    "grade-detalhes": (("fotos", 3), ("titulo", 1), ("texto", 1)),
+    "oferta-dividida": (("destaque", 1), ("recorte", 1), ("preco", 1), ("condicao", 1), ("detalhe_foto", 1)),
+    "palavra-gigante": (("palavra", 1), ("recorte", 1), ("detalhes", 2), ("chamada", 1)),
+    "produto-detalhes": (("destaque", 1), ("recorte", 1), ("detalhes", 3)),
+    "faixas": (("fotos", 4), ("recorte", 1), ("destaque", 1)),
+    "cupom-sobre-foto": (("foto", 1), ("titulo", 1), ("oferta", 1)),
+    "colagem": (("fotos", 3), ("destaque", 1), ("preco", 1)),
+}
+
+
+def incompleta(modelo: str, d: dict) -> list[str]:
+    falta = []
+    for campo, n in EXIGE[modelo]:
+        v = d.get(campo)
+        if not v or (n > 1 and (not isinstance(v, (list, tuple)) or len(v) < n)):
+            falta.append(f"{campo} ({n} itens)" if n > 1 else campo)
+    return falta
+
+
 def montar(modelo: str, dados: dict, saida: Path, formato: str = "feed", html_em: Path | None = None) -> dict:
     """Desenha a peça. Devolve {"arquivo", "avisos": [...], "html"}."""
     if modelo not in MODELOS:
         raise ValueError(f"modelo desconhecido: {modelo}. Use um destes: {', '.join(MODELOS)}")
     W, H = FORMATOS.get(formato) or FORMATOS["feed"]
+    if faltou := incompleta(modelo, dados):
+        raise ValueError(f"este layout perde a ideia sem:  {'; '.join(faltou)}. Nome, preço e foto do produto vêm de `fotos_do_produto` (site do cliente); "
+                         "condições, do pedido ou do site. Se o cliente não tem essa informação, escolha outro layout. Não invente")
     d = {"cor_clara": "#F1EDE6", "cor_marca": "#17130F", **{k: v for k, v in dados.items() if v not in (None, "")}}
     for k in ("cor_clara", "cor_marca"):
         if not re.fullmatch(r"#[0-9A-Fa-f]{6}", str(d[k])):
@@ -358,6 +393,11 @@ def montar(modelo: str, dados: dict, saida: Path, formato: str = "feed", html_em
             a = im.getchannel("A")
             a.thumbnail((900, 900))
             alfa = np.asarray(a)
+            cheio = alfa > 90
+            d["_base"] = bool(cheio[-3:].any(0).mean() > .2)                 # corpo cortado embaixo (pessoa) ou peça inteira (produto)
+            topo_ = cheio[: max(4, round(alfa.shape[0] * (.22 if d["_base"] else 1)))].any(0).nonzero()[0]
+            d["_eixo"] = round(float(topo_.min() + topo_.max()) / 2 / alfa.shape[1], 3) if len(topo_) else .5
+            d["_lados"] = [bool(cheio[:, :2].any(1).mean() > .12), bool(cheio[:, -2:].any(1).mean() > .12)]
     from playwright.sync_api import sync_playwright
     from haizen.producao.ferramentas import _navegador
     saida = Path(saida)
@@ -377,6 +417,9 @@ def montar(modelo: str, dados: dict, saida: Path, formato: str = "feed", html_em
             if not tapados:
                 break
             dx += 28
+        lado = pg.evaluate("() => { const r = document.querySelector('img.recorte')?.getBoundingClientRect(); return r ? [r.left, r.right] : null; }")
+        if lado and d.get("_lados") and ((d["_lados"][0] and lado[0] > 4) or (d["_lados"][1] and lado[1] < W - 4)):
+            avisos.append("a foto está cortada na lateral e o corte aparece na peça: use uma foto com o corpo inteiro na largura, ou encoste esse lado na borda (recorte_x, recorte_largura)")
         if tapados:
             avisos.append("a foto cobre o texto " + "; ".join(f'"{t}"' for t in tapados[:3]) + ": diminua recorte_largura ou mude recorte_x/recorte_y")
         import io
@@ -400,15 +443,19 @@ def montar(modelo: str, dados: dict, saida: Path, formato: str = "feed", html_em
 
 
 def _arquivos(d: dict) -> list:
-    out = [d.get(k) for k in ("logo_escura", "logo_clara", "simbolo_claro", "simbolo_escuro", "recorte", "recorte2", "foto", "detalhe_foto") if d.get(k)]
+    out = [d.get(k) for k in ("logo_escura", "logo_clara", "simbolo_claro", "simbolo_escuro", "recorte", "recorte2", "detalhe_foto") if d.get(k)]
+    if d.get("foto"):
+        out.append(d["foto"].get("foto") if isinstance(d["foto"], dict) else d["foto"])
     if d.get("fundo"):
         out.append(d["fundo"].get("foto") if isinstance(d["fundo"], dict) else d["fundo"])
-    for k in ("fotos", "detalhes"):
+    for k in ("fotos", "detalhes", "itens"):
         out += [x.get("foto") if isinstance(x, dict) else x for x in d.get(k) or []]
     return [x for x in out if x]
 
 
-_RECURSO = {"catalogo-classico": "tira de fotos e produto grande", "foto-na-foto": "foto emoldurada sobre o tecido", "mosaico": "cartela de cor", "frente-e-costas": "duas pessoas recortadas",
+_RECURSO = {"foto-na-palavra": "foto dentro da palavra", "tom-sobre-tom": "tudo no tom do produto", "duas-metades": "dia e noite no mesmo herói", "encaixe": "silhueta que falta",
+            "ritmo": "repetição com quebra", "no-meio": "herói como sinal da frase",
+            "catalogo-classico": "tira de fotos e produto grande", "foto-na-foto": "foto emoldurada sobre o tecido", "mosaico": "cartela de cor", "frente-e-costas": "duas pessoas recortadas",
             "kit-duplo": "dois produtos sobrepostos", "grade-detalhes": "nove closes",
             "oferta-dividida": "painel dividido e fita", "palavra-gigante": "palavra atrás da pessoa", "produto-detalhes": "círculos de detalhe", "faixas": "faixas em preto e branco",
             "cupom-sobre-foto": "cupom picotado", "colagem": "três molduras"}

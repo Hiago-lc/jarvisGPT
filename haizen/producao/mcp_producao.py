@@ -346,13 +346,15 @@ def montar_peca(modelo: str, saida: str, dados: dict, formato: str = "feed") -> 
     def caminho(x):
         return str(_dentro(x, gravar=False))
     novos = dict(dados or {})
-    for k in ("recorte", "recorte2", "foto", "detalhe_foto", "logo_escura", "logo_clara", "simbolo_claro", "simbolo_escuro"):
+    for k in ("recorte", "recorte2", "detalhe_foto", "logo_escura", "logo_clara", "simbolo_claro", "simbolo_escuro"):
         if novos.get(k):
             novos[k] = caminho(novos[k])
-    if novos.get("fundo"):
-        f = novos["fundo"]
-        novos["fundo"] = {**f, "foto": caminho(f["foto"])} if isinstance(f, dict) else caminho(f)
-    for k in ("fotos", "detalhes"):
+    for k in ("fundo", "foto"):
+        f = novos.get(k)
+        if not f:
+            continue
+        novos[k] = {**f, "foto": caminho(f["foto"])} if isinstance(f, dict) else caminho(f)
+    for k in ("fotos", "detalhes", "itens"):
         novos[k] = [{**x, "foto": caminho(x["foto"])} if isinstance(x, dict) and x.get("foto") else caminho(x) if isinstance(x, str) else x for x in novos.get(k) or []]
     alvo = _dentro(saida)
     try:
@@ -368,6 +370,8 @@ def modelos_de_layout() -> str:
     """Os layouts prontos: quando usar cada um e os campos."""
     from haizen.producao import layouts
     return "\n".join(f"- {k}: {v}" for k, v in layouts.MODELOS.items()) + (
+        "\nOs de CONCEITO são uma ideia visual cada um: comece por eles e escolha o que faz a imagem DIZER a sua frase. Os outros são de catálogo, qualidade e oferta."
+        "\nNos de conceito: titulo = uma linha de apoio (quebre com \\n), chamada = ação em 2 ou 3 palavras, preco só se o pedido tiver, fonte = moderna ou classica."
         "\nCampos comuns: cor_marca e cor_clara (#RRGGBB, opcionais), fita (texto curto da faixa; vazio = sem faixa), recorte. Em fotos/detalhes, cada item pode ser "
         "{foto, texto, foco: \"50% 30%\", zoom: \"180%\"}: use foco e zoom para mostrar a gola, o bordado, o tecido (100% = a foto cobre o quadro; 300% = close).")
 

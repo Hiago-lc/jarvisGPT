@@ -13,5 +13,5 @@ Entrega (só isto):
 - Carrossel: um PNG por lâmina, numerados, com a primeira lâmina como gancho.
 - `Textos.txt`: para cada peça, legenda (gancho, corpo curto, CTA, até 5 hashtags) e, em anúncios, título (até 40 caracteres), texto principal e CTA.
 
-Siga o "Como fazer" do CLAUDE.md, na ordem: referência, foto, recorte, layout, texto e conferência. A foto certa vale mais que qualquer efeito.
+Siga o "Como fazer" do CLAUDE.md, na ordem: referência, foto, recorte, layout, texto e conferência. A foto certa vale mais que qualquer efeito, e a ideia vale mais que o enfeite: limpo, inesperado e bem acabado.
 Copy: benefício concreto em vez de adjetivo, uma promessa por peça, CTA de ação ("Garanta sua vaga", "Peça pelo WhatsApp").

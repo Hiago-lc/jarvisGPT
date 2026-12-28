@@ -11,6 +11,7 @@ CLAUDE CODE PELA ASSINATURA, NUNCA PELA API
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -1152,7 +1153,29 @@ def _manual_curto(linhas: list[str], pasta: Path, agente: str) -> str:
     # peça antiga serve para a marca, não para o estilo: era ela que puxava o agente para longe da referência
     linhas = ["- Peças antigas do cliente em `fontes/referencias/historico-do-cliente.jpg`: olhe só para saber cor, logo e tom. O ESTILO vem das referências do pedido."
               if x.startswith("- PADRÃO DO CLIENTE") else x for x in linhas]
-    return "\n".join(linhas + ["", _MANUAL_CURTO]) + "\n"
+    linhas += ["", _PENSAMENTO, "", _MANUAL_CURTO]
+    saber = conhecimento(agente)
+    if saber:
+        linhas += ["", "## O que faz a peça vender (aplique, não cite)", saber]
+    try:
+        from haizen import skills
+        # as de arte e de site puxam para o minimalista (quase sem texto, sem oferta): em anúncio atrapalham
+        linhas += [x for x in skills.instrucoes(agente) if not x.startswith(("- `canvas-design`", "- `frontend-design`", "- `algorithmic-art`"))]
+    except Exception:  # noqa: BLE001
+        pass
+    return "\n".join(linhas) + "\n"
+
+
+_PENSAMENTO = """## Pensamento criativo (antes de abrir qualquer ferramenta)
+A régua é LIMPO E BEM TRABALHADO: poucos elementos, uma ideia forte, acabamento impecável. Nem poluído, nem simples.
+1. Escreva a frase da peça: o que a pessoa deve sentir ou entender em 1 segundo.
+2. Pense em 3 jeitos de a IMAGEM dizer essa frase sem o texto. Caminhos: a foto dentro da palavra; algo que falta (silhueta, lugar vazio); dois mundos divididos no mesmo objeto;
+   repetição com uma quebra; tudo no tom do produto; o produto no lugar de uma letra ou de um sinal; mudança de escala; o close que vira paisagem; um objeto do dia a dia do cliente que vira outra coisa.
+3. Escolha a mais inesperada que ainda se entende na hora. Teste: troque o título por outro qualquer. Se a imagem continuar servindo, não há ideia: pense de novo.
+4. Tire. No máximo 5 elementos (marca, herói, gancho, apoio, ação). Nada de selo, fita, cartão, ícone em fila, moldura ou brilho que não faça parte da ideia.
+5. Trabalhe o que ficou: luz, tom do fundo ligado ao produto, camada entre título e herói, corte ousado, contraste grande de escala, alinhamento exato, espaço vazio proposital.
+Cada pedido pede uma ideia NOVA: não repita o recurso das últimas peças deste cliente, e numa série cada peça tem o seu. Vale para qualquer segmento: moda, comida, turismo, saúde, serviço.
+Registre em `fontes/direcao.md`: `Frase:`, `Ideia:` (o que a imagem faz) e as 2 ideias descartadas."""
 
 
 _MANUAL_CURTO = """## Como fazer (nesta ordem; as ferramentas são do servidor `producao`)
@@ -1164,10 +1187,12 @@ _MANUAL_CURTO = """## Como fazer (nesta ordem; as ferramentas são do servidor `
    Prefira GENTE usando o produto, foto grande e nítida. As fotos do cliente com gente vestindo são as melhores para closes, tiras e mosaicos (use `foco` e `zoom`). Roupa dobrada ou solta só se não houver outra. Nunca use foto com texto por cima.
 3. **Recorte**: `recortar` a pessoa ou o produto e ABRA o `_conferir.jpg`. Mantenha o nome da foto no recorte (`internet-01-recorte.png`). Não mude rosto, corpo nem a cor do produto.
 4. **Layout**: `modelos_de_layout()` e `montar_peca(...)`. Escolha o mais parecido com a referência; numa série, use layouts DIFERENTES com a mesma marca.
-   TODA peça com produto sai de `montar_peca`: desenhar do zero é devolvido automaticamente. HTML próprio (`render`) só em post sem produto (carrossel educativo, data institucional);
-   aí escreva em `fontes/direcao.md` a linha `Sem layout: <motivo>`.
+   Comece pelos de CONCEITO. Os 6 são exemplos de ideia, não moldes para repetir: se a sua ideia pede outra forma, desenhe em HTML próprio (`render`) e escreva em
+   `fontes/direcao.md` a linha `Conceito próprio: <a ideia em uma frase>`. Vale inventar; não vale fundo liso com pessoa recortada e um título.
+   Fora isso, peça com produto sai de `montar_peca`: desenhada do zero sem conceito é devolvida automaticamente. HTML próprio (`render`) só em post sem produto (carrossel educativo, data institucional);
+   aí escreva em `fontes/direcao.md` a linha `Sem layout: <motivo>` (só para peça sem foto de pessoa ou de produto).
    PROIBIDO: foto de produto dentro de caixa ou cartão branco (recorte sempre), rodapé vazio, botão em barra de ponta a ponta. `cor_marca`: a cor que as peças do cliente usam.
-5. **Texto**: título de 1 a 3 palavras; preço e condição exatamente como no pedido ou no site; detalhes que são verdade. Uma ideia só.
+5. **Texto**: um gancho curto, uma linha de apoio e a ação. Preço e condição exatamente como no pedido ou no site, discretos; frete, parcelas e o resto vão para a legenda (`Textos.txt`).
 6. **Olhe** o PNG com Read, ao lado da referência. Corrija foco/zoom das fotos, tamanho e posição da pessoa. Repita até não ter o que apontar.
 
 ## Regras que não mudam
@@ -1175,7 +1200,7 @@ _MANUAL_CURTO = """## Como fazer (nesta ordem; as ferramentas são do servidor `
 - Nunca invente preço, prazo, desconto, material ou selo. Nunca copie texto ou marca de terceiros.
 - O que o dono já corrigiu (memória do cliente, acima) vale mais que este manual.
 - Finais em PNG na raiz: `01 - Feed 1080x1350 - Kit polos.png`. HTML e apoio em `fontes/`. Junto, `Textos.txt` com a legenda de cada peça.
-- Em `fontes/direcao.md`, 3 linhas: Ideia, Herói (qual foto e por quê) e Referência seguida.
+- Em `fontes/direcao.md`, além da frase e da ideia: Herói (qual foto e por quê) e Referência seguida.
 - Outras ferramentas, se precisar: `cores`, `tratar_foto`, `buscar_fotos` (cenário), `gerar_imagem` (cenário), `ver_site`, `baixar_imagens`, `prancha`, `canva_*`.
 
 ## Relatório (sua resposta final)
@@ -1432,7 +1457,7 @@ def instrucoes_da_pasta(pasta: Path, marca: Path | None, projeto: Path | None, a
     if revisao:
         linhas += ["", _MODO_REVISAO]
     elif agente in VISUAIS:
-        linhas += ["", _DIRECAO_DE_ARTE.format(aprovados=(pasta_aprovados() or Path("—")).as_posix())]
+        linhas += ["", _PENSAMENTO, "", _DIRECAO_DE_ARTE.format(aprovados=(pasta_aprovados() or Path("—")).as_posix())]
     saber = conhecimento(agente)
     if saber:
         linhas += ["", "## Conhecimento da sua função (padrão sênior: aplique, não cite)", saber]
@@ -1594,15 +1619,22 @@ CHECKLIST (responda cada item com true/false no campo "checklist"; qualquer fals
 - "enquadramento": nenhum rosto, produto ou bordado cortado de um jeito feio; os closes mostram mesmo o detalhe?
 - "texto_certo": curto, legível no celular, sem erro de português, preço e condição iguais aos do pedido?
 - "serie_variada": as peças da série usam layouts diferentes e parecem da mesma marca?
+- "ideia": a IMAGEM diz a frase? Troque mentalmente o título por outro: se a imagem servir igual, é false. Fundo liso com pessoa recortada e um título é sempre false.
+- "limpo": até 5 elementos, com respiro? Selo, fita, cartões, ícones em fila ou texto demais que não fazem parte da ideia são false.
+- "bem_trabalhado": o pouco que tem é bem feito (luz, tom do fundo ligado ao herói, camadas, escala, alinhamento exato), com cara de estúdio e não de modelo pronto?
+- "entende_a_oferta": em 1 segundo dá para saber de quem é, o que é e o que fazer? (Preço só se o pedido tiver.)
 """
 
 
 def sem_layout(pasta: Path, arquivos: list[Path]) -> list[str]:
     """Peças finais desenhadas do zero (fora dos layouts prontos), sem motivo declarado."""
-    if any((pasta / "fontes" / "referencias" / "dono").glob("recado-*")):
+    fontes = pasta / "fontes"
+    if any((fontes / "referencias" / "dono").glob("recado-*")):
         return []                                # o dono mandou outra referência no meio do trabalho: vale seguir ela à mão
     try:
-        if re.search(r"(?im)^\W*sem layout:\s*\S", (pasta / "fontes" / "direcao.md").read_text(encoding="utf-8", errors="replace")):
+        direcao = (fontes / "direcao.md").read_text(encoding="utf-8", errors="replace")
+        # ideia própria tem que estar escrita (e a checagem cobra); "sem layout" não serve de desculpa para peça com foto
+        if re.search(r"(?im)^\W*conceito pr[oó]prio:\W*\S.{25,}", direcao) or (re.search(r"(?im)^\W*sem layout:\s*\S", direcao) and not _usa_foto(fontes)):
             return []
     except OSError:
         pass
@@ -1617,6 +1649,22 @@ def sem_layout(pasta: Path, arquivos: list[Path]) -> list[str]:
         if not ok:
             fora.append(a.name)
     return fora
+
+
+def _usa_foto(fontes: Path) -> bool:
+    """Alguma peça feita à mão usa foto de pessoa ou de produto? Aí não existe motivo para fugir dos layouts."""
+    prontas = set()
+    for f in (fontes / "medidas").glob("*.json"):
+        with contextlib.suppress(OSError, ValueError, AttributeError):
+            if json.loads(f.read_text(encoding="utf-8")).get("layout"):
+                prontas.add(f.stem)
+    for f in fontes.rglob("*.html"):
+        if f.stem in prontas or "kit" in f.relative_to(fontes).parts:
+            continue
+        with contextlib.suppress(OSError):
+            if re.search(r"recorte|/produto/|/acervo/|acervo-|internet-|site-", f.read_text(encoding="utf-8", errors="replace")):
+                return True
+    return False
 
 
 _CHECKLIST_QA = """
@@ -1757,8 +1805,8 @@ def checar_qualidade(t: dict, pasta: Path, r: dict, modelo_agente: str = "", ant
     for rodada in range(limite + 1):
         fora = sem_layout(pasta, arquivos) if t["agente"] in CURTOS and rodada < limite and sessao else []
         if fora:                                  # nem gasta a checagem: volta para montar do jeito certo
-            v = (0, False, [f"{', '.join(fora[:12])}: desenhada(s) do zero. Refaça com `montar_peca`, no layout do plano (ou no mais parecido com a referência; veja `modelos_de_layout`), "
-                            "com o produto recortado e fotos de gente usando. Apague a versão antiga. Se a peça realmente não tem produto, escreva `Sem layout: <motivo>` em fontes/direcao.md"])
+            v = (0, False, [f"{', '.join(fora[:12])}: desenhada(s) do zero e sem ideia registrada. Refaça a partir do Pensamento criativo: com `montar_peca` (comece pelos de CONCEITO), no layout do plano (ou no mais parecido com a referência; veja `modelos_de_layout`), "
+                            "com o produto recortado e fotos de gente usando. Apague a versão antiga. Se a ideia pede outra forma, escreva `Conceito próprio: <a ideia>` em fontes/direcao.md; se a peça não tem foto de pessoa nem de produto, `Sem layout: <motivo>`"])
         else:
             v = _avaliar_pecas(t, pasta, arquivos, notas)
         if v is None:                             # a checagem não rodou: entrega como está, sem inventar nota
@@ -1848,7 +1896,7 @@ def _avaliar_pecas(t: dict, pasta: Path, arquivos: list[Path], notas: list) -> t
            "\nO agente NÃO escreveu o conceito em fontes/direcao.md: reprove (falta Ideia, Herói, Hierarquia, Grade).\n")
         + (("\nMEDIDAS objetivas da composição (feitas no HTML; cada item é reprovação até ser corrigido):\n"
             + "\n".join(f"- {k}: {v}" for k, v in medidas.items()) + "\n") if medidas else "")
-        + (_CHECKLIST_LAYOUT if t["agente"] in CURTOS and _layouts_na_checagem(pasta) else _CHECKLIST_IDENTIDADE if identidade else _CHECKLIST_QA + _CHECKLIST_LINGUAGEM[linguagem or "premium"]
+        + (_CHECKLIST_LAYOUT if t["agente"] in CURTOS and (_layouts_na_checagem(pasta) or _usa_foto(pasta / "fontes")) else _CHECKLIST_IDENTIDADE if identidade else _CHECKLIST_QA + _CHECKLIST_LINGUAGEM[linguagem or "premium"]
            + (f"\nLinguagem escolhida: {linguagem}. Se ela não combina com a referência do dono ou com o nicho, aponte "
               "como problema de conceito.\n" if linguagem else
               "\nO agente não declarou a linguagem na primeira linha da direção (Linguagem: produzida, 3D ou premium): "
