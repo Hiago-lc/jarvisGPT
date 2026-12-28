@@ -1155,8 +1155,6 @@ def _manual_curto(linhas: list[str], pasta: Path, agente: str) -> str:
     saber = conhecimento(agente)
     if saber:
         linhas += ["", "## O que faz a peça vender: seu repertório sênior (aplique, não cite)", saber]
-    if agente != "criativos":
-        linhas += ["", _repertorio_de_ideias()]
     try:
         from haizen import skills
         # as de arte e de site puxam para o minimalista (quase sem texto, sem oferta): em anúncio atrapalham
@@ -1166,42 +1164,39 @@ def _manual_curto(linhas: list[str], pasta: Path, agente: str) -> str:
     return "\n".join(linhas) + "\n"
 
 
-_PENSAMENTO = """## Pensamento criativo (antes de abrir qualquer ferramenta)
-A régua é LIMPO E BEM TRABALHADO: poucos elementos, uma ideia forte, acabamento impecável. Nem poluído, nem simples.
-1. Escreva a frase da peça: o que a pessoa deve sentir ou entender em 1 segundo.
-2. Pense em 3 jeitos bem diferentes de a IMAGEM dizer essa frase sem o texto (foto dentro da palavra, algo que falta, dois mundos no mesmo objeto, troca de escala, dupla leitura,
-   repetição com quebra, tudo num tom, close extremo, só tipografia...). Rascunhe as 3 juntas, sem acabamento, em `fontes/rascunhos.png`, e olhe.
-3. Escolha a mais inesperada que ainda se entende na hora. Teste: troque o título por outro qualquer. Se a imagem continuar servindo, não há ideia: pense de novo.
-4. Tire. No máximo 5 elementos (marca, herói, gancho, apoio, ação). Nada de selo, fita, cartão, ícone em fila, moldura ou brilho que não faça parte da ideia.
-5. Trabalhe o que ficou: luz, tom do fundo ligado ao produto, camada entre título e herói, corte ousado, contraste grande de escala, alinhamento exato, espaço vazio proposital.
-Cada pedido pede uma ideia NOVA: não repita o recurso das últimas peças deste cliente, e numa série cada peça tem o seu. Vale para qualquer segmento: moda, comida, turismo, saúde, serviço.
-Registre em `fontes/direcao.md`: `Frase:`, `Ideia:` (o que a imagem faz) e as 2 ideias descartadas."""
+_PENSAMENTO = """## Direção de arte (antes de abrir qualquer ferramenta)
+A régua é CATÁLOGO DE MARCA BOA: foto real que dá vontade, poucos elementos, tipografia cuidada. Limpo e bem trabalhado; nem poluído, nem simples, nem esquisito.
+1. **Decupe a referência da peça**: que foto é (gente vestindo, close, produto inteiro), quanto ela ocupa, onde o corpo é cortado, fundo, onde fica o título, pesos e tamanhos, quanto respiro.
+2. **Repita essa gramática** com a foto, o produto, o texto e a marca do cliente. A novidade vem da foto, do corte, da escala e da cor certa, não de um truque.
+3. **A foto é a peça**: ocupa pelo menos metade da arte. Fundo neutro (branco, cinza-claro, areia), cena real ou a cor da marca; nunca cor berrante escolhida por você.
+4. **PROIBIDO inventar truque visual**: ícone ou objeto desenhado (carrinho, relógio, mala, seta), produto fatiado, montado ou deformado, número ou título gigante por cima do produto, sombra de texto,
+   etiqueta de horário, trocadilho visual. Só se o dono pedir exatamente isso.
+5. **No máximo 5 elementos** (marca, foto, título, apoio, ação ou preço), em 1 ou 2 eixos. Tira de closes ou mosaico do mesmo produto conta como UM.
+Vale para qualquer segmento: comida é o prato em close, turismo é o lugar com gente, clínica é a pessoa real, serviço é quem faz e onde faz.
+Registre em `fontes/direcao.md`: `Referência:` (qual e o que veio dela), `Herói:` (qual foto e por quê)."""
 
 
 _MANUAL_CURTO = """## Como fazer (nesta ordem; as ferramentas são do servidor `producao`)
-1. **Referência**: abra `fontes/referencias/prancha.jpg`. Se houver "AS REFERÊNCIAS DO DONO PARA ESTE PEDIDO" abaixo, siga o plano de lá. Senão, use as de IDEIA para pensar e as de SEGMENTO para o nível de foto e acabamento. É a régua: a sua peça tem que aguentar ficar ao lado delas.
+1. **Referência**: abra `fontes/referencias/prancha.jpg`. Se houver "Plano das peças" abaixo, siga o plano de lá. Senão, escolha UMA para cada peça. É a régua: a sua peça tem que aguentar ficar ao lado dela.
 2. **Foto** (decide 80% do resultado). Abra as folhas `fontes/acervo/acervo-*.jpg` (fotos do cliente; o caminho de cada número está em `acervo.json`).
    Se o pedido tem produto, rode `fotos_do_produto("nome do produto")`: acha no site da loja e traz fotos profissionais do MESMO produto.
    Passe `busca` em inglês, como a marca chama ("polo ralph lauren custom slim fit mesh navy"): é onde estão as fotos com modelo. Uma regra antiga de "usar fotos do site"
    quer dizer que o PRODUTO é o do site; foto profissional dele na internet também vale.
    Prefira GENTE usando o produto, foto grande e nítida. As fotos do cliente com gente vestindo são as melhores para closes, tiras e mosaicos (use `foco` e `zoom`). Roupa dobrada ou solta só se não houver outra. Nunca use foto com texto por cima.
 3. **Recorte**: `recortar` a pessoa ou o produto e ABRA o `_conferir.jpg`. Mantenha o nome da foto no recorte (`internet-01-recorte.png`). Não mude rosto, corpo nem a cor do produto.
-4. **Layout**: `modelos_de_layout()` e `montar_peca(...)`. Escolha o que serve à sua ideia (ou o do plano do dono, se houver); numa série, use layouts DIFERENTES com a mesma marca.
-   Comece pelos de CONCEITO. Os 6 são exemplos de ideia, não moldes para repetir: se a sua ideia pede outra forma, desenhe em HTML próprio (`render`) e escreva em
-   `fontes/direcao.md` a linha `Conceito próprio: <a ideia em uma frase>`. Vale inventar; não vale fundo liso com pessoa recortada e um título.
-   Fora isso, peça com produto sai de `montar_peca`: desenhada do zero sem conceito é devolvida automaticamente. HTML próprio (`render`) só em post sem produto (carrossel educativo, data institucional);
-   aí escreva em `fontes/direcao.md` a linha `Sem layout: <motivo>` (só para peça sem foto de pessoa ou de produto).
+4. **Layout**: `modelos_de_layout()` e `montar_peca(...)`. Use o do plano do dono, ou o mais parecido com a referência; numa série, use layouts DIFERENTES com a mesma marca.
+   Peça com foto de pessoa ou de produto sai SEMPRE de `montar_peca`: desenhada do zero é devolvida automaticamente. HTML próprio (`render`) só em post sem foto
+   (carrossel educativo, data institucional); aí escreva em `fontes/direcao.md` a linha `Sem layout: <motivo>`.
    PROIBIDO: foto de produto dentro de caixa ou cartão branco (recorte sempre), rodapé vazio, botão em barra de ponta a ponta. `cor_marca`: a cor que as peças do cliente usam.
 5. **Texto**: um gancho curto, uma linha de apoio e a ação. Preço e condição exatamente como no pedido ou no site, discretos; frete, parcelas e o resto vão para a legenda (`Textos.txt`).
 6. **Olhe** o PNG com Read, ao lado da referência. Corrija foco/zoom das fotos, tamanho e posição da pessoa. Repita até não ter o que apontar.
 
 ## Regras que não mudam
-- Produto do anúncio = produto que o cliente vende. Foto da internet só do mesmo modelo e cor; banco de fotos só para cenário ou objeto da ideia.
+- Produto do anúncio = produto que o cliente vende. Foto da internet só do mesmo modelo e cor; banco de fotos só para cenário.
 - Nunca invente preço, prazo, desconto, material ou selo. Nunca copie texto ou marca de terceiros.
 - O que o dono já corrigiu (memória do cliente, acima) vale mais que este manual.
 - Finais em PNG na raiz: `01 - Feed 1080x1350 - Kit polos.png`. HTML e apoio em `fontes/`. Junto, `Textos.txt` com a legenda de cada peça.
-- Em `fontes/direcao.md`, além da frase e da ideia: Herói (qual foto e por quê) e Referência seguida.
-- Outras ferramentas, se precisar: `cores`, `tratar_foto`, `buscar_fotos` e `gerar_imagem` (cenário, ou o objeto da ideia; nunca para fingir produto, prato, loja, equipe ou cliente dele), `ver_site`, `baixar_imagens`, `prancha`, `canva_*`.
+- Outras ferramentas, se precisar: `cores`, `tratar_foto`, `buscar_fotos` e `gerar_imagem` (só cenário), `ver_site`, `baixar_imagens`, `prancha`, `canva_*`.
 
 ## Relatório (sua resposta final)
 Não crie PDF, HTML ou documento de relatório. No máximo 8 linhas: arquivos entregues, de onde veio cada foto e pendências. Se faltar algo que só o dono pode decidir, responda só com `PERGUNTA:` e a pergunta."""
@@ -1457,7 +1452,7 @@ def instrucoes_da_pasta(pasta: Path, marca: Path | None, projeto: Path | None, a
     if revisao:
         linhas += ["", _MODO_REVISAO]
     elif agente in VISUAIS:
-        linhas += ["", _PENSAMENTO, "", _repertorio_de_ideias(), "", _DIRECAO_DE_ARTE.format(aprovados=(pasta_aprovados() or Path("—")).as_posix())]
+        linhas += ["", _PENSAMENTO, "", _DIRECAO_DE_ARTE.format(aprovados=(pasta_aprovados() or Path("—")).as_posix())]
     saber = conhecimento(agente)
     if saber:
         linhas += ["", "## Conhecimento da sua função (padrão sênior: aplique, não cite)", saber]
@@ -1484,12 +1479,6 @@ def conhecimento(agente: str) -> str:
         pass
     arq = CONHECIMENTO / f"{agente}.md"
     return arq.read_text(encoding="utf-8").strip() if arq.is_file() else ""
-
-
-def _repertorio_de_ideias() -> str:
-    """Os 12 jeitos de a imagem falar, da base de criativos, para os outros agentes visuais."""
-    m = re.search(r"^## O repertório.*?(?=^## )", (CONHECIMENTO / "criativos.md").read_text(encoding="utf-8"), re.S | re.M)
-    return m.group(0).strip() if m else ""
 
 
 # ── checagem de qualidade (um segundo olhar antes de chegar até você) ──────
@@ -1625,8 +1614,10 @@ CHECKLIST (responda cada item com true/false no campo "checklist"; qualquer fals
 - "enquadramento": nenhum rosto, produto ou bordado cortado de um jeito feio; os closes mostram mesmo o detalhe?
 - "texto_certo": curto, legível no celular, sem erro de português, preço e condição iguais aos do pedido?
 - "serie_variada": as peças da série usam layouts diferentes e parecem da mesma marca?
-- "ideia": a IMAGEM diz a frase? Troque mentalmente o título por outro: se a imagem servir igual, é false. Fundo liso com pessoa recortada e um título é sempre false.
-- "limpo": até 5 elementos, com respiro? Selo, fita, cartões, ícones em fila ou texto demais que não fazem parte da ideia são false.
+- "foto_manda": uma foto real e bonita ocupa pelo menos metade da peça e dá vontade de ter o produto?
+- "sem_truque": false se houver ícone ou objeto desenhado, produto fatiado ou deformado, número ou título gigante por cima do produto, cor berrante de fundo ou piada visual que a referência não tem.
+- "nao_generica": fundo liso com um produto ou pessoa no meio e título em cima, sem closes, segunda foto, camada ou composição da referência, é false.
+- "limpo": até 5 elementos (tira ou mosaico de closes do mesmo produto conta como um), com respiro? Selo, fita, cartões, ícones em fila ou texto demais que a referência não tem são false.
 - "bem_trabalhado": o pouco que tem é bem feito (luz, tom do fundo ligado ao herói, camadas, escala, alinhamento exato), com cara de estúdio e não de modelo pronto?
 - "entende_a_oferta": em 1 segundo dá para saber de quem é, o que é e o que fazer? (Preço só se o pedido tiver.)
 """
@@ -1639,8 +1630,8 @@ def sem_layout(pasta: Path, arquivos: list[Path]) -> list[str]:
         return []                                # o dono mandou outra referência no meio do trabalho: vale seguir ela à mão
     try:
         direcao = (fontes / "direcao.md").read_text(encoding="utf-8", errors="replace")
-        # ideia própria tem que estar escrita (e a checagem cobra); "sem layout" não serve de desculpa para peça com foto
-        if re.search(r"(?im)^\W*conceito pr[oó]prio:\W*\S.{25,}", direcao) or (re.search(r"(?im)^\W*sem layout:\s*\S", direcao) and not _usa_foto(fontes)):
+        # "sem layout" não serve de desculpa para peça com foto
+        if re.search(r"(?im)^\W*sem layout:\s*\S", direcao) and not _usa_foto(fontes):
             return []
     except OSError:
         pass
@@ -1811,8 +1802,8 @@ def checar_qualidade(t: dict, pasta: Path, r: dict, modelo_agente: str = "", ant
     for rodada in range(limite + 1):
         fora = sem_layout(pasta, arquivos) if t["agente"] in CURTOS and rodada < limite and sessao else []
         if fora:                                  # nem gasta a checagem: volta para montar do jeito certo
-            v = (0, False, [f"{', '.join(fora[:12])}: desenhada(s) do zero e sem ideia registrada. Refaça a partir do Pensamento criativo: com `montar_peca` (comece pelos de CONCEITO), no layout do plano (ou no mais parecido com a referência; veja `modelos_de_layout`), "
-                            "com o produto recortado e fotos de gente usando. Apague a versão antiga. Se a ideia pede outra forma, escreva `Conceito próprio: <a ideia>` em fontes/direcao.md; se a peça não tem foto de pessoa nem de produto, `Sem layout: <motivo>`"])
+            v = (0, False, [f"{', '.join(fora[:12])}: desenhada(s) do zero. Refaça com `montar_peca`, no layout do plano (ou no mais parecido com a referência; veja `modelos_de_layout`), "
+                            "com o produto recortado e fotos de gente usando. Apague a versão antiga. Se a peça não tem foto de pessoa nem de produto, `Sem layout: <motivo>`"])
         else:
             v = _avaliar_pecas(t, pasta, arquivos, notas)
         if v is None:                             # a checagem não rodou: entrega como está, sem inventar nota

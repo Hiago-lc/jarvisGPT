@@ -94,10 +94,11 @@ class RepertorioTests(unittest.TestCase):
 
     def test_desafio_nao_repete_ate_acabar_a_lista(self):
         vistos = []
-        for i in range(len(self.r.DESAFIOS["post"])):
-            self.r.preparar(self._t(i + 1), self.p / f"d{i}")
+        for i in range(len(self.r.DESAFIOS["identidade"])):
+            self.r.preparar(self._t(i + 1, agente="designer"), self.p / f"d{i}")
         vistos = [h["desafio"] for h in self._todas()]
-        self.assertEqual(len(set(vistos)), len(self.r.DESAFIOS["post"]))
+        self.assertEqual(len(set(vistos)), len(self.r.DESAFIOS["identidade"]))
+        self.assertNotIn("SUGESTÃO PARA VARIAR", self.r.preparar(self._t(99), self.p / "post"))     # em anúncio manda a referência
 
     def _todas(self):
         with self.s.conexao() as con:

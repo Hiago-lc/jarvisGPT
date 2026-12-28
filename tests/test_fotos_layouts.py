@@ -108,7 +108,7 @@ class LayoutsTests(Base):
         (self.p / "f.jpg").write_bytes(_jpg())
         f = str(self.p / "f.jpg")
         d = {"titulo": "Kit com duas", "destaque": "Polos", "palavra": "Férias", "preco": "398", "condicao": "em até 10x", "oferta": "R$ 398", "foto": f, "fotos": [f, f, f, f],
-             "texto": "Piquet", "cor_nome": "Azul", "chamada": "Comprar", "etiqueta_esq": "Um", "etiqueta_dir": "Dois", "detalhe_foto": f, "linhas": ["20", "27"], "esquerda": "SÁ", "direita": "BADO", "itens": [{"foto": self._recorte(), "texto": "seg"}] * 5, "detalhes": [{"foto": f, "texto": "Gola firme"}] * 3, "recorte": self._recorte(), "recorte2": self._recorte(), "fundo": {"foto": f, "zoom": "200%"}, "fita": "Loja", "marca": "Loja", "cor_marca": "#7A1824"}
+             "texto": "Piquet", "cor_nome": "Azul", "chamada": "Comprar", "etiqueta_esq": "Um", "etiqueta_dir": "Dois", "detalhe_foto": f, "detalhes": [{"foto": f, "texto": "Gola firme"}] * 3, "recorte": self._recorte(), "recorte2": self._recorte(), "fundo": {"foto": f, "zoom": "200%"}, "fita": "Loja", "marca": "Loja", "cor_marca": "#7A1824"}
         for m in layouts.MODELOS:
             for fmt in ("feed", "stories"):
                 r = layouts.montar(m, d, self.p / f"{m}-{fmt}.png", fmt)
@@ -197,18 +197,18 @@ class PedidoTests(Base):
         self.assertEqual(f.read_bytes(), b"v1")                 # a nota 7, não a 5 que veio depois
         self.assertIn("nota 7/10", r["result"])
 
-    def test_so_ideia_escrita_libera_peca_com_foto(self):
+    def test_peca_com_foto_nao_tem_desculpa(self):
         f = self.t / "01.png"
         f.write_bytes(b"x")
         d = self.t / "fontes" / "direcao.md"
         (self.t / "fontes" / "peca.html").write_text('<img src="recortes/internet-polo-01-recorte.png">')
         for texto, livre in (("Sem layout: o dono quer simples", False), ("Conceito próprio: limpo", False),
-                             ("Conceito próprio: a polo dobrada vira o envelope do convite da festa", True)):
+                             ("Conceito próprio: a polo dobrada vira o envelope do convite da festa", False)):
             d.write_text(texto, encoding="utf-8")
             self.assertEqual(executor.sem_layout(self.t, [f]), [] if livre else ["01.png"], texto)
 
     def test_layout_sem_oferta_nem_monta(self):
-        for m, falta in (("ritmo", "itens"), ("oferta-dividida", "preco"), ("palavra-gigante", "detalhes")):
+        for m, falta in (("mosaico", "fotos"), ("oferta-dividida", "preco"), ("palavra-gigante", "detalhes")):
             with self.assertRaises(ValueError) as e:
                 layouts.montar(m, {"destaque": "Polo", "palavra": "2027", "recorte": "x.png", "chamada": "Ver"}, self.p / "x.png")
             self.assertIn(falta, str(e.exception))
@@ -228,9 +228,8 @@ class ManualTests(Base):
             g = executor.instrucoes_da_pasta(self.p, None, None, "designer")
         self.assertLess(len(c), 16000)
         self.assertGreater(len(g), 15000)
-        self.assertIn("Pensamento criativo", c)
-        self.assertIn("12 jeitos de a imagem falar", g)
-        self.assertIn("Pensamento criativo", g)                     # vale para todo agente visual
+        self.assertIn("CATÁLOGO DE MARCA BOA", c)
+        self.assertIn("PROIBIDO inventar truque visual", g)                     # vale para todo agente visual
         self.assertIn("O que faz a peça vender", c)                 # o manual curto já perdeu isto e as skills uma vez
         with patch("haizen.skills.instrucoes", return_value=["## Skills", "- `ad-creative`: x.", "- `canvas-design`: y."]), patch.object(executor, "pasta_haizen", return_value=None):
             s = executor.instrucoes_da_pasta(self.p, None, None, "criativos")

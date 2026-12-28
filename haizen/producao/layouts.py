@@ -12,11 +12,8 @@ import re
 from pathlib import Path
 
 FONTES = Path(__file__).resolve().parent / "kit" / "fontes"
-from haizen.producao import conceitos
-
 FORMATOS = {"feed": (1080, 1350), "stories": (1080, 1920), "quadrado": (1080, 1080)}
 MODELOS = {
-    **conceitos.MODELOS,
     "catalogo-classico": "Editorial de catálogo, fundo branco: tira com 3 fotos em cima (gente usando ou closes), título fino e elegante e o PRODUTO recortado grande embaixo, encostando no título. Campos: fotos (3), destaque, texto, recorte (produto), preco, condicao, chamada.",
     "foto-na-foto": "Close do tecido ocupando tudo e, no centro, uma foto inteira com moldura branca; etiquetas brancas nas laterais. Campos: fundo {foto,foco,zoom} (close da mesma peça), foto, etiqueta_esq, etiqueta_dir, chamada.",
     "mosaico": "4 quadros sem espaço entre eles: o primeiro é o close do tecido com cartela de cor, nome e preço; os outros 3 são a peça em uso. Campos: fotos (4, a 1ª é o close), cor_nome, titulo, preco, condicao.",
@@ -136,9 +133,7 @@ def _html(modelo: str, d: dict, W: int, H: int, dx: int = 0) -> str:
             larg = max(larg, round((ate - y) * d["_prop"]) + 4)
         return f'<img id="recorte" class="recorte {classe}" src="{rec}" style="width:{lr or larg}px;left:{x + xr}px;top:{y + yr}px">' if rec else ""
     base = f"body{{--c:{c};--p:{p};--t:{tc};background:{c}}}"
-    if modelo in conceitos.MODELOS:
-        corpo = conceitos.montar(modelo, d, W, H, _url, lambda larg, x, y, ate: pessoa(larg, x, y, ate=ate), _tinta, _mistura)
-    elif modelo == "oferta-dividida":
+    if modelo == "oferta-dividida":
         k = 500
         marca = _url(d.get("simbolo_claro")) if tp == "#FFFFFF" else _url(d.get("simbolo_escuro"))
         det = _url(d.get("detalhe_foto"))
@@ -288,7 +283,7 @@ def _html(modelo: str, d: dict, W: int, H: int, dx: int = 0) -> str:
             + logo(logo_c, f"right:56px;top:{H - rod + 74}px;width:250px;height:104px;object-position:right center"))
     else:
         raise ValueError(f"modelo desconhecido: {modelo}. Use um destes: {', '.join(MODELOS)}")
-    css = (_CSS + conceitos.CSS) % {"o": (FONTES / "outfit.woff2").as_uri(), "a": (FONTES / "archivo.woff2").as_uri(), "i": (FONTES / "italiana.woff2").as_uri(), "b": (FONTES / "bodoni.woff2").as_uri(), "bi": (FONTES / "bodoni-italico.woff2").as_uri(), "W": W, "H": H}
+    css = _CSS % {"o": (FONTES / "outfit.woff2").as_uri(), "a": (FONTES / "archivo.woff2").as_uri(), "i": (FONTES / "italiana.woff2").as_uri(), "b": (FONTES / "bodoni.woff2").as_uri(), "bi": (FONTES / "bodoni-italico.woff2").as_uri(), "W": W, "H": H}
     return f'<!doctype html><html lang="pt-BR"><meta charset="utf-8"><style>{css}{base}</style><body{' class="com-sombra"' if d.get('sombra') else ''}>{corpo}</body></html>'
 
 
@@ -330,9 +325,8 @@ def _tapados(med: dict, alfa) -> list[str]:
     return out
 
 
-# Sem estes campos o layout perde a ideia e vira fundo liso + pessoa + título.
+# Sem estes campos o layout vira fundo liso + pessoa + título.
 EXIGE = {
-    **conceitos.EXIGE,
     "catalogo-classico": (("fotos", 3), ("destaque", 1), ("texto", 1), ("recorte", 1)),
     "foto-na-foto": (("fundo", 1), ("foto", 1), ("etiqueta_esq", 1), ("etiqueta_dir", 1), ("chamada", 1)),
     "mosaico": (("fotos", 4), ("titulo", 1), ("cor_nome", 1)),
@@ -363,7 +357,7 @@ def montar(modelo: str, dados: dict, saida: Path, formato: str = "feed", html_em
         raise ValueError(f"modelo desconhecido: {modelo}. Use um destes: {', '.join(MODELOS)}")
     W, H = FORMATOS.get(formato) or FORMATOS["feed"]
     if faltou := incompleta(modelo, dados):
-        raise ValueError(f"este layout perde a ideia sem:  {'; '.join(faltou)}. Nome, preço e foto do produto vêm de `fotos_do_produto` (site do cliente); "
+        raise ValueError(f"este layout fica simples demais sem: {'; '.join(faltou)}. Nome, preço e foto do produto vêm de `fotos_do_produto` (site do cliente); "
                          "condições, do pedido ou do site. Se o cliente não tem essa informação, escolha outro layout. Não invente")
     d = {"cor_clara": "#F1EDE6", "cor_marca": "#17130F", **{k: v for k, v in dados.items() if v not in (None, "")}}
     for k in ("cor_clara", "cor_marca"):
@@ -448,14 +442,12 @@ def _arquivos(d: dict) -> list:
         out.append(d["foto"].get("foto") if isinstance(d["foto"], dict) else d["foto"])
     if d.get("fundo"):
         out.append(d["fundo"].get("foto") if isinstance(d["fundo"], dict) else d["fundo"])
-    for k in ("fotos", "detalhes", "itens"):
+    for k in ("fotos", "detalhes"):
         out += [x.get("foto") if isinstance(x, dict) else x for x in d.get(k) or []]
     return [x for x in out if x]
 
 
-_RECURSO = {"foto-na-palavra": "foto dentro da palavra", "tom-sobre-tom": "tudo no tom do produto", "duas-metades": "dia e noite no mesmo herói", "encaixe": "silhueta que falta",
-            "ritmo": "repetição com quebra", "no-meio": "herói como sinal da frase",
-            "catalogo-classico": "tira de fotos e produto grande", "foto-na-foto": "foto emoldurada sobre o tecido", "mosaico": "cartela de cor", "frente-e-costas": "duas pessoas recortadas",
+_RECURSO = {"catalogo-classico": "tira de fotos e produto grande", "foto-na-foto": "foto emoldurada sobre o tecido", "mosaico": "cartela de cor", "frente-e-costas": "duas pessoas recortadas",
             "kit-duplo": "dois produtos sobrepostos", "grade-detalhes": "nove closes",
             "oferta-dividida": "painel dividido e fita", "palavra-gigante": "palavra atrás da pessoa", "produto-detalhes": "círculos de detalhe", "faixas": "faixas em preto e branco",
             "cupom-sobre-foto": "cupom picotado", "colagem": "três molduras"}

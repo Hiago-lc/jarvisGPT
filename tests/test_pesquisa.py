@@ -57,10 +57,10 @@ class PesquisaTests(unittest.TestCase):
     def test_so_as_escolhidas_entram(self):
         txt = self._rodar({"buscas": ["criativo de natal", "menswear christmas sale ad", "criativo loja masculina"]},
                           {"escolhidas": [{"grade": 1, "numero": 2, "pegar": "luz quente"}, {"grade": 2, "numero": 5, "pegar": "preço grande"},
-                                          {"grade": 2, "numero": 1, "pegar": "x"}, {"grade": 9, "numero": 1}, {"grade": 1, "numero": 99}, {"grade": 0, "numero": 1}]})
-        self.assertEqual(self.buscas, ["criativo de natal", "criativo loja masculina", pesquisa.IDEIAS[3]])
+                                          {"grade": 2, "numero": 1, "pegar": "x"}, {"grade": 9, "numero": 1}, {"grade": 1, "numero": 99}, {"grade": 0, "numero": 1}]}, {})
+        self.assertEqual(self.buscas, ["criativo de natal", "criativo loja masculina"])
         refs = self.p / "fontes" / "referencias"
-        self.assertEqual(sorted(f.name for f in (refs / "escolhidas").iterdir()), ["01.jpg", "02.jpg", "03.jpg"])
+        self.assertEqual(sorted(f.name for f in (refs / "pedido").iterdir()), ["ref-01.jpg", "ref-02.jpg", "ref-03.jpg"])
         self.assertTrue((refs / "prancha.jpg").is_file())
         self.assertIn("luz quente", txt)
         self.assertFalse((Path(self.d.name) / "pesquisa" / "3").exists())
@@ -69,25 +69,29 @@ class PesquisaTests(unittest.TestCase):
 
     def test_poucas_boas_tenta_a_terceira_busca(self):
         self._rodar({"buscas": ["criativo de natal", "post natal", "anuncio natal loja"]}, {"escolhidas": [{"grade": 1, "numero": 1}]},
-                    {"escolhidas": [{"grade": 1, "numero": 2}, {"grade": 1, "numero": 3}]})
-        self.assertEqual(len(self.buscas), 4)
-        self.assertEqual(len(list((self.p / "fontes/referencias/escolhidas").iterdir())), 3)
+                    {"escolhidas": [{"grade": 1, "numero": 2}, {"grade": 1, "numero": 3}]}, {})
+        self.assertEqual(len(self.buscas), 3)
+        self.assertEqual(len(list((self.p / "fontes/referencias/pedido").iterdir())), 3)
 
     def test_sem_claude_usa_a_ocasiao_e_nada_bom_avisa(self):
-        txt = self._rodar(RuntimeError("limite"), {"escolhidas": []}, {"escolhidas": []})
-        self.assertEqual(self.buscas, ["criativo de natal", pesquisa.IDEIAS[3]])
-        self.assertIn("nada serviu", txt)
+        txt = self._rodar(RuntimeError("limite"), {"escolhidas": []})
+        self.assertEqual(self.buscas, ["criativo de natal"])
+        self.assertIn("layouts de catálogo", txt)
 
-    def test_segunda_frente_traz_ideias_de_qualquer_ramo(self):
-        txt = self._rodar({"buscas": ["moda masculina"], "coisa": "camisa"}, {"escolhidas": [{"grade": 1, "numero": 1, "pegar": "luz"}]},
-                          {"escolhidas": [{"grade": 2, "numero": 4, "pegar": "a camisa vira envelope"}]})
-        self.assertEqual(self.buscas[-2:], [pesquisa.IDEIAS[3], "anúncio criativo camisa"])
-        self.assertIn("o ramo NÃO importa", self.perguntas[-1])
-        self.assertNotIn("o ramo NÃO importa", self.perguntas[-2])
-        self.assertIn("mesmo segmento do cliente", self.perguntas[-2])
-        self.assertIn("- IDEIA `fontes/referencias/escolhidas/", txt)
-        self.assertIn("- SEGMENTO `", txt)
-        self.assertIn("de ideia escolhidas", self.passos[-1])
+    def test_junta_as_aprovadas_com_as_boas_da_internet(self):
+        f = Path(self.d.name) / "casa.jpg"
+        Image.new("RGB", (600, 800), (9, 90, 9)).save(f)
+        casa = {"id": 5, "cliente_id": 7, "tipo": "post", "status": "pronta", "arquivos": [str(f)], "nota": "polo frente e costas", "usos": 0, "ultimo_uso": 0, "link": ""}
+        self.t["cliente_id"] = 7
+        with patch("haizen.repertorio.listar", return_value=[casa]), patch("haizen.repertorio._mudar") as mudar, \
+                patch("haizen.store.cliente_por_id", return_value={"id": 7, "nome": "Loja"}):
+            txt = self._rodar({"buscas": ["moda masculina"]}, {"escolhidas": [{"grade": 1, "numero": 2, "pegar": "close do tecido"}]},
+                              {"imagens": [], "pecas": [{"nome": "Feed", "referencia": 2, "layout": "mosaico"}]})
+        self.assertIn("RÉGUA DE GOSTO", self.perguntas[1])               # as aprovadas filtram o que vem da internet
+        self.assertIn("polo frente e costas", self.perguntas[2])
+        self.assertIn("close do tecido", self.perguntas[2])
+        self.assertIn("siga `ref-02.jpg`, layout `mosaico`", txt)        # e ele tem liberdade de ficar com a da internet
+        self.assertEqual(mudar.call_args.kwargs["usos"], 1)
 
     def test_recomeco_ou_ajuste(self):
         for t in ("REFAZER DO ZERO. x", "busque outras referências", "os criativos ficaram muito estranhos", "não gostei", "refaça os criativos", "quero outro conceito",

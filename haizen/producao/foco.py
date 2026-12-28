@@ -60,9 +60,9 @@ def preparar(pedido: str, pasta: Path) -> str:
             + "TEXTO: título com peso e poucas palavras; nenhum texto menor que 24 px numa peça de 1080 px, incluindo condição, "
               "frete e botão. Se não couber, corte texto, não diminua a letra.\n"
               "FUNDO: cenário que conta o assunto (o produto em uso, a loja, a ocasião) ou cor lisa da marca. Parede vazia, sombra de janela e textura "
-              "abstrata de banco de imagem não dizem nada: não use. Cor lisa só quando ela faz parte da ideia.\n"
-            + "Ordem de importância: 1) o que foi pedido, óbvio e bem feito; 2) a marca do cliente; 3) uma ideia visual própria; 4) o acabamento das referências. "
-              "A ideia tem que surpreender E ser entendida na hora: óbvia demais ou estranha demais, troque. Nada de "
+              "abstrata de banco de imagem não dizem nada: não use. \n"
+            + "Ordem de importância: 1) o que foi pedido, óbvio e bem feito; 2) a marca do cliente; 3) a referência, com o mesmo tipo de foto e acabamento. "
+              "Nada de truque visual, nem de "
               "elemento, cenário ou metáfora que não tenha a ver com o pedido.\n"
               f"Busque referências como uma pessoa buscaria no Pinterest: em português, curto e direto: {exemplos}.\n")
 

@@ -483,7 +483,8 @@ def preparar(t: dict, pasta: Path) -> str:
         ordem = sorted(doTipo, key=lambda r: (r["usos"], r["cliente_id"] is None, -r["id"]))
         refs = ordem[:3]
     continuar = quer_continuidade(t.get("pedido", ""))
-    desafio = "" if continuar or tipo not in DESAFIOS else _desafio(t, tipo)
+    # em post e anúncio a técnica sorteada só trazia peça esquisita: lá quem manda é a referência
+    desafio = "" if continuar or tipo == "post" or tipo not in DESAFIOS else _desafio(t, tipo)
     if not feito:
         with _con() as con:
             _garantir(con)
