@@ -1202,6 +1202,28 @@ _MANUAL_CURTO = """## Como fazer (nesta ordem; as ferramentas são do servidor `
 Não crie PDF, HTML ou documento de relatório. No máximo 8 linhas: arquivos entregues, de onde veio cada foto e pendências. Se faltar algo que só o dono pode decidir, responda só com `PERGUNTA:` e a pergunta."""
 
 
+def _com_prazo(oque: str, segundos: float, f, *a):
+    """Leitura da pasta do cliente (Drive) sem prazo podia travar a fila inteira: passou do tempo, segue sem ela."""
+    caixa: dict = {}
+
+    def rodar():
+        try:
+            caixa["r"] = f(*a)
+        except BaseException as e:  # noqa: BLE001 - devolvido a quem chamou
+            caixa["e"] = e
+    th = threading.Thread(target=rodar, name=f"haizen-{oque}", daemon=True)
+    th.start()
+    fim = time.time() + segundos
+    while th.is_alive() and time.time() < fim:
+        th.join(1.0)
+        _checar_cancelado()
+    if th.is_alive():
+        raise TimeoutError(f"{oque}: o Drive não respondeu em {int(segundos)} s")
+    if "e" in caixa:
+        raise caixa["e"] if isinstance(caixa["e"], Exception) else RuntimeError(str(caixa["e"]))
+    return caixa.get("r")
+
+
 def _preparar_fotos(t: dict, pasta: Path, marca: Path | None, kit_meta: dict) -> None:
     """Acervo do cliente em folhas que o agente consegue ver, e logo/cores/site prontos para os layouts."""
     from haizen import aovivo
@@ -2068,21 +2090,28 @@ def _executar(t: dict) -> Path:
                 elif revisao and not sessao:
                     prompt = prompt_de_revisao(t, anterior, [])
                 if t["agente"] in VISUAIS and not revisao:
-                    historico_visual(marca, pasta)
+                    try:
+                        _com_prazo("peças antigas", 240, historico_visual, marca, pasta)
+                    except Cancelado:
+                        raise
+                    except Exception as e:  # noqa: BLE001
+                        print(f"[HAIZEN] peças antigas: {e}")
                 kit_meta = {}
                 if marca and t["agente"] in (*VISUAIS, "comercial", "dev"):
                     try:                          # kit da marca (logos, cores, fontes, aprovados) em fontes/
                         from haizen.producao import kit
                         cli = store.cliente_por_id(t.get("cliente_id")) if t.get("cliente_id") else None
-                        kit_meta = kit.montar(Path(marca), (cli or {}).get("nome", ""))
+                        kit_meta = _com_prazo("kit da marca", 300, kit.montar, Path(marca), (cli or {}).get("nome", "")) or {}
                         kit.copiar_para(pasta, kit_meta)
+                    except Cancelado:
+                        raise
                     except Exception as e:  # noqa: BLE001 - o kit ajuda, não pode travar o trabalho
                         print(f"[HAIZEN] kit da marca: {e}")
                 store.atualizar(t["id"], pasta=str(pasta))     # já aparece no Ao vivo durante a pesquisa
                 pesquisado = _pesquisar(t, pasta, revisao)
                 if t["agente"] in CURTOS:
                     try:
-                        _preparar_fotos(t, pasta, marca, kit_meta)
+                        _com_prazo("fotos do cliente", 420, _preparar_fotos, t, pasta, marca, kit_meta)
                     except Cancelado:
                         raise
                     except Exception as e:  # noqa: BLE001 - sem o acervo, ele usa o inventário

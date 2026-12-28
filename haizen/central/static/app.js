@@ -1192,8 +1192,8 @@ async function abrirTrabalho(id, recarregar) {
     await api("POST", `trabalhos/${t.id}/cancelar`, {}); avisar(t.status === "executando" ? "Parando o agente…" : "Trabalho cancelado"); recarregar();
   } }] : [];
   if (t.status === "na_fila") cancelar.push({ texto: t.urgente ? "Tirar a urgência" : "Urgente (passar na frente)", acao: async () => {
-    await api("POST", `trabalhos/${t.id}/urgente`, { urgente: !t.urgente });
-    avisar(t.urgente ? "Voltou para a ordem normal" : "Marcado como urgente: passa na frente e roda mesmo no modo econômico"); recarregar();
+    const r = await api("POST", `trabalhos/${t.id}/urgente`, { urgente: !t.urgente });
+    avisar(r.aviso || (t.urgente ? "Voltou para a ordem normal" : "Marcado como urgente")); recarregar();
   } });
   if (t.executor === "claude" && t.pasta) cancelar.push({ texto: t.status === "executando" ? "Ver ao vivo" : "Ver como foi feito", acao: () => { location.hash = `#/aovivo/${t.id}`; } });
   const excluir = t.status === "executando" ? cancelar : [...cancelar, { texto: "Excluir", classe: "perigo esquerda", acao: async () => {
@@ -1262,6 +1262,7 @@ ROTAS.agentes = async (param) => {
         ? `<span class="eco-aviso" title="${esc(fila.economia.motivo)}">Modo econômico · ${esc(fila.economia.modo === "leve" ? "pesados esperando" : "só urgentes")}</span>` : ""}${fila.pausada
         ? `<span class="sub">Fila pausada${fila.na_fila ? `: ${fila.na_fila} esperando` : ""}${fila.rodando ? ` (o nº ${fila.rodando} ainda termina)` : ""}</span><button class="botao primario" id="fila-retomar">Retomar fila</button>`
         : `<button class="botao" id="fila-pausar" title="Para de começar trabalhos novos. O que está rodando termina (ou cancele ele).">Pausar fila</button>`}</div></div>
+    ${fila.atual ? `<div class="traf-faixa"><strong>Rodando agora:</strong> ${esc(fila.atual.nome)} (nº ${fila.atual.id}), há ${Math.max(1, Math.round((Date.now() / 1000 - fila.atual.desde) / 60))} min${fila.atual.ultimo_sinal && Date.now() / 1000 - fila.atual.ultimo_sinal > 900 ? `. Sem novidade há ${Math.round((Date.now() / 1000 - fila.atual.ultimo_sinal) / 60)} min: se parecer travado, cancele e use Tentar de novo` : ""}${fila.na_fila ? `. ${fila.na_fila} esperando a vez (roda um por vez)` : ""}.</div>` : ""}
     ${fila.sem_login && !fila.pausada ? `<div class="traf-faixa erro"><strong>Os agentes estão parados.</strong> ${esc(fila.sem_login)}
       <button class="botao primario" id="fila-ja-liberou">Já conectei, retomar agora</button></div>` : ""}
     ${fila.limite_ate && !fila.pausada && !fila.sem_login ? `<div class="traf-faixa eco-faixa"><strong>Esperando o limite do Claude.</strong> Volta sozinho às ${new Date(fila.limite_ate * 1000).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}, ou antes, se o limite liberar.

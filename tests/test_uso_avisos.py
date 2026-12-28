@@ -262,6 +262,35 @@ class LoginCaiuTests(unittest.TestCase):
         self.assertFalse(self.w.sem_login())
         self.assertEqual(self.store.trabalho(self.a)["status"], "na_fila")
 
+    def test_urgente_tenta_ja_mesmo_esperando_e_explica_quando_nao_da(self):
+        import time
+        with patch("haizen.worker.iniciar") as ini, patch("haizen.uso.limpar_limite"):
+            self.w._login["desde"] = time.time()
+            t, aviso = self.w.marcar_urgente(self.b)
+            self.assertIn("começando agora", aviso)
+            self.assertFalse(self.w.sem_login())
+            self.assertTrue(ini.called)
+            self.store.atualizar(self.a, status="erro", erro=self.w.LIMITE_MARCA + " x")
+            self.assertEqual(self.w.marcar_urgente(self.a)[0]["status"], "na_fila")     # parado pelo limite também volta
+            with patch("haizen.executor.em_execucao", return_value=self.a):
+                self.assertIn("É o próximo", self.w.marcar_urgente(self.b)[1])
+            with patch("haizen.worker.pausado_manual", return_value=True):
+                self.assertIn("pausada", self.w.marcar_urgente(self.b)[1])
+        self.assertEqual(self.store.pegar_proximo()["id"], self.a)
+
+    def test_sys_exit_de_uma_ferramenta_nao_mata_a_fila(self):
+        with patch("haizen.executor.executar", side_effect=SystemExit("ERRO: nenhuma imagem")) as ex, patch("haizen.worker._notificar"):
+            self.w._rodar()
+        self.assertEqual(ex.call_count, 2)                        # o segundo também foi tentado
+        self.assertEqual([self.store.trabalho(i)["status"] for i in (self.a, self.b)], ["erro", "erro"])
+
+    def test_leitura_presa_no_drive_nao_segura_o_trabalho(self):
+        import time
+        from haizen import executor
+        with self.assertRaises(TimeoutError):
+            executor._com_prazo("teste", .1, time.sleep, 5)
+        self.assertEqual(executor._com_prazo("teste", 5, lambda x: x + 1, 1), 2)
+
     def test_os_que_falharam_na_versao_antiga_tambem_voltam(self):
         self.store.atualizar(self.a, status="erro", erro="RuntimeError: O Claude Code deste PC não está conectado à sua conta. Para conectar: ...")
         self.store.atualizar(self.b, status="erro", erro="ValueError: outra coisa")

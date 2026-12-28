@@ -702,12 +702,8 @@ class _Handler(BaseHTTPRequestHandler):
                 return _trabalho(servicos.cancelar(tid))
             if len(partes) == 2 and partes[1] == "urgente" and metodo == "POST":
                 # Passa na frente da fila e roda mesmo com o modo econômico segurando
-                t = store.trabalho(tid)
-                if t is None:
-                    raise KeyError(f"não existe o trabalho {tid}")
-                t = store.atualizar(tid, urgente=1 if self._corpo().get("urgente", True) else 0)
-                worker.iniciar()
-                return _trabalho(t)
+                t, aviso = worker.marcar_urgente(tid, bool(self._corpo().get("urgente", True)))
+                return {**_trabalho(t), "aviso": aviso}
             if len(partes) == 2 and partes[1] == "agora" and metodo == "POST":
                 return _trabalho(worker.rodar_agora(tid))
             if len(partes) == 2 and partes[1] == "tentar" and metodo == "POST":
@@ -1623,6 +1619,7 @@ def _retomar_fila() -> None:
             worker.iniciar()
     except Exception as e:  # noqa: BLE001
         print(f"[HAIZEN] não consegui retomar a fila: {e}")
+    worker.vigiar_fila()
 
 
 def parar() -> None:

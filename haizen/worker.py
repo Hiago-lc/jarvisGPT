@@ -76,7 +76,7 @@ def _rodar() -> None:
                 else:
                     _avisar(f"Trabalho {t['id']} ({t['agente']}) pronto para aprovação: {arq.name}")
                     _notificar("Pronto para aprovar", t.get("titulo") or t["agente"], "aprovacao", t)
-            except Exception as e:
+            except (Exception, SystemExit) as e:          # as ferramentas de produção saem com sys.exit: sem isto a fila morria calada
                 from . import uso
                 if isinstance(e, executor.Cancelado):
                     if store.trabalho(t["id"]) is not None:
@@ -130,10 +130,29 @@ def _rodar() -> None:
                 store.atualizar(t["id"], status="erro", erro=f"{type(e).__name__}: {e}"[:500])
                 _avisar(f"Trabalho {t['id']} ({t['agente']}) falhou: {e}")
                 _notificar("Um trabalho travou", f"{t.get('titulo') or t['agente']}: {e}"[:200], "erro", t)
-    except Exception:
+    except BaseException:
         with _lock:
             _thread = None
-        raise
+        raise                                     # o vigia (_vigiar_fila) liga a fila de novo
+
+
+_vigia_fila: dict = {"thread": None}
+
+
+def vigiar_fila(intervalo: float = 60.0) -> None:
+    """Rede de segurança: há trabalho esperando, nada impede e ninguém está processando? Liga a fila."""
+    def olhar():
+        import time as _t
+        while True:
+            _t.sleep(intervalo)
+            try:
+                if not ocupado() and store.listar_trabalhos("na_fila", 1):
+                    iniciar()
+            except Exception as e:  # noqa: BLE001 - o vigia nunca para
+                print(f"[HAIZEN] vigia da fila: {e}")
+    if _vigia_fila["thread"] is None:
+        _vigia_fila["thread"] = threading.Thread(target=olhar, name="haizen-vigia-fila", daemon=True)
+        _vigia_fila["thread"].start()
 
 
 LIMITE_MARCA = "Limite do Claude:"
@@ -177,7 +196,22 @@ def retomar() -> dict:
 def estado() -> dict:
     return {"pausada": pausado_manual(), "rodando": executor.em_execucao(), "limite_ate": pausado_ate(), "sem_login": executor.AVISO_LOGIN if sem_login() else "",
             "economia": _economia_agora(),
-            "na_fila": len(store.listar_trabalhos("na_fila", 500))}
+            "na_fila": len(store.listar_trabalhos("na_fila", 500)), "atual": _atual()}
+
+
+def _atual() -> dict | None:
+    """O que está rodando, desde quando e há quanto tempo dá sinal de vida."""
+    tid = executor.em_execucao()
+    t = store.trabalho(tid) if tid else None
+    if not t:
+        return None
+    ultimo = 0.0
+    with contextlib.suppress(Exception):
+        from haizen import aovivo
+        ultimo = max([p["q"] for p in aovivo.ver(tid)["passos"]] or [0.0])
+    return {"id": tid, "nome": t.get("titulo") or t["agente"], "desde": float(t.get("atualizado_em") or 0), "ultimo_sinal": ultimo}
+
+
 _retomada: dict = {"timer": None, "em": 0.0}
 
 
@@ -310,6 +344,31 @@ def rodar_agora(tid: int) -> dict:
         liberar_limite()
     retomar()
     return store.trabalho(t["id"])
+
+
+def marcar_urgente(tid: int, urgente: bool = True) -> tuple[dict, str]:
+    """(trabalho, o que vai acontecer). Urgente tenta rodar já, mesmo com a fila esperando limite ou login;
+    só não passa por cima da pausa que você mesmo ligou nem interrompe o que está rodando."""
+    t = store.trabalho(int(tid))
+    if t is None:
+        raise KeyError(f"não existe o trabalho {tid}")
+    if not urgente:
+        t = store.atualizar(t["id"], urgente=0)
+        iniciar()
+        return t, "Voltou para a ordem normal."
+    if t["status"] == "esperando":
+        return store.atualizar(t["id"], urgente=1), "Marcado como urgente, mas ele depende de uma etapa anterior: aprove ou termine a etapa anterior para ele começar."
+    parado = t["status"] == "erro" and _parou_por_fora(t)
+    if t["status"] != "na_fila" and not parado:
+        return store.atualizar(t["id"], urgente=1), ""
+    if pausado_manual():
+        return store.atualizar(t["id"], urgente=1), "Marcado como urgente, mas a fila está pausada: toque em Retomar fila na tela Agentes."
+    atual = executor.em_execucao()
+    if atual:
+        t = store.atualizar(t["id"], urgente=1)
+        nome = (store.trabalho(atual) or {}).get("titulo") or f"trabalho {atual}"
+        return t, f"É o próximo: começa quando \"{nome}\" terminar. Para começar já, cancele esse (dá para continuar depois com Tentar de novo)."
+    return rodar_agora(t["id"]), "Urgente: começando agora."
 
 
 def liberar_limite() -> int:
