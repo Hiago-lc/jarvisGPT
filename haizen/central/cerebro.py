@@ -579,7 +579,7 @@ def _mensagens_anteriores() -> list[dict]:
 
 
 # O que o código respondeu sem o Claude: vai junto na próxima mensagem dele, para a conversa não ter buraco.
-_SEM_O_CLAUDE: deque = deque(maxlen=6)
+_SEM_O_CLAUDE: deque = deque(maxlen=12)
 
 
 def _pelo_claude(texto: str, por_voz: bool, arquivos: list | None = None) -> dict | None:

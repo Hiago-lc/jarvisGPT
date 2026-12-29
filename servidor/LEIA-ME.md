@@ -94,6 +94,22 @@ Depois `sudo jarvis reiniciar` e confira com `sudo jarvis diagnostico imagens` (
 As chaves só vão para as ferramentas de produção: nunca para o agente nem para a pasta do cliente.
 Fotos de banco e imagens geradas nunca substituem produto, prato, loja ou equipe do cliente.
 
+## Nero: chamada de voz e chat rápido
+
+O Nero aparece em todas as telas. O chat e a chamada ao vivo usam a API do Gemini (voz com voz). Em
+`sudo nano /etc/jarvis/jarvis.env`:
+
+```
+NERO_GEMINI_API_KEY=chave      # https://aistudio.google.com/apikey (sem ela, usa GEMINI_API_KEY se houver)
+NERO_VOZ=Charon                # opcional: outra voz pronta do Gemini
+NERO_MODELO_VOZ=gemini-live-1  # opcional
+```
+
+Depois `sudo jarvis reiniciar`. Use uma chave de projeto com cobrança ativa: no plano gratuito o Google
+pode usar o que é dito e lido para melhorar os produtos dele. A chave nunca vai para o navegador, que
+recebe só um token de poucos minutos. Sem chave nenhuma, o chat vai direto para o Claude e a chamada usa
+a voz simples (mais lenta).
+
 ## Narração com ElevenLabs (opcional)
 
 Os vídeos com narração usam as vozes da sua conta ElevenLabs quando a chave está configurada

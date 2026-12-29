@@ -32,7 +32,7 @@ PERMITIDAS = ("mcp__jarvis", "Read", "Glob", "Grep", "LS", "WebSearch", "WebFetc
 # Ferramentas de bastidor do Claude Code, que não interessam ao usuário.
 _INTERNAS = {"conversa_anterior", "ToolSearch", "TodoWrite", "Bash", "Write", "Edit", "Task", "Agent"}
 
-_PERSONA = """Você é o {nome}, o assistente pessoal e de negócios do dono da HAIZEN, agência de \
+_PERSONA = """Você é o {nome}, o assistente do Atlas (o sistema), pessoal e de negócios, do dono da HAIZEN, agência de \
 identidade visual, sites, social media e tráfego pago.{usuario} Hoje é {hoje}. Fale sempre em \
 português do Brasil, com tom de parceiro de trabalho: direto, cordial, sem enrolação.
 
@@ -215,7 +215,7 @@ def _persona(por_voz: bool) -> str:
     dias = ["segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo"]
     raiz = raiz_clientes()
     return _PERSONA.format(
-        nome="Atlas" if nome.upper() == "JARVIS" else nome,
+        nome="Nero" if nome.upper() in ("JARVIS", "ATLAS") else nome,
         usuario=f" Você fala com {usuario}." if usuario else " Não invente o nome do usuário.",
         hoje=f"{dias[hoje.weekday()]}, {hoje.strftime('%d/%m/%Y')}",
         clientes=str(raiz) if raiz else "(pastas ainda não cadastradas nas marcas)",

@@ -32,7 +32,7 @@ body.tema-pixel :is(h3, strong, b, th) { font-family: var(--display); }
 
 /* ── Peças com cara de janela: cartões, blocos, faixas, tabelas ── */
 body.tema-pixel :is(.bloco, .resultado, .faixa, .tabela-caixa, .projeto, .mesa, .uso-cartao, .traf-conta, .traf-acao,
-  .soc-post, .aviso-card, .lista-clientes, .registro, .situacao, .coluna, .doca-painel, .esc-lado, .hoje-bloco, .ind-bloco-grafico,
+  .soc-post, .aviso-card, .lista-clientes, .registro, .situacao, .coluna, .esc-lado, .hoje-bloco, .ind-bloco-grafico,
   .ficha-numeros, .wa-itens, .peca, .funil, .ind-kpi, .traf-kpi, .etapa) {
   background: var(--superficie);
   border: 1px solid var(--px-borda) !important; border-radius: 12px;
@@ -197,14 +197,6 @@ body.sede .sede-dica { display: block; margin: 0; position: absolute; z-index: 5
 body.sede.janela-aberta #sede::after { z-index: 8; }
 body.sede.janela-aberta :is(.sede-zoom, .sede-dica) { display: none; }
 
-/* "Pedir ao Atlas" fica acima da doca, com cara de botão pixel */
-body.tema-pixel #doca-chat { bottom: 92px; right: 18px; }
-body.sede:not(.janela-aberta) #doca-chat { display: none; }
-body.sede.janela-aberta #doca-chat { right: max(18px, calc((100vw - 1240px) / 2 + 14px)); bottom: 110px; }
-body.tema-pixel .doca-botao { background: var(--limao); color: #0B1D23; font: 800 15px/1 var(--texto); border: 1px solid #7FA82C;
-  box-shadow: 0 3px 0 #5E8519, 0 12px 26px -12px rgba(0, 0, 0, .6); padding: 11px 16px; }
-body.tema-pixel .doca-painel { border-radius: 16px; }
-
 /* Celular: a doca é uma faixa única que rola para o lado */
 @media (max-width: 760px) {
   body.tema-pixel .trilho { position: fixed; flex-wrap: nowrap; padding: 4px 6px; gap: 2px; }
@@ -212,7 +204,6 @@ body.tema-pixel .doca-painel { border-radius: 16px; }
   body.tema-pixel .trilho nav a, body.tema-pixel .trilho-botao, body.tema-pixel .mic-pilula { min-width: 58px; padding: 4px 4px 3px; font-size: 10px; }
   body.tema-pixel .nav-icone { display: block; width: 22px; height: 22px; }
   body.tema-pixel main { padding-bottom: 96px; }
-  body.tema-pixel #doca-chat, body.sede.janela-aberta #doca-chat { right: 12px; bottom: 82px; }
 }
 body.sede .sede-zoom button.desligado { opacity: .45; }
 .pedido-rapido { margin-top: 12px; border: 1px solid var(--linha); border-radius: 10px; padding: 8px 12px; }
@@ -297,7 +288,6 @@ body.redimensionando #janela main { pointer-events: none; }
   body.sede .sede-painel { bottom: calc(84px + env(safe-area-inset-bottom)); }
   body.sede .sede-resumo { top: calc(10px + env(safe-area-inset-top)); }
   body.sede .sede-zoom { top: calc(54px + env(safe-area-inset-top)); }
-  body.tema-pixel #doca-chat { bottom: calc(84px + env(safe-area-inset-bottom)); }
   body.tema-pixel.menu-aberto .trilho { padding-bottom: calc(74px + env(safe-area-inset-bottom)); }
   body.tema-pixel.menu-aberto .trilho-mais { height: calc(64px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom); }
   .janela-topo .janela-max { display: none; }

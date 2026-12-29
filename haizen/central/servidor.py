@@ -508,6 +508,21 @@ class _Handler(BaseHTTPRequestHandler):
             return self._projetos(metodo, partes[1:], q)
         if partes and partes[0] == "jarvis":
             return self._jarvis(metodo, partes[1:], q)
+        if partes and partes[0] == "nero":
+            from haizen import nero
+            rota = partes[1] if len(partes) == 2 else ""
+            if rota == "estado" and metodo == "GET":
+                return nero.estado()
+            if metodo == "POST" and rota in ("chamada", "ferramenta", "mensagem", "anotar"):
+                c = self._corpo()
+                if rota == "chamada":
+                    return nero.chamada(str(c.get("tela") or ""), str(c.get("retomar") or ""), int(c.get("tentativa") or 0))
+                if rota == "ferramenta":
+                    return nero.ferramenta(str(c.get("nome") or ""), c.get("args"))
+                if rota == "mensagem":
+                    return nero.mensagem(str(c.get("texto") or ""), str(c.get("tela") or ""), str(c.get("tela_texto") or ""))
+                nero.anotar(str(c.get("usuario") or ""), str(c.get("nero") or ""), c.get("acoes") or [])
+                return {"ok": True}
         if partes and partes[0] == "sistema":
             return self._sistema(metodo, partes[1:], q)
         if partes and partes[0] == "janela":
@@ -1471,7 +1486,7 @@ class _Handler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Content-Security-Policy",
                          "default-src 'self'; style-src 'self' 'unsafe-inline'; "
-                         "img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'")
+                         "img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' wss://generativelanguage.googleapis.com")
         if arq.name == "sw.js":
             self.send_header("Service-Worker-Allowed", "/")
         self.end_headers()

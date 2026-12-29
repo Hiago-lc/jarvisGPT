@@ -198,10 +198,10 @@ async function navegar() {
   });
   clearInterval(navegar.timer);
   NATIVO = null;
-  if (CONVERSA.ligada && tela !== "jarvis") desligarConversa();   // sair da tela desliga o microfone
+  if (CONVERSA.ligada && tela !== "jarvis" && !NERO.ligado) desligarConversa();   // sair da tela desliga o microfone
   try {
     await opcoes();
-    chatDaTela(tela);
+    neroNaTela(tela);
     await ROTAS[tela](param);
   } catch (e) {
     main.innerHTML = `<p class="erro">Não consegui carregar esta tela: ${esc(e.message)}. Confira se o Atlas está aberto e recarregue a página.</p>`;
@@ -2232,7 +2232,7 @@ ROTAS.ecommerce = async () => {
   }, 8000);
 };
 
-// ── Pedir ao Atlas em cada ferramenta ─────────────────────────────────────
+// ── O que o Atlas precisa saber quando o Nero repassa um pedido de cada tela ─────────────────────────────────────
 const CHAT_TELAS = {
   googleads: { nome: "Google Ads", dica: "Ex.: “Cria uma campanha de pesquisa para a Loja X em São Paulo, R$ 50/dia, para a página…”",
     contexto: "Google Ads dos clientes. Veja contas e campanhas com googleads_painel. Ajuste em proposta existente: googleads_editar (não crie outra). Para criar campanha (pesquisa, YouTube/Demand Gen com vídeo ou imagem, Display) ou mudar algo, monte a proposta com googleads_propor; confira vídeos/imagens anexados com midia_info; pergunte o que faltar (conta, link da página, verba, cidades, oferta, logo). NÃO aprove: eu aprovo na tela Google Ads." },
@@ -2245,95 +2245,6 @@ const CHAT_TELAS = {
   financeiro: { nome: "Financeiro", dica: "Ex.: “Quanto falta receber este mês?”", contexto: "Financeiro da HAIZEN (receitas, despesas). Use painel, listar e registrar." },
   clientes: { nome: "Clientes", dica: "Ex.: “Resume a ficha do cliente X”", contexto: "Clientes da HAIZEN. Use ficha_cliente, listar, registrar." },
 };
-
-function chatDaTela(tela) {
-  const def = CHAT_TELAS[tela];
-  let doca = $("#doca-chat");
-  if (!def || PONTE) { doca?.remove(); return; }
-  if (doca?.dataset.tela === tela) return;
-  doca?.remove();
-  const chave = `central.chat.${tela}`;
-  let msgs = [];
-  try { msgs = JSON.parse(sessionStorage.getItem(chave) || "[]"); } catch (_) { msgs = []; }
-  const guardar = () => { try { sessionStorage.setItem(chave, JSON.stringify(msgs.slice(-30))); } catch (_) { /* sem armazenamento */ } };
-  document.body.insertAdjacentHTML("beforeend", `<div id="doca-chat" data-tela="${tela}">
-    <button class="doca-botao" type="button" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg><span>Pedir ao Atlas</span></button>
-    <section class="doca-painel" hidden aria-label="Conversa com o Atlas sobre ${esc(def.nome)}">
-      <header><div><strong>Atlas · ${esc(def.nome)}</strong><span class="sub">Mudanças viram propostas para você aprovar aqui.</span></div>
-        <button type="button" class="doca-fechar" aria-label="Fechar">×</button></header>
-      <div class="doca-msgs"></div>
-      <div class="doca-anexos"></div>
-      <form class="doca-form"><button type="button" class="doca-clipe" aria-label="Anexar arquivo">📎</button>
-        <textarea rows="2" placeholder="Escreva o pedido… (Enter envia)"></textarea><button class="botao primario" type="submit">Enviar</button></form>
-    </section></div>`);
-  doca = $("#doca-chat");
-  const painel = $(".doca-painel", doca), lista = $(".doca-msgs", doca), campoTexto = $("textarea", doca);
-  const anexos = seletorAnexos($(".doca-anexos", doca), painel, { compacto: true });
-  const desenhar = () => {
-    lista.innerHTML = msgs.length ? msgs.map((m) => balao(m)).join("") : `<p class="sub doca-vazio">${esc(def.dica)}</p>`;
-    hidratarAnexos(lista);
-    lista.scrollTop = lista.scrollHeight;
-  };
-  // A conversa desta tela vem do servidor: sair da página (ou fechar a aba) não perde a resposta,
-  // o Atlas continua trabalhando e a resposta aparece aqui quando você voltar.
-  const prefixo = `[Pedido feito na tela ${def.nome}.`;
-  let esperando = null;
-  const doServidor = async () => {
-    const hist = await api("GET", "jarvis/historico?limite=80").catch(() => null);
-    if (!Array.isArray(hist)) return false;
-    const daTela = [];
-    hist.forEach((m, i) => {
-      if (m.papel !== "usuario" || !String(m.texto || "").startsWith(prefixo)) return;
-      daTela.push({ papel: "usuario", texto: String(m.texto).split("\n").slice(1).join("\n") });
-      const prox = hist[i + 1];
-      if (prox && prox.papel !== "usuario") daTela.push({ papel: "jarvis", texto: prox.texto, acoes: prox.acoes });
-    });
-    if (!daTela.length) return false;
-    msgs = daTela.slice(-30); guardar();
-    return daTela[daTela.length - 1].papel === "usuario";
-  };
-  const acompanhar = async () => {
-    const semResposta = await doServidor();
-    const est = semResposta ? await api("GET", "jarvis/estado").catch(() => ({})) : {};
-    if (doca.isConnected && !JARVIS.ocupado) {
-      desenhar();
-      if (semResposta && est.pensando) {
-        lista.insertAdjacentHTML("beforeend", '<div class="msg ele pensando"><p>Ainda trabalhando no seu pedido…</p></div>');
-        lista.scrollTop = lista.scrollHeight;
-        clearTimeout(esperando); esperando = setTimeout(acompanhar, 5000);
-      }
-    }
-  };
-  const abrir = (sim) => { painel.hidden = !sim; $(".doca-botao", doca).setAttribute("aria-expanded", String(sim)); if (sim) { desenhar(); acompanhar(); campoTexto.focus(); } };
-  $(".doca-botao", doca).addEventListener("click", () => abrir(painel.hidden));
-  $(".doca-fechar", doca).addEventListener("click", () => abrir(false));
-  $(".doca-clipe", doca).addEventListener("click", () => anexos.abrir());
-  campoTexto.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $(".doca-form", doca).requestSubmit(); } });
-  $(".doca-form", doca).addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const texto = campoTexto.value.trim();
-    let ids = [];
-    try { ids = exigirAnexosProntos(anexos); } catch (err) { avisar(err.message); return; }
-    if ((!texto && !ids.length) || JARVIS.ocupado) return;
-    JARVIS.ocupado = true;
-    const marcas = ids.map((id) => `\n[anexo:${id}]`).join("");
-    msgs.push({ papel: "usuario", texto: texto + marcas });
-    campoTexto.value = ""; anexos.limpar(); desenhar();
-    lista.insertAdjacentHTML("beforeend", '<div class="msg ele pensando"><p>Pensando…</p></div>');
-    lista.scrollTop = lista.scrollHeight;
-    try {
-      const r = await api("POST", "jarvis/mensagem", { texto: `[Pedido feito na tela ${def.nome}. ${def.contexto}]\n${texto}`, anexos: ids });
-      msgs.push({ papel: "jarvis", texto: r.resposta, acoes: r.acoes });
-      if (r.confirmacao) msgs.push({ papel: "jarvis", texto: `Preciso da sua confirmação: ${r.confirmacao.titulo}. Abra a tela do Atlas para confirmar.` });
-      if (location.hash.replace(/^#\/?/, "").split("/")[0] === tela && !$("#dialogo").open) ROTAS[tela]().catch(() => {});
-    } catch (err) {
-      msgs.push({ papel: "jarvis", texto: `Não consegui: ${err.message}` });
-    } finally {
-      JARVIS.ocupado = false; guardar();
-      if (doca.isConnected) desenhar();
-    }
-  });
-}
 
 // ── Indicadores por conta (Meta e Google): período, gráfico, campanhas e quebras ─
 const PERIODOS = [["7", "7 dias"], ["14", "14 dias"], ["30", "30 dias"], ["90", "90 dias"], ["mes", "Este mês"],
@@ -3868,9 +3779,9 @@ const jarvisWeb = async () => {
   const voz = lembrar("central.voz", true);
   main.innerHTML = `
     <div class="jarvis">
-      <div class="topo"><div><h1>Atlas</h1><p class="sub">${esc(estado.onde)}${estado.modelo ? `, ${esc(estado.modelo)}` : ""}</p></div>
+      <div class="topo"><div><h1>Nero</h1><p class="sub">${esc(estado.onde)}${estado.modelo ? `, ${esc(estado.modelo)}` : ""}</p></div>
         <div class="jarvis-opcoes"><label class="voz-opcao"><input type="checkbox" id="voz"${voz ? " checked" : ""}${estado.voz ? "" : " disabled"}> Responder em voz</label>
-        <label class="voz-opcao" title="No modo conversa, só responde quando a frase tiver o nome dele"><input type="checkbox" id="chamar"${lembrar("central.chamar", false) ? " checked" : ""}> Só quando eu disser "Atlas"</label>
+        <label class="voz-opcao" title="No modo conversa, só responde quando a frase tiver o nome dele"><input type="checkbox" id="chamar"${lembrar("central.chamar", false) ? " checked" : ""}> Só quando eu disser "Nero"</label>
         <button class="botao" id="limpar">Limpar conversa</button></div></div>
       <div class="confirmacao" id="confirmacao" role="alert" hidden>
         <span><strong>Confirmar no PC:</strong> <span id="conf-titulo"></span></span>
@@ -3891,7 +3802,7 @@ const jarvisWeb = async () => {
         <button type="button" class="botao clipe" id="clipe" title="Enviar fotos, vídeos ou arquivos" aria-label="Anexar arquivos">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.5 6.5v10a4.5 4.5 0 0 1-9 0V5a3 3 0 0 1 6 0v10.5a1.5 1.5 0 0 1-3 0V6.5H9v9a3 3 0 0 0 6 0V5a4.5 4.5 0 0 0-9 0v11.5a6 6 0 0 0 12 0v-10h-1.5Z" fill="currentColor"/></svg></button>
         <div class="compositor-texto"><div id="anexos-chat" class="anexos-chat"></div>
-        <textarea id="entrada" rows="1" placeholder="Escreva para o Atlas (pode arrastar ou colar fotos aqui)" aria-label="Mensagem para o Atlas"></textarea></div>
+        <textarea id="entrada" rows="1" placeholder="Escreva para o Nero (pode arrastar ou colar fotos aqui)" aria-label="Mensagem para o Nero"></textarea></div>
         <button class="botao primario" type="submit" id="enviar">Enviar</button>
       </form>
     </div>`;
@@ -3980,8 +3891,8 @@ const jarvisWeb = async () => {
     let texto = (await apiBin(`jarvis/ouvir?taxa=${taxa}`, pcm.buffer)).texto || "";
     if (!texto.trim()) return;
     if ($("#chamar")?.checked) {
-      if (!/\bjarvis\b/i.test(texto)) return;                       // conversa de fundo
-      texto = texto.replace(/^\W*(ei|ok|olá|oi)?\W*jarvis\W*/i, "") || texto;
+      if (!/\b(nero|atlas)\b/i.test(texto)) return;                       // conversa de fundo
+      texto = texto.replace(/^\W*(ei|ok|olá|oi)?\W*(nero|atlas)\W*/i, "") || texto;
     }
     const r = await enviar(texto, true, { falar: false });
     if (r?.resposta && CONVERSA.ligada) {

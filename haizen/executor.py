@@ -175,7 +175,7 @@ def claude_disponivel() -> str | None:
 def _ambiente_assinatura() -> dict:
     env = dict(os.environ)
     # Chaves de serviços não vão para o agente (só para o servidor MCP, pela configuração privada).
-    for k in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ELEVENLABS_API_KEY", *_CHAVES_IMAGEM):
+    for k in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ELEVENLABS_API_KEY", "NERO_GEMINI_API_KEY", *_CHAVES_IMAGEM):
         env.pop(k, None)
     return env
 
