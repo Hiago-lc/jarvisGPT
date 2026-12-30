@@ -15,11 +15,24 @@ clientes continuam no seu Google Drive (o servidor monta o Drive em `/srv/drive`
 1. [console.cloud.google.com](https://console.cloud.google.com) → o mesmo projeto do Google Ads
    (ou um novo) → **APIs e serviços → Credenciais → Criar credenciais → ID do cliente OAuth**.
 2. Tipo: **Aplicativo da Web**. Nome: `Atlas servidor`.
-3. **URIs de redirecionamento autorizados**, adicione os dois:
+3. **URIs de redirecionamento autorizados**, adicione os três:
    - `https://SEU-DOMINIO/auth/google/retorno`  (login no Atlas)
    - `https://SEU-DOMINIO/oauth/google-ads`      (reconectar o Google Ads pelo servidor, se precisar)
+   - `https://SEU-DOMINIO/oauth/gmail`           (tela E-mail)
 4. Copie o **ID do cliente** e a **Chave secreta**.
 5. Se a tela de consentimento estiver em "Teste", adicione o seu e-mail em **Usuários de teste**.
+
+## 2a. Gmail na tela E-mail
+
+No mesmo projeto do login:
+1. **APIs e serviços → Biblioteca → Gmail API → Ativar**.
+2. No cliente do login, acrescente o retorno `https://SEU-DOMINIO/oauth/gmail`.
+3. **Google Auth Platform → Público-alvo**: publique o app (**Em produção**). Em "Teste", o Google derruba a
+   autorização a cada 7 dias. Em uso pessoal ele mostra "app não verificado": Avançado → Acessar.
+4. No Atlas, tela **E-mail → Conectar Gmail** e marque a permissão do e-mail.
+
+O Atlas lê, organiza, escreve e envia. Não apaga para sempre: excluir vai para a lixeira do Gmail. Nenhum
+agente envia sozinho: você toca em Enviar ou confirma na tela.
 
 ## 2b. Cliente próprio para o Drive (recomendado)
 

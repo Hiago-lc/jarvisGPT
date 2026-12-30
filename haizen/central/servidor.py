@@ -438,6 +438,10 @@ class _Handler(BaseHTTPRequestHandler):
             return self._retorno_canva(url)
         if url.path == "/oauth/google-ads" and metodo == "GET":
             return self._retorno_google_ads(url)
+        if url.path == "/oauth/gmail" and metodo == "GET":
+            return self._retorno_gmail(url)
+        if url.path.startswith("/correio/") and metodo == "GET":       # abertos pelo navegador (quadro e download), sem o cabeçalho da API
+            return self._correio_arquivo(url)
         if url.path == "/tiktok/retorno" and metodo == "GET":
             return self._retorno_tiktok(url)
         if not url.path.startswith("/api/"):
@@ -508,6 +512,8 @@ class _Handler(BaseHTTPRequestHandler):
             return self._projetos(metodo, partes[1:], q)
         if partes and partes[0] == "jarvis":
             return self._jarvis(metodo, partes[1:], q)
+        if partes and partes[0] == "correio":
+            return self._correio(metodo, partes[1:], q)
         if partes and partes[0] == "nero":
             from haizen import nero
             rota = partes[1] if len(partes) == 2 else ""
@@ -933,6 +939,100 @@ class _Handler(BaseHTTPRequestHandler):
             if acao == "rejeitar":
                 return ec.rejeitar(aid, str(self._corpo().get("nota") or ""))
         return _NAO_ACHOU
+
+    # ── E-mail (Gmail) ──────────────────────────────────────────────────────
+    def _correio(self, metodo, partes, q):
+        from haizen import correio
+        rota, sub = (partes + ["", ""])[:2]
+        if metodo == "GET":
+            if rota == "estado":
+                return correio.situacao(self._url_retorno("/oauth/gmail"))
+            if rota == "lista":
+                return correio.listar(q.get("pasta") or "entrada", q.get("busca", ""), q.get("etiqueta", ""), q.get("pagina", ""), int(q.get("quantos") or 25))
+            if rota == "nao_lidos":
+                return {"n": correio.nao_lidos() if correio.conectado() else 0}
+            if rota == "etiquetas":
+                return correio.etiquetas()
+            if rota == "conversa" and sub:
+                return correio.ler_para_ia(sub) if q.get("enxuta") else correio.conversa(sub)
+            if rota == "imagens" and sub:
+                return {"tem": correio.tem_imagens_de_fora(sub)}
+            if rota == "contatos":
+                return correio.contatos(q.get("busca", ""))
+            if rota == "rascunho" and sub:
+                return correio.abrir_rascunho(sub)
+            if rota == "preparar" and sub:
+                return correio.preparar(sub, q.get("modo") or "responder")
+        if metodo == "POST":
+            c = self._corpo()
+            if rota == "conectar":
+                from haizen.central import acesso
+                s = acesso.sessao(acesso.token_do_cookie(self.headers.get("Cookie"))) or {}
+                return {"url": correio.url_autorizacao(self._url_retorno("/oauth/gmail"), s.get("email") or "")}
+            if rota == "desconectar":
+                correio.desconectar()
+                return {"ok": True}
+            if rota == "organizar":
+                return correio.organizar(c.get("ids") or [], str(c.get("acao") or ""), str(c.get("etiqueta") or ""))
+            if rota == "etiquetas":
+                return correio.criar_etiqueta(c.get("nome"))
+            if rota == "rascunho":
+                return correio.salvar_rascunho(c)
+            if rota == "enviar":
+                return correio.enviar(c)
+            if rota == "enviar_confirmando":
+                return correio.enviar_confirmando(str(c.get("rascunho") or ""))
+            if rota == "redigir":
+                return correio.redigir(str(c.get("pedido") or ""), str(c.get("conversa") or ""), str(c.get("atual") or ""), str(c.get("para") or ""))
+            if rota == "resumir" and sub:
+                return correio.resumir(sub)
+        if metodo == "DELETE" and rota == "rascunho" and sub:
+            return correio.apagar_rascunho(sub)
+        return _NAO_ACHOU
+
+    def _correio_arquivo(self, url):
+        from haizen import correio
+        partes = [unquote(p) for p in url.path.split("/") if p][1:]
+        q = parse_qs(url.query)
+        try:
+            if len(partes) == 3 and partes[0] == "anexo":
+                dados, nome = correio.anexo(partes[1], partes[2])
+                return self._binario(dados, "application/octet-stream", nome)
+            if len(partes) != 2 or partes[0] != "corpo":
+                return self._erro(HTTPStatus.NOT_FOUND, "não encontrado")
+            fora = q.get("imagens") == ["1"]
+            corpo = correio.pagina(partes[1], fora)
+        except KeyError as e:
+            return self._erro(HTTPStatus.NOT_FOUND, str(e).strip("'\""))
+        except Exception as e:  # noqa: BLE001
+            return self._erro(HTTPStatus.BAD_GATEWAY, str(e))
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(corpo)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        # nada do e-mail executa nem fala com fora; imagens da internet, só quando você pede
+        self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'none'; frame-ancestors 'self'; base-uri 'none'; "
+                         "sandbox allow-same-origin allow-popups allow-popups-to-escape-sandbox; img-src data:" + (" https: http:" if fora else ""))
+        self.end_headers()
+        self.wfile.write(corpo)
+
+    def _retorno_gmail(self, url):
+        from haizen import correio
+        q = {k: v[-1] for k, v in parse_qs(url.query).items()}
+        try:
+            if q.get("error"):
+                raise ValueError("você cancelou a conexão" if q["error"] == "access_denied" else f"o Google não autorizou ({q['error']})")
+            email = correio.concluir(q.get("state", ""), q.get("code", ""))
+            titulo, texto = "Gmail conectado", f"A conta {email} já está na tela E-mail do Atlas."
+        except Exception as e:  # noqa: BLE001
+            titulo, texto = "Não conectou", str(e)
+        import html as _html
+        corpo = (f"<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><title>{_html.escape(titulo)}</title>"
+                 f"<body style='font:18px system-ui;max-width:560px;margin:80px auto;padding:0 20px'><h1>{_html.escape(titulo)}</h1><p>{_html.escape(texto)}</p>"
+                 f"<p><a href='/#/email'>Abrir a tela E-mail</a></p></body>").encode("utf-8")
+        self._binario(corpo, "text/html; charset=utf-8")
 
     def _retorno_google_ads(self, url):
         """O Google volta aqui depois de você autorizar (página normal, não /api)."""

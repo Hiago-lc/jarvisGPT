@@ -180,6 +180,13 @@ def resumo(hoje: dt.date | None = None) -> dict:
         pass
     if agenda:
         blocos["Agenda"] = agenda
+    try:
+        from haizen import correio
+        n = correio.nao_lidos() if correio.conectado() else 0
+        if n:
+            blocos["E-mail"] = [f"{n} conversa(s) não lida(s) na entrada"]
+    except Exception:  # noqa: BLE001 - o Gmail fora do ar não derruba o resumo
+        pass
     tarefas = [f"⚠️ {r['titulo']}{' (' + r['cliente'] + ')' if r['cliente'] else ''} — venceu {_data_br(r['data_entrega'])}"
                for r in atrasadas[:6]]
     tarefas += [f"• {r['titulo']}{' (' + r['cliente'] + ')' if r['cliente'] else ''} — entrega hoje" for r in de_hoje[:6]]

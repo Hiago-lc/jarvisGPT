@@ -6,6 +6,7 @@ listagens ou para o Claude.
 from __future__ import annotations
 
 import json
+import os
 import threading
 from pathlib import Path
 
@@ -26,6 +27,17 @@ def _tudo() -> dict:
         return {}
 
 
+def _escrever(t: dict) -> None:
+    """Troca o arquivo de uma vez: quem lê no meio da gravação via o cofre vazio (\"não conectado\")."""
+    tmp = _arq().with_suffix(".tmp")
+    tmp.write_text(json.dumps(t, indent=1), encoding="utf-8")
+    try:
+        os.chmod(tmp, 0o600)
+    except OSError:
+        pass
+    os.replace(tmp, _arq())
+
+
 def ler(loja_id: str) -> dict:
     guardado = _tudo().get(str(loja_id))
     if not guardado:
@@ -41,11 +53,11 @@ def gravar(loja_id: str, acessos: dict) -> None:
         t = _tudo()
         t[str(loja_id)] = segredo.fechar(json.dumps(acessos))
         _arq().parent.mkdir(parents=True, exist_ok=True)
-        _arq().write_text(json.dumps(t, indent=1), encoding="utf-8")
+        _escrever(t)
 
 
 def apagar(loja_id: str) -> None:
     with _TRAVA:
         t = _tudo()
         t.pop(str(loja_id), None)
-        _arq().write_text(json.dumps(t, indent=1), encoding="utf-8")
+        _escrever(t)

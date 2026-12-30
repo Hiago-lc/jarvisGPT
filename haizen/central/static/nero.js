@@ -37,6 +37,7 @@ function neroLerTela() {
     }
     if (linha) linhas.push(linha);
   }
+  if (NERO.tela === "email" && EMAIL.aberta) linhas.unshift(`[conversa de e-mail aberta: id ${EMAIL.aberta.id}; para ler tudo, consultar email_ler]`);
   return { tela: neroNomeDaTela(NERO.tela), texto: linhas.join("\n").slice(0, 6000) || "(tela sem texto)" };
 }
 
@@ -153,7 +154,7 @@ async function neroPedirAoAtlas(pedido, { anexos = [], mostrar = false } = {}) {
 // Mostra na tela o que acabou de mudar, sem atrapalhar quem está digitando.
 function neroAtualizarTela() {
   const digitando = document.activeElement?.closest?.("#conteudo, #dialogo") && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
-  if ($("#dialogo").open || digitando || !CHAT_TELAS[NERO.tela] && !["tarefas", "agenda", "painel"].includes(NERO.tela)) return;
+  if ($("#dialogo").open || digitando || !CHAT_TELAS[NERO.tela] && !["tarefas", "agenda", "painel", "email"].includes(NERO.tela)) return;
   ROTAS[NERO.tela]?.()?.catch?.(() => {});
 }
 
@@ -170,9 +171,10 @@ async function neroEnviar(texto, ids = []) {
     const lida = neroLerTela();
     const r = await api("POST", "nero/mensagem", { texto, tela: NERO.tela, tela_texto: lida.texto });
     if (r.abrir) neroIrPara(r.abrir);
+    if (r.compor) { emailEscrever(r.compor); neroAbrir(false); avisar("E-mail pronto: revise e toque em Enviar"); }
     if (r.resposta) NERO.msgs.push({ papel: "jarvis", texto: r.resposta, acoes: r.acoes });
     if (r.encaminhar) neroPedirAoAtlas(r.encaminhar, { mostrar: true });
-    else if ((r.acoes || []).some((a) => a.startsWith("criar_"))) neroAtualizarTela();
+    else if ((r.acoes || []).some((a) => /^(criar_|organizar_)/.test(a))) neroAtualizarTela();
   } catch (e) {
     NERO.msgs.push({ papel: "jarvis", texto: `Não consegui responder: ${e.message}` });
   } finally { NERO.pensando -= 1; neroDesenhar(); }
@@ -304,11 +306,12 @@ function neroAgir(chamadas) {
     try {
       if (c.name === "ler_tela") r = neroLerTela();
       else if (c.name === "abrir_tela") r = neroIrPara(args.tela);
+      else if (c.name === "escrever_email") { emailEscrever(args); neroAbrir(false); r = { resultado: "e-mail aberto na tela, ainda não enviado: falta ele tocar em Enviar" }; }
       else if (c.name === "encerrar_chamada") { r = { resultado: "ok" }; neroEncerrarDepoisDeFalar(vez); }
       else if (demorada) r = await neroPedirAoAtlas(String(args.pedido || ""));
       else {
         r = await api("POST", "nero/ferramenta", { nome: c.name, args });
-        if (c.name.startsWith("criar_") && !r.erro) neroAtualizarTela();
+        if (/^(criar_|organizar_)/.test(c.name) && !r.erro) neroAtualizarTela();
       }
     } catch (e) { r = { erro: e.message }; }
     NERO.atividade = Date.now();
